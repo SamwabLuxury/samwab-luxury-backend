@@ -15,7 +15,8 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import ActionLocation
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
+from django.urls import URLPattern, path
 from django.utils.safestring import SafeString
 
 from apps.inventory.pieces.admin import first_photo_url
@@ -24,7 +25,7 @@ from apps.platform.core.admin_badges import PLAIN, TONES, badge, status_column, 
 from apps.platform.core.admin_dollars import DollarsAdmin
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
 from apps.platform.core.exceptions import AppError
-from apps.shop.listings import services
+from apps.shop.listings import admin_import, services
 from apps.shop.listings.enums import OPEN_STATUSES
 from apps.shop.listings.models import (
     Drop,
@@ -107,6 +108,19 @@ class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     autocomplete_fields = ("piece",)
     inlines = (PriceChangeInline, PriceAdjustmentInline)
     actions = ("publish_selected", "withdraw_selected")
+
+    def get_urls(self) -> list[URLPattern]:
+        def import_stock(request: HttpRequest) -> HttpResponse:
+            return admin_import.page(request, self.admin_site)
+
+        own = [
+            path(
+                "import-stock/",
+                self.admin_site.admin_view(import_stock),
+                name="listings_listing_import_stock",
+            )
+        ]
+        return own + super().get_urls()
 
     @admin.display(description="asking price", ordering="ask_minor")
     def price(self, listing: Listing) -> str:

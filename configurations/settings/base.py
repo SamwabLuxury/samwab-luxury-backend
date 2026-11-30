@@ -4,6 +4,7 @@ Do not point Django at this file. Use local, test, staging or production,
 which all start from here and change only what differs.
 """
 
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -252,6 +253,19 @@ PHOTO_MAX_BYTES = 20 * 1024 * 1024
 # many pixels, never enlarged. thumb: shop cards; medium: the piece page; zoom:
 # the "Look closer" viewer. Only on Cloudinary; elsewhere each is the photo itself.
 PHOTO_SIZES = {"thumb": 400, "medium": 1200, "zoom": 2400}
+
+# The stock import (apps/shop/listings/stock_import.py, build E24). The admin page
+# stops starting new rows after STOCK_IMPORT_SECONDS (the live site ends a request
+# at 30 s; staff press Continue for the rest) and keeps the two uploaded files in
+# STOCK_IMPORT_DIR until the import is finished. A zip may hold at most
+# STOCK_IMPORT_MAX_FILES files.
+STOCK_IMPORT_SECONDS = env.float("DJANGO_STOCK_IMPORT_SECONDS", default=15.0)
+STOCK_IMPORT_DIR = Path(
+    env(
+        "DJANGO_STOCK_IMPORT_DIR", default=str(Path(tempfile.gettempdir()) / "samwab-stock-imports")
+    )
+)
+STOCK_IMPORT_MAX_FILES = 2000
 
 # The piece page's "recent sales" (apps/shop/listings/price_explainer.py, build E8):
 # comparable sales of the same design and grade from the last COMPARABLE_SALES_DAYS

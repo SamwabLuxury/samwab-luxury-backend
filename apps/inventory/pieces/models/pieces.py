@@ -83,6 +83,13 @@ class Piece(BaseModel):
     serial_or_date_code = models.CharField(
         max_length=40, blank=True, help_text="Staff only. Never shown to the public."
     )
+    stock_code = models.CharField(
+        max_length=20,
+        blank=True,
+        verbose_name="stock sheet code",
+        help_text="The item code on the stock sheet, such as SW-0006. Staff only. "
+        "Set by the stock import (E24); it stops a row being imported twice.",
+    )
     source = models.CharField(max_length=20, choices=Source.choices)
     home_country = models.CharField(
         max_length=2,
@@ -163,6 +170,12 @@ class Piece(BaseModel):
                 condition=models.Q(source=Source.HOUSE_STOCK)
                 | models.Q(acquisition_cost_minor__isnull=True),
                 name="pieces_acquisition_cost_house_stock_only",
+            ),
+            # Partial, not nulls_distinct: Django ignores that on SQLite.
+            models.UniqueConstraint(
+                fields=("stock_code",),
+                condition=~models.Q(stock_code=""),
+                name="pieces_stock_code_unique",
             ),
         )
 
