@@ -267,11 +267,12 @@ step is an admin screen, so it works the same on the live site (no shell needed)
 ### Staff roles and the audit log
 
 1. Open http://127.0.0.1:8000/admin/audit/auditevent/. Every change you just made
-   is there: who, what, which row, the old and new values, your IP address and the
-   request ID. Nothing on this screen can be changed or deleted.
+   is there, in words ("Piece: check result recorded"), with who did it, an **Open**
+   link to the row and what changed; open an event for the old and new values, your
+   IP address and the request ID. Nothing on this screen can be changed or deleted.
 2. Add a staff member: http://127.0.0.1:8000/admin/accounts/user/add/, any email and
-   password. On the next page tick **Staff status**, add the group `catalog_editor`
-   and save. The audit log now shows `accounts.user.changed` with the role given.
+   password. On the next page switch on **Is staff**, tick **Catalog editor** under
+   **Roles** and save. The audit log now shows "Account: changed" with the role given.
 3. Log in as that person in a private browser window. They see the catalog screens
    only. Add them to `intake_staff` instead and they see pieces, with the catalog
    read only.
@@ -1500,8 +1501,8 @@ Status moves (`apps/shop/listings/state.py`): `draft` → `live` or `withdrawn`;
 
 ### Staff roles and the audit log
 
-**Roles.** A staff member needs **Staff status** (to open the admin site) and one
-or more role groups (to see anything there). What each role may do is written in
+**Roles.** A staff member needs **Is staff** (to open the admin site) and one or
+more roles, ticked under **Roles** on their account page (to see anything there). What each role may do is written in
 code, in `apps/<app>/permissions.py`, and set again after every `migrate`, so a
 role's permissions are always what the reviewed code says:
 
@@ -1511,7 +1512,22 @@ role's permissions are always what the reviewed code says:
 | `catalog_editor` | Staff running drops and prices | The whole catalog: brands, categories and designs (add, change, retire; never delete), materials, photo checklists, past sales (add, change, delete); **drops** and their lots (add, change); prices and price adjustments on pieces for sale; the mailing list, read only |
 | `support` | Staff handling orders | Orders and their payments, pieces for sale and the mailing list: read only |
 | `finance` | The owners checking numbers | Orders and payments, pieces for sale, price history and adjustments, drops and the mailing list: read only |
+| `reviewer` | Staff who check pieces | The piece list, to verify pieces (which issues the passport) or mark them not authentic; passports, read only |
 | the other roles | | Nothing yet: their screens come with their builds |
+
+**How the admin looks (build E23).** Statuses are coloured badges, one colour meaning
+the same everywhere (`apps/platform/core/admin_badges.py`): green good to go (live,
+paid, verified, in the vault, in force), amber waiting for someone (draft, waiting for
+payment, unverified), red stopped (withdrawn, cancelled, not authentic), gold sold or
+done, blue on the move. Piece and piece-for-sale lists show each piece's first photo
+(one query for all photos on a page). A piece's page opens with **At a glance**:
+photos, badges, its grade, and links to its public passport and its open listing.
+Orders are grouped (the order, buyer and delivery, money, dates, technical). The home
+page adds **Needs attention**: per person, the work waiting for them (pieces waiting
+for a check, pieces at intake, drafts, orders waiting for payment, legal texts still
+on placeholder), or "All clear". The account page shows **Roles** as a plain
+checklist and never the password hash; per-person permissions are not offered (roles
+only).
 
 A superuser can do everything and is the only one who reads the audit log and the
 other **Technical** screens. Roles were settled by the lead on 26 Nov (build E16).
@@ -1809,7 +1825,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: 15, passports.
+Last build: E23, the admin finished and in colour.
 
 ## Build history
 
@@ -1858,6 +1874,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E22 | 27 Nov 2026 | Sales tax: with `DJANGO_SALES_TAX_ENABLED` (off by default), checkout asks Stripe Tax for the tax at the delivery address, adds it on top of the price, and attaches the calculation to the payment so Stripe records the tax and reverses it on refunds; 422 `tax_address_invalid` for an address Stripe cannot place; `tax_calculation_id` on the order, shown in the admin |
 | 11 | 27 Nov 2026 | Legal documents: new app `apps/users/legal`, tables `legal_documents` (numbered versions, written and published by staff, words never changed once published), `terms_acceptances` (append-only, with IP address and browser; PostgreSQL trigger) and `consents`; placeholder drafts of the terms, privacy and returns policy; `GET /api/v1/legal-documents/` and `/{kind}/`, `POST /api/v1/me/legal-acceptances/`, `GET`/`PUT`/`DELETE /api/v1/me/consents/`; `terms_accepted` at sign-up; `accept_terms` in `next_steps`; checkout 422 `terms_not_accepted` once a text is published |
 | 15 | 27 Nov 2026 | Passports: new app `apps/inventory/passports`, tables `passports` (number printed on the card, unguessable QR code, hide switch), `condition_reports` (grade, summary, flaws with photos; never edited; sets the piece's grade) and `restorations`; reviewers verify pieces in the admin, which issues the passport; `GET /api/v1/passports/{public_code}/`; `passport_code` and `passport_number` on the public piece |
+| E23 | 30 Nov 2026 | The admin finished and in colour: coloured status badges on every list and page, photo thumbnails on piece and listing lists, a piece's "At a glance" panel (photos, badges, passport and listing links), the order page grouped, the audit log in words with links, "Needs attention" on the home page per role (and "Check pieces" and "Write a condition report" tasks), a roles checklist on the account page; no API or database change |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

@@ -16,8 +16,11 @@ from django.contrib import admin, messages
 from django.contrib.admin import ActionLocation
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.utils.safestring import SafeString
 
+from apps.inventory.pieces.admin import first_photo_url
 from apps.platform.audit import services as audit
+from apps.platform.core.admin_badges import PLAIN, TONES, badge, status_column, thumbnail
 from apps.platform.core.admin_dollars import DollarsAdmin
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
 from apps.platform.core.exceptions import AppError
@@ -87,9 +90,19 @@ class PriceAdjustmentInline(DollarsAdmin, TabularInline):  # type: ignore[type-a
 class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     form = ListingForm
     dollar_fields = (("ask_minor", "Asking price"),)
-    list_display = ("piece", "price", "fulfilment", "status", "published_at")
+    list_display = ("photo", "piece", "price", "fulfilment", "state", "published_at")
+    list_display_links = ("photo", "piece")
     list_filter = ("status", "fulfilment")
     list_select_related = ("piece",)
+    state = status_column("status", TONES["listing_status"], "Status")
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Listing]:
+        return super().get_queryset(request).prefetch_related("piece__photos")
+
+    @admin.display(description="")
+    def photo(self, listing: Listing) -> SafeString:
+        return thumbnail(first_photo_url(listing.piece), listing.piece.title)
+
     search_fields = ("piece__title", "piece__brand__name", "piece__product_model__name")
     autocomplete_fields = ("piece",)
     inlines = (PriceChangeInline, PriceAdjustmentInline)
@@ -104,13 +117,13 @@ class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
             return ("piece", "fulfilment", "ask_minor")
         # The price box when it can change; otherwise the price, read in dollars.
         price = "ask_minor" if self.has_change_permission(request, obj) else "price"
-        return ("piece", "seller", "status", "published_at", "fulfilment", price)
+        return ("piece", "seller", "state", "published_at", "fulfilment", price)
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         if obj is None:
             return ()
         # Change the piece or fulfilment by withdrawing and drafting a new listing.
-        return ("piece", "seller", "status", "published_at", "fulfilment", "price")
+        return ("piece", "seller", "state", "published_at", "fulfilment", "price")
 
     def get_actions(
         self, request: HttpRequest, action_location: Any = ActionLocation.CHANGE_LIST
@@ -192,9 +205,16 @@ class DropAdmin(ModelAdmin):  # type: ignore[type-arg]
     inlines = (DropLotInline,)
     actions = ("email_the_list",)
 
-    @admin.display(description="phase")
-    def phase_now(self, drop: Drop) -> str:
-        return drop.phase()
+    @admin.display(description="Phase")
+    def phase_now(self, drop: Drop) -> SafeString:
+        phase = drop.phase()
+        words = {
+            "upcoming": "Upcoming",
+            "members": "List members only",
+            "open": "Open to everyone",
+            "closed": "Closed",
+        }
+        return badge(words.get(phase, phase), TONES["drop_phase"].get(phase, PLAIN))
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False

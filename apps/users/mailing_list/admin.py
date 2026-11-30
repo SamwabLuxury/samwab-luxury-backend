@@ -6,13 +6,15 @@ from typing import Any
 from django.contrib import admin
 from django.http import HttpRequest
 
+from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_look import ModelAdmin
 from apps.users.mailing_list.models import ListMember
 
 
 @admin.register(ListMember)
 class ListMemberAdmin(ModelAdmin):  # type: ignore[type-arg]
-    list_display = ("email", "status", "source", "confirmed_at", "unsubscribed_at", "created_at")
+    list_display = ("email", "state", "source", "confirmed_at", "unsubscribed_at", "created_at")
+    state = status_column("status", TONES["member_status"], "Status")
     list_filter = ("status", "source")
     search_fields = ("email",)
     readonly_fields = (

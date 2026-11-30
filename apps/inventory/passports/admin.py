@@ -11,12 +11,16 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest
+from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
 
 from apps.inventory.passports import services
 from apps.inventory.passports.flaws import checked_flaws, parse_flaws
 from apps.inventory.passports.models import ConditionReport, Passport, Restoration
+from apps.platform.core.admin_badges import GOOD, PLAIN, badge
 from apps.platform.core.admin_dollars import DollarsAdmin, dollars_column
-from apps.platform.core.admin_look import ModelAdmin
+from apps.platform.core.admin_look import ModelAdmin, Textarea
 from apps.users.accounts.models import User
 
 FLAW_HELP = (
@@ -33,12 +37,26 @@ def _staff(request: HttpRequest) -> User:
 
 @admin.register(Passport)
 class PassportAdmin(ModelAdmin):  # type: ignore[type-arg]
-    list_display = ("number", "piece", "public_code", "is_public", "created_at")
+    list_display = ("number", "piece", "public_code", "shown", "created_at")
     list_filter = ("is_public",)
     search_fields = ("public_code", "piece__title")
     list_select_related = ("piece",)
-    fields = ("number", "piece", "public_code", "is_public", "created_at")
-    readonly_fields = ("number", "piece", "public_code", "created_at")
+    fields = ("number", "piece", "public_page", "is_public", "created_at")
+    readonly_fields = ("number", "piece", "public_page", "created_at")
+
+    @admin.display(description="Public page", ordering="is_public")
+    def shown(self, passport: Passport) -> SafeString:
+        return badge("Shown", GOOD) if passport.is_public else badge("Hidden", PLAIN)
+
+    @admin.display(description="Public page")
+    def public_page(self, passport: Passport) -> SafeString:
+        link = reverse("passports:passport", args=[passport.public_code])
+        return format_html(
+            '<a class="text-link" href="{}" target="_blank">{}</a> (code {})',
+            link,
+            link,
+            passport.public_code,
+        )
 
     @admin.display(description="Passport Nº", ordering="passport_number")
     def number(self, passport: Passport) -> str:
@@ -56,7 +74,7 @@ class PassportAdmin(ModelAdmin):  # type: ignore[type-arg]
 
 class ConditionReportForm(forms.ModelForm):  # type: ignore[type-arg]
     flaw_lines = forms.CharField(
-        label="Flaws", required=False, widget=forms.Textarea(attrs={"rows": 6}), help_text=FLAW_HELP
+        label="Flaws", required=False, widget=Textarea(attrs={"rows": 6}), help_text=FLAW_HELP
     )
 
     class Meta:

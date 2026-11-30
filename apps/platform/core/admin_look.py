@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from django.contrib.admin import ModelAdmin, StackedInline, TabularInline
+    from django.contrib.admin.widgets import AdminTextareaWidget as Textarea
     from django.contrib.admin.widgets import AdminTextInputWidget as TextInput
     from django.contrib.auth.forms import (
         AdminPasswordChangeForm,
@@ -18,10 +19,13 @@ if TYPE_CHECKING:
     from django.contrib.auth.forms import (
         AdminUserCreationForm as UserCreationForm,
     )
+    from django.forms import CheckboxSelectMultiple
 else:
     from unfold.admin import ModelAdmin as _UnfoldModelAdmin
     from unfold.admin import StackedInline, TabularInline
     from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
+    from unfold.widgets import UnfoldAdminCheckboxSelectMultipleWidget as CheckboxSelectMultiple
+    from unfold.widgets import UnfoldAdminTextareaWidget as Textarea
     from unfold.widgets import UnfoldAdminTextInputWidget as TextInput
 
     class ModelAdmin(_UnfoldModelAdmin):
@@ -39,10 +43,12 @@ else:
 
 __all__ = [
     "AdminPasswordChangeForm",
+    "CheckboxSelectMultiple",
     "ModelAdmin",
     "StackedInline",
     "TabularInline",
     "TextInput",
+    "Textarea",
     "UserChangeForm",
     "UserCreationForm",
 ]

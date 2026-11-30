@@ -24,6 +24,7 @@ from apps.inventory.catalog.models import (
     ProductModel,
 )
 from apps.platform.audit import services as audit
+from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_dollars import DollarsAdmin
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
 from apps.platform.core.exceptions import AppError
@@ -187,7 +188,8 @@ class CaptureShotInline(TabularInline):  # type: ignore[type-arg]
 class CaptureProtocolAdmin(ModelAdmin):  # type: ignore[type-arg]
     """Write a draft, add its shots, then activate it. To change an active one, make a new draft."""
 
-    list_display = ("__str__", "category", "product_model", "version", "status")
+    list_display = ("__str__", "category", "product_model", "version", "state")
+    state = status_column("status", TONES["protocol_status"], "Status")
     list_filter = ("status", "category")
     list_select_related = ("category", "category__parent", "product_model__brand")
     search_fields = ("category__name", "product_model__name", "product_model__brand__name")

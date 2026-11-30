@@ -41,7 +41,7 @@ def test_the_list_shows_and_searches_events(client: Client, boss: User, event: A
 
     html = page(client.get(f"{ADMIN}/", {"q": "req-12345678"}))
 
-    assert "catalog.brand.created" in html
+    assert "Brand: added" in html  # the action in words (E23)
     assert "boss@samwab.com" in html
 
 
@@ -74,4 +74,4 @@ def test_staff_need_the_view_permission(client: Client, event: AuditEvent) -> No
     assert client.get(f"{ADMIN}/").status_code == 403
 
     clerk.user_permissions.add(Permission.objects.get(codename="view_auditevent"))
-    assert "catalog.brand.created" in page(client.get(f"{ADMIN}/"))
+    assert "Brand: added" in page(client.get(f"{ADMIN}/"))
