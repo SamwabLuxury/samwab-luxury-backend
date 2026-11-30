@@ -29,3 +29,82 @@
     font-weight: 500;
     letter-spacing: 0.01em;
 }
+
+/* ---------- Build E23: photos, the "at a glance" panel, "Needs attention" ---------- */
+
+/* Square photo thumbnails in lists and on a piece's page. */
+.samwab-thumb {
+  display: inline-block;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #d9d0c1;
+  background: #f7f2ea;
+  vertical-align: middle;
+}
+.samwab-thumb-empty {
+  border-style: dashed;
+}
+
+/* A piece's "at a glance" panel: photos, then badges, then links. */
+.samwab-glance {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.samwab-glance-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.samwab-glance-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.samwab-glance-links a {
+  font-weight: 600;
+}
+
+/* The home page's "Needs attention" rows. */
+.samwab-attention {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.samwab-attention-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #d9d0c1;
+  border-left: 4px solid #b08a4e;
+  border-radius: 8px;
+  background: #fcfaf6;
+}
+.samwab-attention-row:hover {
+  border-color: #8a6a34;
+  background: #f7f2ea;
+}
+.samwab-attention-count {
+  min-width: 2.2em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #2b1712;
+  color: #f7f2ea;
+  font-weight: 700;
+  text-align: center;
+}
+.samwab-attention-go {
+  margin-left: auto;
+  color: #8a6a34;
+}
+.samwab-all-clear {
+  color: #2f6b3a;
+  font-weight: 600;
+}
+
+/* Section headings on long pages (orders, pieces) read as headings, in the brand's gold. */
+fieldset h2,
+fieldset legend {
+  color: #2b1712;
+}

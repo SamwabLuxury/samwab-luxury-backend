@@ -1,7 +1,8 @@
 {% extends "admin/base.html" %}
 {% comment %}
 The admin home page (build E16): the day's numbers, then a button for each job this
-person may do. ``numbers`` and ``tasks`` come from apps/platform/core/admin_home.py.
+person may do. ``numbers``, ``attention`` and ``tasks`` come from
+apps/platform/core/admin_home.py.
 {% endcomment %}
 {% load i18n unfold %}
 
@@ -33,6 +34,23 @@ person may do. ``numbers`` and ``tasks`` come from apps/platform/core/admin_home
                 <p class="text-sm">People who confirmed their email</p>
             {% endcomponent %}
         </div>
+    </section>
+
+    <section>
+        <h2 class="samwab-serif text-2xl mb-4 text-font-important-light dark:text-font-important-dark">Needs attention</h2>
+        {% if attention %}
+        <div class="samwab-attention">
+            {% for row in attention %}
+            <a href="{{ row.link }}" class="samwab-attention-row">
+                <span class="samwab-attention-count">{{ row.count }}</span>
+                <span class="font-semibold">{{ row.title }}</span>
+                <span class="material-symbols-outlined samwab-attention-go">arrow_forward</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="samwab-all-clear"><span class="material-symbols-outlined align-middle">check_circle</span> All clear: nothing is waiting for you.</p>
+        {% endif %}
     </section>
 
     <section>

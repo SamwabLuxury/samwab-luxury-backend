@@ -12,7 +12,9 @@ from django.contrib import admin, messages
 from django.contrib.admin import ActionLocation
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.utils.safestring import SafeString
 
+from apps.platform.core.admin_badges import TONES, badge
 from apps.platform.core.admin_look import ModelAdmin
 from apps.platform.core.exceptions import AppError
 from apps.users.accounts.models import User
@@ -34,10 +36,14 @@ class LegalDocumentAdmin(ModelAdmin):  # type: ignore[type-arg]
     actions = ("publish_selected", "retire_selected", "new_draft_selected")
 
     @admin.display(description="State")
-    def state(self, document: LegalDocument) -> str:
+    def state(self, document: LegalDocument) -> SafeString:
         if document.is_draft:
-            return "Draft"
-        return "In force" if document.is_in_force else "Retired"
+            key, words = "draft", "Draft"
+        elif document.is_in_force:
+            key, words = "in_force", "In force"
+        else:
+            key, words = "retired", "Retired"
+        return badge(words, TONES["legal_state"][key])
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         if obj is None:
