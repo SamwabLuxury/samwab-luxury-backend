@@ -7,21 +7,25 @@ from django.contrib import admin
 from django.contrib.admin import ActionLocation
 from django.http import HttpRequest
 from django.utils.html import format_html
+from django.utils.safestring import SafeString
 
 from apps.platform.audit.models import AuditEvent
+from apps.platform.audit.words import change_page, describe
 from apps.platform.core.admin_look import ModelAdmin
 
 
 @admin.register(AuditEvent)
 class AuditEventAdmin(ModelAdmin):  # type: ignore[type-arg]
-    list_display = ("occurred_at", "actor", "action", "object_type", "object_id", "ip_address")
-    list_filter = ("object_type", "action")
+    list_display = ("occurred_at", "actor", "what_happened", "item", "what_changed")
+    list_filter = ("object_type",)
     list_select_related = ("actor",)
     search_fields = ("=object_id", "=request_id", "actor__email", "action")
     date_hierarchy = "occurred_at"
     fields = (
         "occurred_at",
         "actor",
+        "what_happened",
+        "item",
         "action",
         "object_type",
         "object_id",
@@ -30,6 +34,27 @@ class AuditEventAdmin(ModelAdmin):  # type: ignore[type-arg]
         "request_id",
     )
     readonly_fields = fields
+
+    @admin.display(description="What happened", ordering="action")
+    def what_happened(self, event: AuditEvent) -> str:
+        return describe(event.action)
+
+    @admin.display(description="Item")
+    def item(self, event: AuditEvent) -> SafeString | str:
+        page = (
+            None
+            if event.action.endswith(".deleted")
+            else change_page(event.object_type, event.object_id)
+        )
+        if page is None:
+            return "-"
+        return format_html('<a class="text-link" href="{}">Open</a>', page)
+
+    @admin.display(description="What changed")
+    def what_changed(self, event: AuditEvent) -> str:
+        names = [name.removesuffix("_id").replace("_", " ") for name in event.changes]
+        shown = ", ".join(names[:4])
+        return f"{shown} and {len(names) - 4} more" if len(names) > 4 else shown or "-"
 
     @admin.display(description="changes")
     def changes_shown(self, event: AuditEvent) -> str:

@@ -34,3 +34,16 @@ ALL_ROLES: Final = (
     FINANCE,
     ADMIN,
 )
+
+# What each role does, in plain words, for the account page's roles checklist (E23).
+ROLE_DESCRIPTIONS: Final = {
+    OWNER: "Owner: has a payout account and can consign pieces",
+    DEALER: "Dealer: approved to place standing bids",
+    INTAKE_STAFF: "Intake staff: books pieces in, adds photos, condition reports and listings",
+    REVIEWER: "Reviewer: checks whether pieces are authentic, which issues their passport",
+    CATALOG_EDITOR: "Catalog editor: brands, designs, materials, past sales and drops",
+    PARTNER: "Partner: a partner site (not used yet)",
+    SUPPORT: "Support: reads orders, payments and the mailing list to help buyers",
+    FINANCE: "Finance: reads orders, payments and prices",
+    ADMIN: "Admin: reserved for the owners (not used yet)",
+}

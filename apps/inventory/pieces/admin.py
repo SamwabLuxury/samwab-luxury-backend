@@ -16,17 +16,20 @@ from typing import Any, ClassVar
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import ActionLocation
-from django.db.models import QuerySet
+from django.db.models import Prefetch, QuerySet
 from django.http import HttpRequest
-from django.utils.html import format_html
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import SafeString
 
 from apps.inventory.pieces import photos, services
 from apps.inventory.pieces.enums import CustodyStatus, VerificationStatus
 from apps.inventory.pieces.models import Media, Piece, PieceMaterial
+from apps.platform.core.admin_badges import PLAIN, TONES, badge, status_column, thumbnail
 from apps.platform.core.admin_dollars import DollarsAdmin
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
 from apps.platform.core.exceptions import AppError
-from apps.platform.core.storage import PhotoStorageError
+from apps.platform.core.storage import PhotoStorageError, photo_links
 from apps.users.accounts.models import User
 
 
@@ -87,24 +90,45 @@ class PhotoInline(TabularInline):  # type: ignore[type-arg]
         return format_html('<img src="{}" alt="" style="height:80px">', media.file.url)
 
 
+def first_photo_url(piece: Piece) -> str | None:
+    """The thumbnail of the piece's first photo, listing photos first.
+
+    Reads ``piece.photos`` as prefetched by the list, so a page of pieces costs one
+    query for all their photos.
+    """
+    photos_ = sorted(piece.photos.all(), key=lambda m: (m.kind != "listing", m.sort_order))
+    return photo_links(str(photos_[0].file.name))["thumb"] if photos_ else None
+
+
+# Plain labels for fields whose model name reads badly (no migration needed).
+LABELS = {
+    "hs_code": "HS code (customs)",
+    "serial_or_date_code": "Serial or date code",
+    "storage_free_until": "Storage free until",
+    "production_year": "Year made",
+}
+
+
 @admin.register(Piece)
 class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     dollar_fields = (("acquisition_cost_minor", "What we paid for it"),)
     list_display = (
+        "photo",
         "title",
         "brand",
         "category",
         "source",
-        "verification_status",
-        "custody_status",
+        "verification",
+        "custody",
         "current_owner",
     )
+    list_display_links = ("photo", "title")
     list_filter = ("source", "verification_status", "custody_status", "category", "brand")
     list_select_related = ("brand", "category", "category__parent", "current_owner")
     search_fields = ("title", "brand__name", "product_model__name", "serial_or_date_code")
     autocomplete_fields = ("brand", "category", "product_model", "current_owner")
     inlines = (PieceMaterialInline, PhotoInline)
-    readonly_fields = ("verification_status", "custody_status", "created_at", "updated_at")
+    readonly_fields = ("verification", "custody", "created_at", "updated_at")
     actions = (
         "mark_in_transit",
         "mark_received",
@@ -142,7 +166,7 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
         ("Staff only", {"fields": ("serial_or_date_code", "hs_code", "storage_free_until")}),
         (
             "Status",
-            {"fields": ("verification_status", "custody_status", "created_at", "updated_at")},
+            {"fields": ("verification", "custody", "created_at", "updated_at")},
         ),
     )
 
@@ -187,6 +211,100 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
                 self.message_user(request, f"{piece}: {_why_not(piece)}", messages.ERROR)
             else:
                 self.message_user(request, f"{piece} {done}.")
+
+    # ---------- looks (build E23): photos, badges, the "at a glance" panel ----------
+
+    verification = status_column("verification_status", TONES["verification_status"], "Check")
+    custody = status_column("custody_status", TONES["custody_status"], "Where it is")
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Piece]:
+        return (
+            super()
+            .get_queryset(request)
+            .prefetch_related(Prefetch("photos", queryset=Media.objects.order_by("sort_order")))
+        )
+
+    @admin.display(description="")
+    def photo(self, piece: Piece) -> SafeString:
+        return thumbnail(first_photo_url(piece), piece.title)
+
+    def formfield_for_dbfield(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if field is not None and db_field.name in LABELS:
+            field.label = LABELS[db_field.name]
+        return field
+
+    def get_fieldsets(self, request: HttpRequest, obj: Any = None) -> Any:
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is None:
+            return fieldsets
+        return (("At a glance", {"fields": ("at_a_glance",)}), *fieldsets)
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
+        return (*super().get_readonly_fields(request, obj), "at_a_glance")
+
+    @admin.display(description="")
+    def at_a_glance(self, piece: Piece) -> SafeString:
+        """Photos, status badges, and links to the passport and the open listing."""
+        photos_ = list(piece.photos.order_by("sort_order")[:5])
+        strip = (
+            format_html_join(
+                "",
+                "{}",
+                (
+                    (thumbnail(photo_links(str(m.file.name))["thumb"], piece.title, 96),)
+                    for m in photos_
+                ),
+            )
+            if photos_
+            else thumbnail(None, piece.title, 96)
+        )
+        badges = [
+            badge(
+                piece.get_verification_status_display(),
+                TONES["verification_status"].get(piece.verification_status, PLAIN),
+            ),
+            badge(
+                piece.get_custody_status_display(),
+                TONES["custody_status"].get(piece.custody_status, PLAIN),
+            ),
+        ]
+        if piece.condition_grade:
+            badges.append(badge(f"Grade: {piece.get_condition_grade_display()}", "primary"))
+        return format_html(
+            '<div class="samwab-glance"><div class="samwab-glance-photos">{}</div>'
+            '<div class="samwab-glance-badges">{}</div>'
+            '<div class="samwab-glance-links">{}</div></div>',
+            strip,
+            format_html_join(" ", "{}", ((b,) for b in badges)),
+            format_html_join(" · ", "{}", ((link,) for link in self._links(piece))),
+        )
+
+    @staticmethod
+    def _links(piece: Piece) -> list[SafeString]:
+        links = []
+        passport = getattr(piece, "passport", None)
+        if passport is not None:
+            public = reverse("passports:passport", args=[passport.public_code])
+            links.append(
+                format_html(
+                    '<a class="text-link" href="{}" target="_blank">{} (public page)</a>',
+                    public,
+                    passport,
+                )
+            )
+        listing = piece.listings.filter(status__in=("draft", "live")).first()
+        if listing is not None:
+            page = reverse("admin:listings_listing_change", args=[listing.pk])
+            links.append(
+                format_html(
+                    '<a class="text-link" href="{}">For sale at {} ({})</a>',
+                    page,
+                    listing.ask,
+                    listing.get_status_display().lower(),
+                )
+            )
+        return links or [format_html("{}", "No passport or listing yet.")]
 
     # ---------- the check result (build 15) ----------
     # Verifying issues the piece's passport in the same step (passports app). Only
