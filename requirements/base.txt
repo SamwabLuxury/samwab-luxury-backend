@@ -22,3 +22,7 @@ cryptography==50.0.2
 stripe==17.1.0
 # Stores piece photos on Cloudinary (apps/platform/core/storage.py).
 cloudinary==1.47.0
+# Reads the stock sheet (.xlsx) for the stock import (build E24). defusedxml makes
+# openpyxl refuse XML bombs (openpyxl docs: it uses defusedxml when installed).
+openpyxl==3.1.5
+defusedxml==0.7.1

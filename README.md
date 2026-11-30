@@ -180,6 +180,40 @@ On your machine:
    data removed: on Cloudinary if your `.env` has `CLOUDINARY_URL` (folder
    `samwab/local`), otherwise in the `media/pieces/` folder.
 
+### Import stock from the stock sheet (build E24)
+
+Staff keep stock in a Google Sheet (one row per item on its **Stock** tab, each with
+an item code such as `SW-0006`) and the photos in one folder per item, named with
+the code (`SW-0006/SW-0006-1.jpg`, `-2.jpg`…; photo 1 is the front).
+
+1. In Google Sheets: **File → Download → Microsoft Excel (.xlsx)**. Zip the photo
+   folders.
+2. Admin: **Shop → Import stock** (intake staff and owners). Choose the two files
+   and press **Check the files**: a table shows each row and what will happen, with
+   the reason when a row is skipped (no condition, a brand not in the admin yet, no
+   photos…). Nothing is saved yet.
+3. Press **Import**. Each ready row (Status **Draft**) becomes a piece with its
+   photos in number order and a **draft** listing at the asking price. The page
+   imports for about 15 seconds at a time (the live site ends a request at 30);
+   press **Continue** until it says it is done.
+4. As usual: move the new pieces into the vault, verify them and publish them (tick
+   many at once on Pieces and Pieces for sale).
+
+Rules: brands and categories are matched (any case; "Bag" finds "Bags"), never
+created. Prices must be in USD. Consigned rows are skipped (owners list those in a
+later build). Each piece keeps its item code (**Stock sheet code**, staff only), so
+a row is never imported twice: import again after fixing the sheet and only the new
+rows come in. A piece added by hand before the import gets its code typed into that
+box first, or the import would add it a second time.
+
+From a terminal (no time limit; for the live site, with its `DATABASE_URL` and
+`CLOUDINARY_URL` in your `.env`):
+
+```bash
+python manage.py import_stock stock.xlsx photos.zip --by you@samwabluxury.com --check
+python manage.py import_stock stock.xlsx photos.zip --by you@samwabluxury.com
+```
+
 ### Send email through Resend
 
 Emails (sign-up codes, password resets, mailing-list emails) go through Resend's
@@ -1800,6 +1834,8 @@ Servers use `configurations.settings.production` (or `staging`).
 | `STRIPE_WEBHOOK_SECRET` | staging, production | The webhook's signing secret, `whsec_...` |
 | `CLOUDINARY_URL` | staging, production; optional locally | Where photos are stored. Set: Cloudinary. Not set (your machine only): the `media/` folder |
 | `DJANGO_PHOTO_FOLDER` | optional | The Cloudinary folder: `samwab/local` by default, `samwab/live` on the live site |
+| `DJANGO_STOCK_IMPORT_SECONDS` | optional | How long the admin's Import stock page works per press (default 15; the live site ends a request at 30) |
+| `DJANGO_STOCK_IMPORT_DIR` | optional | Where uploaded stock files wait between Check and Import (default: a folder in the system's temp folder) |
 | `DJANGO_FIELD_ENCRYPTION_KEYS` | staging, production (optional locally) | Keys for encrypted columns, comma separated; the first encrypts. See "Encrypted columns" |
 | `DATABASE_URL` | staging, production; optional in tests | The database. Production: Neon's pooled string. Tests: set it to run on PostgreSQL |
 | `DIRECT_DATABASE_URL` | Render's build command | Neon's direct string, used only by `migrate` |

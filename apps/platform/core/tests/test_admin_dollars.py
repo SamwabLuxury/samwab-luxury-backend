@@ -69,13 +69,23 @@ def test_the_listing_page_shows_dollars(client: Client) -> None:
     assert "cents" not in page.lower()
 
 
-def test_the_dollar_box_is_drawn_like_every_other_box_with_a_dollar_sign() -> None:
+def test_the_dollar_box_is_drawn_like_every_other_box() -> None:
     from unfold.widgets import UnfoldAdminTextInputWidget
 
     field = DollarsField()
 
     assert isinstance(field.widget, UnfoldAdminTextInputWidget)
-    assert "$" in field.widget.render("ask", 1_250_000)
+    assert 'value="12,500.00"' in field.widget.render("ask", "12,500.00")
+
+
+def test_nothing_is_drawn_over_the_first_digit() -> None:
+    """A "$" laid over the box hid the first digit: 3200 looked like $200 (30 Nov)."""
+    field = DollarsField()
+
+    for _ in range(2):  # unfold changed the widget on its first drawing
+        html = field.widget.render("ask", "3200")
+        assert "absolute" not in html
+        assert 'value="3200"' in html
 
 
 @pytest.mark.django_db
@@ -110,3 +120,13 @@ def test_a_price_staff_cannot_change_is_shown_in_dollars(client: Client) -> None
 
     assert "$12,500.00" in page
     assert "1250000" not in page
+
+
+def test_a_missing_amount_is_shown_as_a_dash() -> None:
+    from types import SimpleNamespace
+
+    from apps.platform.core.admin_dollars import dollars_column
+
+    show = dollars_column("total_minor", "Total")
+
+    assert show(None, SimpleNamespace(total_minor=None)) == "-"

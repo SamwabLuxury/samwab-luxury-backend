@@ -31,6 +31,12 @@ def can_view(app_label: str, model: str) -> Allowed:
     return allowed
 
 
+def can_import(request: HttpRequest) -> bool:
+    """The stock import (E24) adds pieces and listings, so it needs both."""
+    user = request.user
+    return bool(user.is_staff and user.has_perms(("pieces.add_piece", "listings.add_listing")))
+
+
 def superuser_only(request: HttpRequest) -> bool:
     return bool(request.user.is_superuser)
 
@@ -54,6 +60,12 @@ NAVIGATION: list[dict[str, Any]] = [
             {"title": "Home", "icon": "home", "link": reverse_lazy("admin:index")},
             item("Pieces", "diamond", "pieces", "piece"),
             item("Pieces for sale", "sell", "listings", "listing"),
+            {
+                "title": "Import stock",
+                "icon": "upload_file",
+                "link": reverse_lazy("admin:listings_listing_import_stock"),
+                "permission": can_import,
+            },
             item("Passports", "badge", "passports", "passport"),
             item("Condition reports", "fact_check", "passports", "conditionreport"),
             item("Restorations", "build", "passports", "restoration"),
