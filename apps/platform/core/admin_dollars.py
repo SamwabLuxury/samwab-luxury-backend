@@ -34,7 +34,9 @@ def cents_as_dollars(cents: int) -> str:
 class DollarsField(forms.CharField):
     def __init__(self, **kwargs: Any) -> None:
         kwargs.setdefault("help_text", DOLLARS_HELP)
-        kwargs.setdefault("widget", TextInput(attrs={"prefix": "$", "inputmode": "decimal"}))
+        # No "$" inside the box: unfold draws it over the first digit (3200 read as
+        # $200, 30 Nov). The help text says the amount is in US dollars.
+        kwargs.setdefault("widget", TextInput(attrs={"inputmode": "decimal"}))
         super().__init__(**kwargs)
 
     def prepare_value(self, value: Any) -> Any:
@@ -54,7 +56,7 @@ class DollarsField(forms.CharField):
             raise forms.ValidationError(TYPE_DOLLARS, code="invalid")
         try:
             amount = Decimal(text.replace(",", ""))
-        except InvalidOperation:
+        except InvalidOperation:  # pragma: no cover - _SHAPE lets only digits through
             raise forms.ValidationError(TYPE_DOLLARS, code="invalid") from None
         if amount.as_tuple().exponent < -2:  # type: ignore[operator]
             raise forms.ValidationError(

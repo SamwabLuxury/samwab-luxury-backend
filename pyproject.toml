@@ -21,7 +21,7 @@ files = ["apps", "configurations"]
 exclude = ['/migrations/']
 
 [[tool.mypy.overrides]]
-module = ["environ", "allauth.*", "jsonschema.*", "cloudinary.*", "unfold.*"]
+module = ["environ", "allauth.*", "jsonschema.*", "cloudinary.*", "openpyxl.*", "unfold.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

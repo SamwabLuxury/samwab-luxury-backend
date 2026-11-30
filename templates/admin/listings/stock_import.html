@@ -1,0 +1,81 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+The Import stock page (build E24). The view is apps/shop/listings/admin_import.py.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-import">
+  {% for error in errors %}
+    <p class="samwab-import-error">{{ error }}</p>
+  {% endfor %}
+
+  {% if news %}
+    <div class="samwab-import-news">
+      <p>{{ news }}</p>
+      {% if not token %}
+        <p>Next: on <a href="{{ pieces_page }}">Pieces</a>, tick the new pieces and move them into the vault and verify them; then publish them on <a href="{{ listings_page }}">Pieces for sale</a>.</p>
+      {% endif %}
+    </div>
+    {% if result.failed %}
+      <ul class="samwab-import-failed">
+        {% for code, reason in result.failed.items %}<li><b>{{ code }}</b>: {{ reason }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
+
+  {% if token %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="step" value="import">
+      <input type="hidden" name="token" value="{{ token }}">
+      <button type="submit" class="samwab-import-go">{{ button }}</button>
+      <span class="samwab-import-hint">Each piece arrives as a Draft listing. Nothing is published.</span>
+    </form>
+  {% endif %}
+
+  {% if plans %}
+    <table class="samwab-import-plan">
+      <thead><tr><th>Row</th><th>Item code</th><th>Piece</th><th>Photos</th><th>What happens</th></tr></thead>
+      <tbody>
+        {% for plan in plans %}
+          <tr>
+            <td>{{ plan.number }}</td>
+            <td>{{ plan.code }}</td>
+            <td>{{ plan.title|default:"-" }}</td>
+            <td>{{ plan.photos|length }}</td>
+            <td>
+              {% if plan.ready %}
+                {% include "unfold/helpers/label.html" with text="Will be imported" type="success" %}
+              {% elif plan.done %}
+                {% include "unfold/helpers/label.html" with text="Imported" type="primary" %}
+              {% else %}
+                {% include "unfold/helpers/label.html" with text="Skipped" type="warning" %}
+                <ul>{% for reason in plan.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+
+  {% if not plans %}
+    {% component "unfold/components/card.html" with title="Upload the stock sheet and its photos" %}
+      <ol class="samwab-import-steps">
+        <li>In Google Sheets: <b>File → Download → Microsoft Excel (.xlsx)</b>. Only rows with Status <b>Draft</b> are imported.</li>
+        <li>Zip the photos: one folder per item, named with its item code (such as <b>SW-0006</b>), photos numbered SW-0006-1.jpg, SW-0006-2.jpg… Photo 1 is the front.</li>
+        <li>Brands and categories must already be in the admin (Catalog and prices).</li>
+      </ol>
+      <form method="post" enctype="multipart/form-data" class="samwab-import-upload">
+        {% csrf_token %}
+        <input type="hidden" name="step" value="check">
+        <label>Stock sheet (.xlsx) <input type="file" name="sheet" accept=".xlsx"></label>
+        <label>Photos (.zip) <input type="file" name="photos" accept=".zip"></label>
+        <button type="submit" class="samwab-import-go">Check the files</button>
+        <span class="samwab-import-hint">Nothing is saved until you press Import on the next page.</span>
+      </form>
+    {% endcomponent %}
+  {% endif %}
+</div>
+{% endblock %}

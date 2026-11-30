@@ -38,6 +38,14 @@ TASKS: tuple[tuple[str, str, str, str, str, str], ...] = (
         "",
     ),
     (
+        "Import stock",
+        "Upload the stock sheet and photos: pieces arrive as drafts.",
+        "upload_file",
+        "listings.add_listing",
+        "admin:listings_listing_import_stock",
+        "",
+    ),
+    (
         "Put a piece up for sale",
         "Set its price and publish it.",
         "sell",

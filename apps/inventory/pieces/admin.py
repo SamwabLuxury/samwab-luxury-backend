@@ -125,7 +125,13 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     list_display_links = ("photo", "title")
     list_filter = ("source", "verification_status", "custody_status", "category", "brand")
     list_select_related = ("brand", "category", "category__parent", "current_owner")
-    search_fields = ("title", "brand__name", "product_model__name", "serial_or_date_code")
+    search_fields = (
+        "title",
+        "brand__name",
+        "product_model__name",
+        "serial_or_date_code",
+        "stock_code",
+    )
     autocomplete_fields = ("brand", "category", "product_model", "current_owner")
     inlines = (PieceMaterialInline, PhotoInline)
     readonly_fields = ("verification", "custody", "created_at", "updated_at")
@@ -163,7 +169,10 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
                 )
             },
         ),
-        ("Staff only", {"fields": ("serial_or_date_code", "hs_code", "storage_free_until")}),
+        (
+            "Staff only",
+            {"fields": ("stock_code", "serial_or_date_code", "hs_code", "storage_free_until")},
+        ),
         (
             "Status",
             {"fields": ("verification", "custody", "created_at", "updated_at")},

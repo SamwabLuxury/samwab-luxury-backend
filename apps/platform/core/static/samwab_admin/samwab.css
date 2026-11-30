@@ -108,3 +108,18 @@ fieldset h2,
 fieldset legend {
   color: #2b1712;
 }
+
+/* The Import stock page (build E24) */
+.samwab-import-error { padding: 0.75rem 1rem; border-radius: 6px; background: #fee2e2; color: #991b1b; }
+.samwab-import-news { padding: 0.75rem 1rem; border-radius: 6px; background: #dbeafe; color: #1e3a8a; }
+.samwab-import-news a { text-decoration: underline; }
+.samwab-import-failed { list-style: disc; padding-left: 1.5rem; color: #991b1b; }
+.samwab-import-go { padding: 0.5rem 1rem; border-radius: 6px; background: #2b1a14; color: #fff; font-weight: 600; }
+.samwab-import-hint { margin-left: 0.75rem; font-size: 0.875rem; opacity: 0.75; }
+.samwab-import-plan { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.samwab-import-plan th, .samwab-import-plan td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+.samwab-import-plan td:nth-child(2) { white-space: nowrap; }
+.samwab-import-plan ul { margin-top: 0.25rem; list-style: disc; padding-left: 1.25rem; }
+.samwab-import-steps { list-style: decimal; padding-left: 1.25rem; margin-bottom: 1rem; line-height: 1.6; }
+.samwab-import-upload { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.samwab-import-upload label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
