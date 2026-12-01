@@ -63,6 +63,7 @@ def test_shows_exactly_the_contract_fields(ada_client: Client, ada: User) -> Non
         "next_steps": [],
         "verification_tier": 0,
         "mfa_enabled": False,
+        "email_verified": False,  # build E26; this test's user has no verified email
     }
 
 

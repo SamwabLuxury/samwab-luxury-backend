@@ -474,16 +474,19 @@ API=http://127.0.0.1:8000
 curl -s -c cookies.txt $API/_allauth/browser/v1/config > /dev/null
 TOKEN=$(grep csrftoken cookies.txt | awk '{print $7}')
 
-# 2. Sign up. The answer is 401 with "verify_email" pending: that is expected.
+# 2. Sign up with the email only (build E26). The answer is 200: you are signed in,
+#    and a 6-digit code is emailed (printed in the runserver terminal).
 curl -s -b cookies.txt -c cookies.txt -H "X-CSRFToken: $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"email": "you@example.com", "password": "correct-horse-battery-9"}' \
+  -H "Content-Type: application/json" -d '{"email": "you@example.com"}' \
   $API/_allauth/browser/v1/auth/signup
 
-# 3. Find the 6-digit code in the runserver terminal, then:
+# 3. Enter the code (or skip it: "Verify later"), then create a password:
 curl -s -b cookies.txt -c cookies.txt -H "X-CSRFToken: $TOKEN" \
-  -H "Content-Type: application/json" -d '{"key": "123456"}' \
-  $API/_allauth/browser/v1/auth/email/verify
+  -H "Content-Type: application/json" -d '{"code": "123456"}' \
+  $API/api/v1/me/email/verify/
+curl -s -b cookies.txt -c cookies.txt -H "X-CSRFToken: $TOKEN" \
+  -H "Content-Type: application/json" -d '{"new_password": "Lagos2026you"}' \
+  $API/_allauth/browser/v1/account/password/change
 
 # 4. You are logged in. See your own account:
 curl -s -b cookies.txt $API/api/v1/me/
@@ -931,28 +934,44 @@ http://127.0.0.1:8000/_allauth/openapi.html.
 | Method and path | Purpose |
 |---|---|
 | `GET /_allauth/browser/v1/config` | Call once when the web app loads. It sets the `csrftoken` cookie |
-| `POST /_allauth/browser/v1/auth/signup` | `{"email", "password", "intent", "terms_accepted"}`. `intent` is `buyer` (default), `owner` or `dealer`. `terms_accepted: true` is the "I agree" box: the terms of service and privacy policy in force are recorded as accepted (see [Legal texts](#legal-texts)) |
-| `POST /_allauth/browser/v1/auth/email/verify` | `{"key": "123456"}`: the 6-digit code from the email. Logs her in |
+| `POST /_allauth/browser/v1/auth/signup` | Step 1 (build E26): `{"email", "intent", "terms_accepted"}`, no password. Answers 200: she is signed in and a 6-digit code is emailed. `intent` is `buyer` (default), `owner` or `dealer`. `terms_accepted: true`: by creating the account she agrees to the terms and privacy policy in force (see [Legal texts](#legal-texts)) |
+| `POST /api/v1/me/email/verify/` | Step 2: `{"code": "123456"}`. Ours, not allauth's (below). Answers her `/me` with `email_verified: true` |
+| `POST /api/v1/me/email/send-code/` | "Send a new code" / "Verify now": 202 `{"sent_to", "resend_after_seconds": 60}` |
+| `POST /_allauth/browser/v1/account/password/change` | Step 3, "Create a password": `{"new_password"}` (no current password the first time; later both) |
 | `POST /_allauth/browser/v1/auth/login` | `{"email", "password"}` |
-| `GET /_allauth/browser/v1/auth/session` | Is she logged in? |
-| `DELETE /_allauth/browser/v1/auth/session` | Log out |
-| `POST /_allauth/browser/v1/auth/password/request` | `{"email"}`: sends a 6-digit reset code |
-| `POST /_allauth/browser/v1/auth/password/reset` | `{"key", "password"}`: sets the new password |
+| `GET /_allauth/browser/v1/auth/session` | Is she signed in? |
+| `DELETE /_allauth/browser/v1/auth/session` | Sign out |
+| `POST /_allauth/browser/v1/auth/password/request` | `{"email"}`: sends a 6-digit reset code (the answer never says whether the account exists) |
+| `POST /_allauth/browser/v1/auth/password/reset` | `{"key", "password"}`: sets the new password; she is signed in, her other devices are signed out |
 
-How the web app uses them:
+How the web app uses them (the Figma screens 05 Sign up, 05 Sign in, 05 Forgot
+password; build E26):
 
 1. Every request that changes something sends the `X-CSRFToken` header with the
    value of the `csrftoken` cookie. Without it the answer is 403 `csrf_failed`.
-2. Sign-up answers 401 with the `verify_email` flow pending. The account exists, but
-   she is not logged in until she enters the code from her email.
-3. After login or verification, call `GET /api/v1/me/`. Its `roles` and `next_steps`
-   decide which screen to open: an empty `next_steps` means nothing is waiting.
-4. Signing up with an email that already has an account gives the same answer as a
-   new sign-up, and the owner of that email gets an "account already exists" email.
-   Nobody can use sign-up or password reset to find out who has an account.
-5. After 5 wrong passwords for one email, login is refused for 5 minutes
-   (`too_many_login_attempts`). A login in the first 10 seconds after sign-up is also
-   refused that way, because a fresh code can only be sent once every 10 seconds.
+2. **Sign up:** email → she is signed in → the code (now, or "Verify later") →
+   create a password. `GET /api/v1/me/` has `email_verified`: false shows "Your email
+   isn't verified yet" and My Vault's code card. **Checkout waits for a verified email**
+   (422 `email_not_verified`).
+3. **Email codes are ours** (`apps/users/accounts/email_codes.py`): allauth sends codes
+   only when verifying is required before sign-in, and the screens let her verify
+   later. 6 digits, stored hashed, 15 minutes, 3 tries, a new code ends the old one,
+   one a minute and 5 an hour. Errors: 422 `incorrect_code`, 422 `code_expired`, 429
+   `code_too_soon` (seconds to wait in `detail`), 429 `too_many_codes`, 409
+   `email_already_verified`.
+4. **Every message is the screens' wording**, in `errors[].message` (allauth) or
+   `detail` (ours): show it as it is. As the screens show (the lead's choice, 1 Dec),
+   sign-up says "There's already a Samwab account with this email" (`email_taken`)
+   and sign-in says "There's no Samwab account for …" (`no_account`, on `email`); the
+   reset never says whether an account exists. allauth's wordless 409 (a reset code
+   that ran out) and 429 (too fast) get words too (`AuthWordsMiddleware`).
+5. **Password rules** (`apps/users/accounts/passwords.py`): at least 8 characters, a
+   letter and a number, not like the email, not one people guess first.
+6. After 5 wrong passwords for one email, or 10 failed sign-ins from one place in a
+   minute (unknown emails count), sign-in is refused for a while
+   (`too_many_login_attempts`).
+7. While a code is waiting, allauth's `GET /_allauth/browser/v1/account/email` may
+   list the address twice; use `email_verified` on `/me` instead.
 
 **Two-step login** (allauth.mfa, build 06): an authenticator app's 6-digit code, or
 one of 10 one-time 8-digit recovery codes, after the password. Passkeys are off.
@@ -1918,6 +1937,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E23 | 30 Nov 2026 | The admin finished and in colour: coloured status badges on every list and page, photo thumbnails on piece and listing lists, a piece's "At a glance" panel (photos, badges, passport and listing links), the order page grouped, the audit log in words with links, "Needs attention" on the home page per role (and "Check pieces" and "Write a condition report" tasks), a roles checklist on the account page; no API or database change |
 | E24 | 30 Nov 2026 | Import stock: the admin page **Import stock** and `manage.py import_stock` turn the stock sheet (.xlsx) and a photo zip into pieces with photos and draft listings, row by row with reasons for skipped rows, in timed presses on the live site; `pieces.stock_code` stops double imports; the "$" no longer hides the first digit in price boxes; openpyxl and defusedxml |
 | E25 | 1 Dec 2026 | Several steps at once: **Run several steps…** on the piece list shows the vault steps and (for reviewers) verification as checkboxes and runs the ticked ones in order on every selected piece, each through its own service and audit record; steps already passed are skipped, a refused step stops that piece only; no API or database change |
+| E26 | 1 Dec 2026 | Sign-up, sign-in and reset as on the Figma screens: email first (signed in at once), a 6-digit code now or "Verify later" (our own codes: hashed, 15 minutes, 3 tries, one a minute; `POST /api/v1/me/email/send-code/` and `/verify/`; `email_verified` on `/me`), then the password; checkout waits for a verified email (422 `email_not_verified`); the screens' wording for every message (no account / already has an account, as the lead chose); password rules a letter and a number; reset code 10 minutes, signed in after, other devices signed out; table `email_codes` |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

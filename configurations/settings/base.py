@@ -83,6 +83,8 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     # Every staff member passes the second step before any admin page (build 06).
     "apps.users.accounts.middleware.AdminTwoStepMiddleware",
+    # Words for allauth's wordless "code expired" and "too fast" answers (build E26).
+    "apps.users.accounts.middleware.AuthWordsMiddleware",
 ]
 
 ROOT_URLCONF = "configurations.urls"
@@ -146,15 +148,28 @@ ACCOUNT_ADAPTER = "apps.users.accounts.adapter.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "apps.users.accounts.forms.SignupForm"
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
+ACCOUNT_SIGNUP_FIELDS = ["email*"]
 
-# A new account must confirm her email with a 6-digit code before she can log in.
-# Password reset also uses a 6-digit code. ALLAUTH_USER_CODE_FORMAT is the documented
-# setting for every code allauth sends, so one value covers both.
+# Sign-up as on the Figma screens (build E26, read 1 Dec): 1 the email only, and she is
+# signed in; 2 a 6-digit code by email, which she can enter now or "Verify later"
+# (checkout waits for it: orders.services); 3 she creates a password while signed in
+# (allauth's password change, which asks no current password the first time).
+# allauth sends codes only with mandatory verification (its start-up check), so
+# verification is "optional" here and the email codes are ours: apps/users/accounts/
+# email_codes.py, sent through the adapter, checked at POST /api/v1/me/email/verify/.
+# Password reset stays allauth's 6-digit code, valid 10 minutes; she is signed in
+# after it and Django signs out her other devices (the password changed).
+# ALLAUTH_USER_CODE_FORMAT is the documented setting for every code allauth sends.
+# PREVENT_ENUMERATION stays on: the reset never says whether an account exists. With
+# optional verification allauth still answers "email_taken" at sign-up (its docs:
+# "email uniqueness takes precedence"), which is what the screen shows, and our adapter
+# says "no account" at sign-in (the lead's choice, 1 Dec).
 ALLAUTH_USER_CODE_FORMAT = {"numeric": True, "length": 6, "dashed": False}
-ACCOUNT_EMAIL_VERIFICATION = "mandatory"
-ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+ACCOUNT_EMAIL_VERIFICATION = "optional"
+ACCOUNT_PREVENT_ENUMERATION = True
 ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
+ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT = 600
+ACCOUNT_LOGIN_ON_PASSWORD_RESET = True
 
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "Samwab: "
 
@@ -216,11 +231,12 @@ DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="Samwab <no-reply@
 # site it switches sending to Resend (production.py); `check_email` uses it anywhere.
 RESEND_API_KEY = env("RESEND_API_KEY", default="")
 
+# The Figma screens' rules and words (build E26): apps/users/accounts/passwords.py.
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "apps.users.accounts.passwords.AtLeastEightCharacters"},
+    {"NAME": "apps.users.accounts.passwords.ALetterAndANumber"},
+    {"NAME": "apps.users.accounts.passwords.NotLikeYourEmail"},
+    {"NAME": "apps.users.accounts.passwords.NotTooEasyToGuess"},
 ]
 
 LANGUAGE_CODE = "en-us"

@@ -26,6 +26,10 @@ class MeSerializer(serializers.ModelSerializer[User]):
         help_text="What she still has to do for her onboarding; empty when nothing is waiting."
     )
     mfa_enabled = serializers.SerializerMethodField(help_text="Whether two-step login is on.")
+    email_verified = serializers.SerializerMethodField(
+        help_text='Whether her email is verified (build E26). False: show "Your email isn\u2019t '
+        'verified yet" and the code card; checkout waits for it.'
+    )
 
     class Meta:
         model = User
@@ -42,6 +46,7 @@ class MeSerializer(serializers.ModelSerializer[User]):
             "next_steps",
             "verification_tier",
             "mfa_enabled",
+            "email_verified",
         )
         read_only_fields = ("id", "email", "signup_intent", "verification_tier")
 
@@ -65,3 +70,19 @@ class MeSerializer(serializers.ModelSerializer[User]):
         if value not in available_timezones():
             raise serializers.ValidationError("Use a time zone name such as Africa/Lagos.")
         return value
+
+    def get_email_verified(self, user: User) -> bool:
+        return selectors.has_verified_email(user)
+
+
+class EmailCodeSerializer(serializers.Serializer[dict[str, str]]):
+    """The 6 digits she typed from the email (build E26)."""
+
+    code = serializers.RegexField(r"^\d{6}$", help_text="The 6-digit code from the email.")
+
+
+class CodeSentSerializer(serializers.Serializer[dict[str, object]]):
+    sent_to = serializers.EmailField()
+    resend_after_seconds = serializers.IntegerField(
+        help_text="How long before another code can be sent (the screen's countdown)."
+    )
