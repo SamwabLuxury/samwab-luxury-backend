@@ -17,7 +17,8 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import ActionLocation
 from django.db.models import Prefetch, QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
@@ -139,6 +140,7 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
         "mark_in_transit",
         "mark_received",
         "put_in_vault",
+        "run_steps",
         "verify_selected",
         "mark_not_authentic_selected",
     )
@@ -220,6 +222,68 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
                 self.message_user(request, f"{piece}: {_why_not(piece)}", messages.ERROR)
             else:
                 self.message_user(request, f"{piece} {done}.")
+
+    # ---------- several steps at once (build E25) ----------
+    # The lead, 1 Dec: running the four steps one after the other is too slow. This
+    # action shows them as checkboxes; the ticked ones run in path order on every
+    # selected piece, each through the same service as its own action, so each is
+    # still checked and recorded on its own. A step a piece has already passed is
+    # skipped; a step that cannot happen stops that piece only.
+
+    @admin.action(description="Run several steps…", permissions=["change"])
+    def run_steps(self, request: HttpRequest, queryset: QuerySet[Piece]) -> HttpResponse | None:
+        can_verify = self.has_verify_permission(request)
+        offered = [step for step in STEPS if step[0] != "verify" or can_verify]
+        if request.POST.get("run") == "yes":
+            chosen = set(request.POST.getlist("steps"))
+            ticked = [step for step in offered if step[0] in chosen]
+            if ticked:
+                staff: User = request.user  # type: ignore[assignment]
+                for piece in queryset:
+                    self._run_on(request, piece, ticked, staff)
+                return None
+            error = "Tick at least one step."
+        else:
+            error = ""
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Run several steps",
+            "opts": self.model._meta,
+            "pieces": list(queryset),
+            "steps": offered,
+            "error": error,
+            "action": "run_steps",
+        }
+        return TemplateResponse(request, "admin/pieces/run_steps.html", context)
+
+    def _run_on(
+        self, request: HttpRequest, piece: Piece, ticked: list[tuple[str, str, str]], staff: User
+    ) -> None:
+        from apps.inventory.passports import services as passports
+
+        done: list[str] = []
+        for key, label, said in ticked:
+            if key == "verify":
+                if piece.verification_status != VerificationStatus.UNVERIFIED:
+                    shown = piece.get_verification_status_display().lower()
+                    done.append(f"the check result is already recorded ({shown})")
+                    continue
+                passport = passports.verify(piece, by=staff)
+                done.append(f"{said} (passport Nº {passport.printed_number})")
+                continue
+            if _passed(piece, key):
+                continue
+            try:
+                services.move_custody(piece, to=key, by=staff)
+            except AppError:
+                stop = f"stopped at \u201c{label}\u201d: {_why_not(piece)}"
+                self.message_user(request, f"{piece}: {', '.join([*done, stop])}", messages.ERROR)
+                return
+            done.append(said)
+        if done:
+            self.message_user(request, f"{piece}: {', '.join(done)}.")
+        else:
+            self.message_user(request, f"{piece}: nothing to do, every ticked step is done.")
 
     # ---------- looks (build E23): photos, badges, the "at a glance" panel ----------
 
@@ -424,6 +488,28 @@ _NEXT_STEP = {
     CustodyStatus.IN_VAULT: "it is already in the vault.",
     CustodyStatus.WITH_BUYER: "it is with its buyer.",
 }
+
+
+# The steps "Run several steps…" offers, in path order: (value, label, what is said).
+STEPS: tuple[tuple[str, str, str], ...] = (
+    (CustodyStatus.IN_TRANSIT, "Mark on its way to the vault", "on its way"),
+    (CustodyStatus.AT_INTAKE, "Received at intake", "received at intake"),
+    (CustodyStatus.IN_VAULT, "Put in the vault", "in the vault"),
+    ("verify", "Verified authentic: issue the passport", "verified"),
+)
+_PATH = (
+    CustodyStatus.WITH_OWNER,
+    CustodyStatus.IN_TRANSIT,
+    CustodyStatus.AT_INTAKE,
+    CustodyStatus.IN_VAULT,
+)
+
+
+def _passed(piece: Piece, step: str) -> bool:
+    """True when the piece is already at or past this custody step on the way in."""
+    if piece.custody_status not in _PATH:
+        return False  # with the buyer: the step is refused, with its reason
+    return _PATH.index(CustodyStatus(piece.custody_status)) >= _PATH.index(CustodyStatus(step))
 
 
 def _why_not(piece: Piece) -> str:
