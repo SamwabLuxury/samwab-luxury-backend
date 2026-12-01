@@ -270,6 +270,11 @@ step is an admin screen, so it works the same on the live site (no shell needed)
    with the step needed first) and recorded in the audit log. A piece already in the
    vault cannot be sent out from here: a sale does that. (Build E7a; the custody
    build will replace these with custody events that also record the shelf.)
+   **Faster (build E25):** tick any number of pieces, choose **Run several steps…**
+   and press **Go**; tick the steps (the three above and, for reviewers, **Verified
+   authentic**) and press **Run the ticked steps**. They run in that order on every
+   piece, one record each; steps a piece has passed are skipped, and a step that
+   cannot happen stops that piece only, with the reason.
 4. Open http://127.0.0.1:8000/admin/listings/listing/add/, pick the piece, choose
    **From the vault**, type the price in dollars (`12,500.00`) and save.
 5. On the list page, tick it, choose **Publish the selected drafts** and press **Go**.
@@ -1911,6 +1916,8 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | 11 | 27 Nov 2026 | Legal documents: new app `apps/users/legal`, tables `legal_documents` (numbered versions, written and published by staff, words never changed once published), `terms_acceptances` (append-only, with IP address and browser; PostgreSQL trigger) and `consents`; placeholder drafts of the terms, privacy and returns policy; `GET /api/v1/legal-documents/` and `/{kind}/`, `POST /api/v1/me/legal-acceptances/`, `GET`/`PUT`/`DELETE /api/v1/me/consents/`; `terms_accepted` at sign-up; `accept_terms` in `next_steps`; checkout 422 `terms_not_accepted` once a text is published |
 | 15 | 27 Nov 2026 | Passports: new app `apps/inventory/passports`, tables `passports` (number printed on the card, unguessable QR code, hide switch), `condition_reports` (grade, summary, flaws with photos; never edited; sets the piece's grade) and `restorations`; reviewers verify pieces in the admin, which issues the passport; `GET /api/v1/passports/{public_code}/`; `passport_code` and `passport_number` on the public piece |
 | E23 | 30 Nov 2026 | The admin finished and in colour: coloured status badges on every list and page, photo thumbnails on piece and listing lists, a piece's "At a glance" panel (photos, badges, passport and listing links), the order page grouped, the audit log in words with links, "Needs attention" on the home page per role (and "Check pieces" and "Write a condition report" tasks), a roles checklist on the account page; no API or database change |
+| E24 | 30 Nov 2026 | Import stock: the admin page **Import stock** and `manage.py import_stock` turn the stock sheet (.xlsx) and a photo zip into pieces with photos and draft listings, row by row with reasons for skipped rows, in timed presses on the live site; `pieces.stock_code` stops double imports; the "$" no longer hides the first digit in price boxes; openpyxl and defusedxml |
+| E25 | 1 Dec 2026 | Several steps at once: **Run several steps…** on the piece list shows the vault steps and (for reviewers) verification as checkboxes and runs the ticked ones in order on every selected piece, each through its own service and audit record; steps already passed are skipped, a refused step stops that piece only; no API or database change |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+"Run several steps…" on the piece list (build E25). The action is run_steps in
+apps/inventory/pieces/admin.py: it posts back to the list with the ticked steps.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps">
+  {% if error %}<p class="samwab-import-error">{{ error }}</p>{% endif %}
+  {% component "unfold/components/card.html" with title="Tick the steps to run on these pieces" %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ action }}">
+      <input type="hidden" name="run" value="yes">
+      {% for piece in pieces %}<input type="hidden" name="_selected_action" value="{{ piece.pk }}">{% endfor %}
+      <fieldset class="samwab-steps-boxes">
+        {% for value, label, said in steps %}
+          <label><input type="checkbox" name="steps" value="{{ value }}" checked> {{ label }}</label>
+        {% endfor %}
+      </fieldset>
+      <p class="samwab-import-hint">Steps run in this order on every piece. A step a piece has already passed is skipped. Only tick "Verified authentic" for pieces that have really been checked: it cannot be undone.</p>
+      <ul class="samwab-steps-pieces">
+        {% for piece in pieces %}<li>{{ piece }}</li>{% endfor %}
+      </ul>
+      <button type="submit" class="samwab-import-go">Run the ticked steps</button>
+      <a href="" class="samwab-import-hint">Cancel</a>
+    </form>
+  {% endcomponent %}
+</div>
+{% endblock %}
