@@ -82,7 +82,7 @@ def test_the_api_shows_the_new_number(client: Client) -> None:
     response = post_order(
         client,
         {
-            "listing_id": str(live_listing().pk),
+            "listing_ids": [str(live_listing().pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(make_address(ada).pk),

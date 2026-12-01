@@ -66,7 +66,7 @@ def test_sales_tax_is_shown_only_when_some_was_charged(commits: Any) -> None:
     assert "Sales tax" not in mail.outbox[0].body  # none charged until Stripe Tax is set up
 
     order.tax_minor = 145_000  # an unsaved copy: as if Stripe Tax had charged 10%
-    order.total_minor = order.item_minor + order.tax_minor
+    order.total_minor = order.subtotal_minor + order.tax_minor
 
     assert "Sales tax: $1,450.00" in emails.render_confirmation(order)[1]
 

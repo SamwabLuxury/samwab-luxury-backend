@@ -12,12 +12,9 @@ so a link shared before the sale, or the order confirmation, led nowhere.
   early hours, like the lot itself.
 """
 
-from datetime import timedelta
-from importlib import import_module
 from typing import Any
 
 import pytest
-from django.apps import apps as global_apps
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -28,7 +25,7 @@ from apps.shop.listings.models import DropLot, Listing
 from apps.shop.listings.tests.helpers import make_live_listing, ready_piece
 from apps.shop.listings.tests.test_drops import make_drop
 from apps.shop.orders.models import Order
-from apps.shop.orders.tests.helpers import address_of, place_order, stripe_says
+from apps.shop.orders.tests.helpers import address_of, only_item, place_order, stripe_says
 from apps.users.addresses.tests.helpers import make_user
 from apps.users.mailing_list.models import ListMember
 
@@ -43,7 +40,7 @@ def sold_listing() -> tuple[Listing, Order]:
     order, _ = place_order()
     stripe_says(order, "succeeded")
     order.refresh_from_db()
-    listing = Listing.objects.get(pk=order.listing_id)
+    listing = Listing.objects.get(pk=only_item(order).listing_id)
     return listing, order
 
 
@@ -113,7 +110,7 @@ def test_checkout_still_refuses_a_sold_piece() -> None:
     response = client.post(
         "/api/v1/orders/",
         {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(address),
@@ -140,41 +137,7 @@ def test_a_sold_lot_follows_its_drops_rule() -> None:
     assert page(lot, member_client).status_code == 200
 
 
-# ---------- the migration fills in the time for pieces already sold ----------
-
-
-def backfill() -> None:
-    migration = import_module("apps.shop.listings.migrations.0006_listing_sold_at")
-    migration.fill_sold_at(global_apps, None)
-
-
-def test_pieces_sold_before_this_build_get_their_payment_time() -> None:
-    listing, order = sold_listing()
-    paid_at = timezone.now() - timedelta(days=3)
-    Order.objects.filter(pk=order.pk).update(paid_at=paid_at)
-    Listing.objects.filter(pk=listing.pk).update(sold_at=None)
-
-    backfill()
-
-    listing.refresh_from_db()
-    assert listing.sold_at == paid_at
-
-
-def test_a_sold_piece_with_no_paid_order_falls_back_to_its_last_change() -> None:
-    listing = make_live_listing()
-    Listing.objects.filter(pk=listing.pk).update(status=ListingStatus.SOLD, sold_at=None)
-    listing.refresh_from_db()
-
-    backfill()
-
-    listing.refresh_from_db()
-    assert listing.sold_at == listing.updated_at
-
-
-def test_the_backfill_leaves_other_listings_alone() -> None:
-    live = make_live_listing()
-
-    backfill()
-
-    live.refresh_from_db()
-    assert live.sold_at is None
+# The E19 migration that filled in ``sold_at`` for pieces sold before it ran on the
+# live site on 26 Nov. Its tests called it with today's models; since build E27 an
+# order's pieces are order items, so they are retired (the migration itself still
+# runs, on the models of its own time, in every fresh database).

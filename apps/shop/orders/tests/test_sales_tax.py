@@ -60,7 +60,7 @@ def test_tax_is_added_on_top_of_the_price(illinois_rate: None) -> None:
     ada = buyer()
     order, _ = place_order(ada, live_listing(ask_minor=1_450_000), shipping_address=chicago(ada))
 
-    assert order.item_minor == 1_450_000
+    assert order.subtotal_minor == 1_450_000
     assert order.tax_minor == 148_625  # 10.25% of $14,500.00
     assert order.total_minor == 1_598_625
     assert order.payments.get().amount_minor == 1_598_625  # the buyer pays price plus tax
@@ -132,7 +132,7 @@ def test_the_checkout_answer_shows_the_tax(client: Client, illinois_rate: None) 
     response = post_order(
         client,
         {
-            "listing_id": str(live_listing(ask_minor=1_450_000).pk),
+            "listing_ids": [str(live_listing(ask_minor=1_450_000).pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(chicago(ada).pk),
@@ -157,7 +157,7 @@ def test_an_address_stripe_cannot_place_is_a_clear_422_and_nothing_is_saved(
     response = post_order(
         client,
         {
-            "listing_id": str(live_listing().pk),
+            "listing_ids": [str(live_listing().pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(chicago(ada).pk),
@@ -183,7 +183,7 @@ def test_stripe_unreachable_while_working_out_tax_saves_nothing(
     response = post_order(
         client,
         {
-            "listing_id": str(live_listing().pk),
+            "listing_ids": [str(live_listing().pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(chicago(ada).pk),

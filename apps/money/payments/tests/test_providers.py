@@ -62,7 +62,8 @@ def test_reading_and_cancelling_a_payment() -> None:
 
     assert provider.get_payment("pi_test_123").status == "canceled"
     assert provider.cancel_payment("pi_test_123").status == "canceled"
-    assert http.calls[0]["url"].endswith("/v1/payment_intents/pi_test_123")
+    # Read with its latest charge, to learn how it was paid (build E27).
+    assert http.calls[0]["url"].endswith("/v1/payment_intents/pi_test_123?expand[0]=latest_charge")
     assert http.calls[1]["url"].endswith("/v1/payment_intents/pi_test_123/cancel")
 
 

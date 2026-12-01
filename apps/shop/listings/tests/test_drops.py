@@ -22,7 +22,7 @@ from apps.platform.audit.models import AuditEvent
 from apps.shop.listings import selectors, services
 from apps.shop.listings.models import Drop, DropLot, Listing
 from apps.shop.listings.tests.helpers import make_admin, make_listing, make_live_listing
-from apps.shop.orders.tests.helpers import place_order
+from apps.shop.orders.tests.helpers import only_item, place_order
 from apps.users.accounts.tests.helpers import admin_login
 from apps.users.addresses.tests.helpers import make_address, make_user
 from apps.users.mailing_list.models import ListMember
@@ -263,7 +263,7 @@ def test_in_the_early_hours_a_member_can_buy_and_others_cannot() -> None:
     order, _ = place_order(member(), listing)
 
     assert getattr(refused.value, "code", "") == "drop_not_open"
-    assert order.listing_id == listing.pk
+    assert only_item(order).listing_id == listing.pk
 
 
 def test_the_api_refusal_is_plain(client: Client) -> None:
@@ -274,7 +274,7 @@ def test_the_api_refusal_is_plain(client: Client) -> None:
     response = client.post(
         "/api/v1/orders/",
         {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(make_address(chidi).pk),
@@ -292,7 +292,7 @@ def test_once_open_anyone_can_buy() -> None:
 
     order, _ = place_order(make_user("chidi@example.com"), listing)
 
-    assert order.listing_id == listing.pk
+    assert only_item(order).listing_id == listing.pk
 
 
 def test_a_member_can_save_a_lot_in_the_early_hours_and_others_cannot() -> None:

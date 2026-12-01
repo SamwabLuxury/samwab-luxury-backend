@@ -10,7 +10,7 @@ from apps.money.payments.providers import fake_provider
 from apps.platform.core.exceptions import ConflictError
 from apps.shop.orders import services
 from apps.shop.orders.models import Order
-from apps.shop.orders.tests.helpers import buyer, place_order, stripe_says
+from apps.shop.orders.tests.helpers import buyer, only_item, place_order, stripe_says
 
 pytestmark = pytest.mark.django_db
 
@@ -39,7 +39,7 @@ def test_cancelling_frees_the_piece_and_cancels_the_payment() -> None:
     assert (
         fake_provider().get_payment(order.payments.get().provider_payment_id).status == "canceled"
     )
-    again, _ = place_order(buyer("chidi@example.com"), order.listing)
+    again, _ = place_order(buyer("chidi@example.com"), only_item(order).listing)
     assert again.status == "pending_payment"
 
 
@@ -71,7 +71,7 @@ def test_an_expired_hold_is_released_when_the_next_buyer_arrives() -> None:
     order, _ = place_order()
     expire_hold(order)
 
-    second, _ = place_order(buyer("chidi@example.com"), order.listing)
+    second, _ = place_order(buyer("chidi@example.com"), only_item(order).listing)
 
     order.refresh_from_db()
     assert (order.status, order.cancel_reason) == ("cancelled", "hold_expired")
@@ -84,7 +84,7 @@ def test_an_expired_hold_that_was_actually_paid_stays_paid() -> None:
     fake_provider().set_status(order.payments.get().provider_payment_id, "succeeded")
 
     with pytest.raises(ConflictError):
-        place_order(buyer("chidi@example.com"), order.listing)
+        place_order(buyer("chidi@example.com"), only_item(order).listing)
 
     order.refresh_from_db()
     assert order.status == "paid"
@@ -145,6 +145,6 @@ def test_a_listing_cannot_be_withdrawn_while_a_checkout_holds_it() -> None:
     order, _ = place_order()
 
     with pytest.raises(ConflictError) as refused:
-        listings.withdraw_listing(order.listing, by=make_admin())
+        listings.withdraw_listing(only_item(order).listing, by=make_admin())
 
     assert refused.value.code == "listing_held"

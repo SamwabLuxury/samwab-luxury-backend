@@ -103,7 +103,9 @@ def withdraw_listing(listing: Listing, *, by: User) -> Listing:
     Refused while a buyer's checkout holds it (409 ``listing_held``): wait for the
     payment or for the hold to run out.
     """
-    held = listing.orders.filter(status="pending_payment", hold_until__gt=timezone.now())
+    held = listing.order_items.filter(
+        order__status="pending_payment", order__hold_until__gt=timezone.now()
+    )
     if held.exists():
         raise ListingHeldError()
     return _move(listing, ListingStatus.WITHDRAWN, verb="withdrawn", by=by)

@@ -7,6 +7,7 @@ repeated, late or crossing messages cannot move an order twice or backwards.
 """
 
 import logging
+from collections.abc import Sequence
 from functools import partial
 
 from django.conf import settings
@@ -28,6 +29,7 @@ from apps.shop.listings.models import Listing
 from apps.shop.orders import emails
 from apps.shop.orders.enums import CancelReason, Channel, OrderKind, OrderStatus
 from apps.shop.orders.exceptions import (
+    BagNotValidError,
     CannotBuyOwnListingError,
     DeliveryChoiceNotAvailableError,
     DropNotOpenError,
@@ -37,7 +39,7 @@ from apps.shop.orders.exceptions import (
     OrderNotCancellableError,
     TermsNotAcceptedError,
 )
-from apps.shop.orders.models import Order
+from apps.shop.orders.models import Order, OrderItem
 from apps.shop.orders.numbers import next_order_number
 from apps.shop.orders.state import ORDER
 from apps.users.accounts import selectors as accounts
@@ -66,16 +68,17 @@ def _tax_address(address: Address) -> TaxAddress:
 
 
 def _sales_tax(order: Order, address: Address | None) -> tuple[int, str]:
-    """Tax on the order's price and the calculation it came from (build E22).
+    """Tax on the pieces' prices and the calculation it came from (build E22).
 
     Nothing while ``SALES_TAX_ENABLED`` is off. Tax follows the delivery address, so
-    an order with none cannot be taxed (``TaxAddressError``)."""
+    an order with none cannot be taxed (``TaxAddressError``). One calculation for the
+    whole bag, so the buyer sees one sales tax line (E27)."""
     if not settings.SALES_TAX_ENABLED:
         return 0, ""
     if address is None:
         raise TaxAddressError()
     quote = payments.quote_tax(
-        order.money(order.item_minor),
+        order.money(order.subtotal_minor),
         address=_tax_address(address),
         reference=order.order_number,
         key=f"order-{order.pk}-tax",
@@ -83,72 +86,104 @@ def _sales_tax(order: Order, address: Address | None) -> tuple[int, str]:
     return quote.tax.amount_minor, quote.calculation_id
 
 
+def _check_buyable(listing: Listing, buyer: User) -> None:
+    """Refuse a piece that cannot be bought now, naming it (the bag may hold several)."""
+    title = listing.piece.title
+    if (
+        listing.status != ListingStatus.LIVE
+        or listing.piece.verification_status == VerificationStatus.NOT_AUTHENTIC
+        or listing.order_items.filter(holds_listing=True).exists()
+    ):
+        raise ListingUnavailableError(
+            f"Sorry, {title} isn't available right now. It may have sold, or someone else "
+            "may be checking out. Remove it from your bag to pay for the rest."
+        )
+    if listing.seller_id == buyer.pk:
+        raise CannotBuyOwnListingError(f"You can't buy {title}: you're selling it.")
+    if not drops.open_to(listing, buyer):
+        raise DropNotOpenError(
+            f"{title} is part of a drop that isn't open to you yet. "
+            "Mailing-list members get in first."
+        )
+
+
 def create_order(
     buyer: User,
-    listing: Listing,
+    listings: Sequence[Listing],
     *,
     delivery_choice: str,
     shipping_address: Address | None = None,
     acquisition_source: str = "",
     known_before: bool | None = None,
 ) -> tuple[Order, str]:
-    """Place an order for a live listing and start its one payment.
+    """Place one order for the live listings in her bag and start its one payment.
 
-        Returns the order and the client secret the browser confirms the payment with.
-        The listing row is locked, so two buyers cannot both get the piece. If the
-        provider cannot be reached, nothing is saved. Only the delivery choices in
-        ``DELIVERY_CHOICES_OFFERED`` are accepted. Every text in ``LEGAL_CHECKOUT_DOCUMENTS``
-        that is in force must be accepted first (422 ``terms_not_accepted``), and her email
-    must be verified (422 ``email_not_verified``, build E26). With
-        ``SALES_TAX_ENABLED``, sales tax from the delivery address is added on top of the
-        price; an address Stripe Tax cannot place is 422 ``tax_address_invalid``, and
-        nothing is saved.
+    Returns the order and the client secret the browser confirms the payment with.
+    The listing rows are locked (always in the same order, so two bags never wait on
+    each other), so two buyers cannot both get a piece; one piece that cannot be
+    bought refuses the whole order, naming the piece, and nothing is held. If the
+    provider cannot be reached, nothing is saved. Only the delivery choices in
+    ``DELIVERY_CHOICES_OFFERED`` are accepted. Every text in
+    ``LEGAL_CHECKOUT_DOCUMENTS`` that is in force must be accepted first (422
+    ``terms_not_accepted``), and her email must be verified (422
+    ``email_not_verified``, build E26). With ``SALES_TAX_ENABLED``, sales tax from the
+    delivery address is added on top of the pieces' prices; an address Stripe Tax
+    cannot place is 422 ``tax_address_invalid``, and nothing is saved.
     """
+    ids = [listing.pk for listing in listings]
+    if not ids or len(ids) > policy.MAX_PIECES_PER_ORDER or len(set(ids)) != len(ids):
+        raise BagNotValidError()
     if delivery_choice not in settings.DELIVERY_CHOICES_OFFERED:
         raise DeliveryChoiceNotAvailableError()
     if legal.missing(buyer, settings.LEGAL_CHECKOUT_DOCUMENTS):
         raise TermsNotAcceptedError()
     if not accounts.has_verified_email(buyer):
         raise EmailNotVerifiedError()
-    release_expired_hold(listing)
+    for listing in listings:
+        release_expired_hold(listing)
     with transaction.atomic():
-        listing = (
-            Listing.objects.select_for_update(of=("self",))
+        locked = {
+            found.pk: found
+            for found in Listing.objects.select_for_update(of=("self",))
             .select_related("piece")
-            .get(pk=listing.pk)
-        )
-        if (
-            listing.status != ListingStatus.LIVE
-            or listing.piece.verification_status == VerificationStatus.NOT_AUTHENTIC
-            or listing.orders.filter(status=OrderStatus.PENDING_PAYMENT).exists()
-        ):
-            raise ListingUnavailableError()
-        if listing.seller_id == buyer.pk:
-            raise CannotBuyOwnListingError()
-        if not drops.open_to(listing, buyer):
-            raise DropNotOpenError()
-        item = listing.ask_minor
+            .filter(pk__in=ids)
+            .order_by("pk")
+        }
+        bag = [locked[pk] for pk in ids]  # in the buyer's order
+        for listing in bag:
+            _check_buyable(listing, buyer)
+        if len({listing.currency for listing in bag}) != 1:
+            raise BagNotValidError()
+        subtotal = sum(listing.ask_minor for listing in bag)
         order = Order(
-            kind=OrderKind.HOUSE_SALE,
-            listing=listing,
-            piece=listing.piece,
             buyer=buyer,
-            seller_id=listing.seller_id,
             channel=Channel.BUY_NOW,
             acquisition_source=acquisition_source,
             known_before=known_before,
-            item_minor=item,
-            seller_share_minor=item,
-            total_minor=item,
-            currency=listing.currency,
+            subtotal_minor=subtotal,
+            total_minor=subtotal,
+            currency=bag[0].currency,
             delivery_choice=delivery_choice,
             shipping_address=_address_text(shipping_address) if shipping_address else None,
             hold_until=timezone.now() + policy.CHECKOUT_HOLD,
         )
         order.order_number = next_order_number(timezone.now())
         order.tax_minor, order.tax_calculation_id = _sales_tax(order, shipping_address)
-        order.total_minor = order.item_minor + order.tax_minor
+        order.total_minor = order.subtotal_minor + order.tax_minor
         order.save()
+        OrderItem.objects.bulk_create(
+            OrderItem(
+                order=order,
+                position=position,
+                kind=OrderKind.HOUSE_SALE,
+                listing=listing,
+                piece=listing.piece,
+                seller_id=listing.seller_id,
+                price_minor=listing.ask_minor,
+                seller_share_minor=listing.ask_minor,
+            )
+            for position, listing in enumerate(bag, start=1)
+        )
         _, client_secret = payments.start_payment(
             order=order,
             amount=order.money(order.total_minor),
@@ -171,6 +206,9 @@ def _move(order: Order, to: str, *, verb: str, by: User | None, **fields: object
     for name, value in fields.items():
         setattr(order, name, value)
     order.save()
+    if to in (OrderStatus.CANCELLED, OrderStatus.REFUNDED):
+        # A closed order lets go of its pieces, so they can be bought again.
+        order.items.update(holds_listing=False, updated_at=timezone.now())
     audit.record(verb, order, by=by, changes={"status": {"from": was, "to": to}})
     return order
 
@@ -228,8 +266,10 @@ def _expire(order: Order) -> None:
 
 def release_expired_hold(listing: Listing) -> None:
     """Free a listing whose checkout hold ran out (checked when the next buyer comes)."""
-    for order in listing.orders.filter(
-        status=OrderStatus.PENDING_PAYMENT, hold_until__lte=timezone.now()
+    for order in Order.objects.filter(
+        items__listing=listing,
+        status=OrderStatus.PENDING_PAYMENT,
+        hold_until__lte=timezone.now(),
     ):
         _expire(order)
 
@@ -255,7 +295,10 @@ def reconcile_pending() -> int:
 
 
 def on_payment_update(update: payments.PaymentUpdate) -> None:
-    """The provider says something about one of our payments. Only "succeeded" acts."""
+    """The provider says something about one of our payments. Only "succeeded" acts.
+
+    Every piece is sold together, or (if one was withdrawn meanwhile) the order is
+    cancelled and the money given back: the buyer never pays for part of a bag."""
     seen, payment = update.seen, update.payment
     if seen.status != "succeeded":
         return
@@ -273,10 +316,15 @@ def on_payment_update(update: payments.PaymentUpdate) -> None:
         payment.save(update_fields=["failure_reason", "updated_at"])
         return
     if order.status == OrderStatus.PENDING_PAYMENT:
-        listing = Listing.objects.select_for_update(of=("self",)).get(pk=order.listing_id)
-        if listing.status == ListingStatus.LIVE:
+        bag = list(
+            Listing.objects.select_for_update(of=("self",))
+            .filter(order_items__order=order)
+            .order_by("pk")
+        )
+        if all(listing.status == ListingStatus.LIVE for listing in bag):
             _move(order, OrderStatus.PAID, verb="paid", by=None, paid_at=timezone.now())
-            listings.mark_sold(listing)
+            for listing in bag:
+                listings.mark_sold(listing)
             # Email the buyer once the payment is saved, never for a rolled-back one.
             transaction.on_commit(partial(emails.send_confirmation, order.pk))
             return

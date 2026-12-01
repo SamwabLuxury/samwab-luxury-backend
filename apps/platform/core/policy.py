@@ -27,3 +27,6 @@ DEFAULT_RESERVATION_DEPOSIT_BPS: Final = 5_000
 # How long an unpaid checkout holds a piece before it goes back on sale
 # (the lead, 23 Nov 2026). Not the reservation above, which needs a deposit.
 CHECKOUT_HOLD: Final = timedelta(minutes=15)
+
+# The most pieces one order (one payment) may hold (build E27). Bag errors say "10".
+MAX_PIECES_PER_ORDER: Final = 10

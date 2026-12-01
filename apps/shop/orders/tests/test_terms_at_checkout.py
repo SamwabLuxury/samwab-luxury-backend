@@ -87,7 +87,7 @@ def test_the_api_answers_422_in_plain_words(client: Client) -> None:
     response = post_order(
         client,
         {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(address_of(ada).pk),

@@ -1,4 +1,4 @@
-"""Orders: buy a piece, see my orders, cancel before paying. Login required."""
+"""Orders: pay for the pieces in the bag, see my orders, cancel before paying. Login required."""
 
 from typing import Any
 
@@ -59,11 +59,15 @@ class OrderListView(ListAPIView):  # type: ignore[type-arg]
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
-        summary="Buy a piece",
-        description="Pay in full: returns the order and a Stripe PaymentIntent to confirm in "
-        "the browser. The piece is held for 15 minutes (`pay_by`); the order is paid only "
-        "when Stripe confirms it. 409 `listing_unavailable` if it is sold, withdrawn or "
-        "another buyer is paying; 422 `reservation_not_available` for `reserve`; 422 "
+        summary="Pay for the pieces in the bag",
+        description="One order and one payment for every piece in `listing_ids` (1 to 10, "
+        "build E27): returns the order and a Stripe PaymentIntent to confirm in the browser. "
+        "The pieces are held for 15 minutes (`pay_by`); the order is paid only when Stripe "
+        "confirms it, and then every piece is sold together. 404 if a listing does not "
+        "exist; 409 `listing_unavailable` naming the piece that is sold, withdrawn or being "
+        "paid for by another buyer (nothing is held: remove it and try again); 422 "
+        "`bag_not_valid` for a piece twice or more than 10; 422 "
+        "`reservation_not_available` for `reserve`; 422 "
         "`delivery_choice_not_available` for a delivery choice not offered yet (for now "
         "only `buyer_courier`, with `shipping_address_id`); 502 "
         "`payment_provider_error` if Stripe cannot be reached (nothing is saved).",
@@ -78,12 +82,13 @@ class OrderListView(ListAPIView):  # type: ignore[type-arg]
         incoming = OrderCreateSerializer(data=request.data, context={"user": user})
         incoming.is_valid(raise_exception=True)
         data: dict[str, Any] = dict(incoming.validated_data)
-        listing = Listing.objects.filter(pk=data.pop("listing_id")).first()
-        if listing is None:
-            raise NotFoundError("No such listing.")
+        ids = data.pop("listing_ids")
+        found = Listing.objects.in_bulk(ids)
+        if len(found) != len(ids):
+            raise NotFoundError("One of the pieces in your bag no longer exists. Remove it.")
         if data.pop("payment_option") == "reserve":
             raise ReservationNotAvailableError()
-        order, client_secret = services.create_order(user, listing, **data)
+        order, client_secret = services.create_order(user, [found[i] for i in ids], **data)
         order = selectors.order_for(user, order.pk) or order
         payment = order.payments.get()
         step = {

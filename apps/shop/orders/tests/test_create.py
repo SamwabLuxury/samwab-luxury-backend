@@ -27,7 +27,7 @@ def body(listing: Listing, *, who: str = "ada@example.com", **fields: Any) -> di
     """The checkout form: the buyer's own courier collects it, at one of her addresses."""
     address = Address.objects.filter(user__email=who).first() or make_address(buyer(who))
     return {
-        "listing_id": str(listing.pk),
+        "listing_ids": [str(listing.pk)],
         "payment_option": "pay_in_full",
         "delivery_choice": "buyer_courier",
         "shipping_address_id": str(address.pk),
@@ -38,31 +38,37 @@ def body(listing: Listing, *, who: str = "ada@example.com", **fields: Any) -> di
 def test_an_order_returns_the_payment_step_from_the_contract(ada_client: Client) -> None:
     listing = live_listing(ask_minor=1_250_000)
 
-    response = post_order(ada_client, body(listing, acquisition_source="social"))
+    response = post_order(ada_client, body(listing, acquisition_source="instagram"))
 
     assert response.status_code == 201, response.content
     step = response.json()
     order, payment = step["order"], step["payment"]
     assert order["status"] == "pending_payment"
-    assert order["kind"] == "house_sale"
     assert order["channel"] == "buy_now"
-    assert order["listing_id"] == str(listing.pk)
+    assert order["piece_count"] == 1
+    [item] = order["items"]
+    assert (item["position"], item["kind"]) == (1, "house_sale")
+    assert item["listing_id"] == str(listing.pk)
+    assert item["price"] == {"amount": 1_250_000, "currency": "USD"}
+    assert item["piece"]["title"] == "Kelly 28, Gold Togo"
     assert order["order_number"].endswith("-0001")  # YYMM-NNNN
     assert (
-        order["item"]
+        order["subtotal"]
         == order["total"]
         == order["amount_due"]
         == {"amount": 1_250_000, "currency": "USD"}
     )
     assert order["tax"] == {"amount": 0, "currency": "USD"}
+    assert order["paid_with"] is None
+    assert order["acquisition_source"] == "instagram"
     assert order["pay_by"]  # the 15-minute hold
-    assert order["piece"]["title"] == "Kelly 28, Gold Togo"
     assert payment["kind"] == "full"
     assert payment["amount"] == {"amount": 1_250_000, "currency": "USD"}
     assert payment["client_secret"].startswith("pi_fake_")
     saved = Order.objects.get()
-    assert (saved.buyer.email, saved.seller_id) == ("ada@example.com", listing.seller_id)
-    assert saved.acquisition_source == "social"
+    assert saved.buyer.email == "ada@example.com"
+    assert saved.items.get().seller_id == listing.seller_id
+    assert saved.acquisition_source == "instagram"
 
 
 def test_the_amount_comes_from_the_listing_never_from_the_request(ada_client: Client) -> None:
@@ -125,7 +131,8 @@ def test_a_listing_that_is_not_live_cannot_be_bought(ada_client: Client, state: 
 
 def test_an_unknown_listing_is_a_404(ada_client: Client) -> None:
     response = post_order(
-        ada_client, {**body(live_listing()), "listing_id": "01a20786-8c65-76ee-b6de-bcf8976153ad"}
+        ada_client,
+        {**body(live_listing()), "listing_ids": ["01a20786-8c65-76ee-b6de-bcf8976153ad"]},
     )
 
     assert response.status_code == 404

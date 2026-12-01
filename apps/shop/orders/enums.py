@@ -43,3 +43,16 @@ class CancelReason(models.TextChoices):
     BUYER_CANCELLED = "buyer_cancelled", "The buyer cancelled"
     HOLD_EXPIRED = "hold_expired", "Not paid in time"
     LISTING_UNAVAILABLE = "listing_unavailable", "The listing closed before payment arrived"
+
+
+class BuyerSource(models.TextChoices):
+    """Checkout's "One question": how did you hear about us? (Figma, 1 Dec)."""
+
+    INSTAGRAM = "instagram", "Instagram"
+    TIKTOK = "tiktok", "TikTok"
+    EBAY = "ebay", "eBay"
+    WHATNOT = "whatnot", "Whatnot"
+    WHATSAPP = "whatsapp", "WhatsApp"
+    FRIEND = "friend", "A friend"
+    SEARCH = "search", "Search"
+    OTHER = "other", "Other"

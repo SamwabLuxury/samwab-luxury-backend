@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from django.test import Client
 
-from apps.shop.orders.tests.helpers import ORDERS, buyer, place_order, stripe_says
+from apps.shop.orders.tests.helpers import ORDERS, buyer, only_item, place_order, stripe_says
 
 pytestmark = pytest.mark.django_db
 
@@ -39,13 +39,14 @@ def test_filter_by_status(client: Client) -> None:
 
 def test_the_seller_sees_their_sales_with_their_share(client: Client) -> None:
     order, _ = place_order()
-    client.force_login(order.seller)
+    client.force_login(only_item(order).seller)
 
     [row] = client.get(ORDERS, {"role": "seller"}).json()["results"]
 
-    assert row["seller_share"] == {"amount": order.total_minor, "currency": "USD"}
-    assert row["commission"] == {"amount": 0, "currency": "USD"}
-    assert "amount_due" not in row and "tax" not in row
+    [item] = row["items"]
+    assert item["seller_share"] == {"amount": order.total_minor, "currency": "USD"}
+    assert item["commission"] == {"amount": 0, "currency": "USD"}
+    assert "amount_due" not in row and "tax" not in row and "total" not in row
     assert client.get(ORDERS).json()["results"] == []  # bought nothing
 
 
@@ -88,7 +89,7 @@ def test_login_is_needed(client: Client) -> None:
 def test_browse_shows_when_a_piece_is_held_by_a_checkout(client: Client) -> None:
     order, _ = place_order()
 
-    row = client.get(f"/api/v1/listings/{order.listing_id}/").json()
+    row = client.get(f"/api/v1/listings/{only_item(order).listing_id}/").json()
 
     assert row["reserved_until"] is not None
     assert row["reserved_until"][:16] == order.hold_until.isoformat().replace("+00:00", "Z")[:16]
