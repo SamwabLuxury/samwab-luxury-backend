@@ -2,12 +2,11 @@
 
 Thank you. Your order {{ order.order_number }} is confirmed and paid.
 
-{{ piece.title }}
-Price: {{ item }}{% if tax %}
-Sales tax: {{ tax }}{% endif %}
-Paid today: {{ total }}
+{% for line in lines %}{{ line.title }}: {{ line.price }}
+{% endfor %}{% if tax %}Sales tax: {{ tax }}
+{% endif %}Paid today{% if paid_with %} · {{ paid_with }}{% endif %}: {{ total }}
 
-Delivery: you send your own courier to collect your piece. We will be in touch to
+Delivery: you send your own courier to collect {% if lines|length > 1 %}your pieces{% else %}your piece{% endif %}. We will be in touch to
 arrange the collection.
 
 Track your order: {{ order_url }}

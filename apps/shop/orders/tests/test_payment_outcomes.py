@@ -6,7 +6,7 @@ from django.utils import timezone
 from apps.money.payments.providers import fake_provider
 from apps.platform.audit.models import AuditEvent
 from apps.shop.orders.models import Order
-from apps.shop.orders.tests.helpers import place_order, stripe_says
+from apps.shop.orders.tests.helpers import only_item, place_order, stripe_says
 
 pytestmark = pytest.mark.django_db
 
@@ -19,7 +19,7 @@ def test_a_successful_payment_marks_the_order_paid_and_the_listing_sold() -> Non
     order.refresh_from_db()
     assert order.status == "paid"
     assert order.paid_at is not None
-    assert order.listing.status == "sold"
+    assert only_item(order).listing.status == "sold"
     assert AuditEvent.objects.filter(action="orders.order.paid", object_id=order.pk).exists()
 
 
@@ -35,7 +35,7 @@ def test_a_declined_card_keeps_the_order_waiting_and_records_why() -> None:
     assert order.status == "pending_payment"
     assert payment.status == "requires_payment_method"
     assert payment.failure_reason == "card_declined: Your card was declined."
-    assert order.listing.status == "live"
+    assert only_item(order).listing.status == "live"
 
 
 def test_after_a_decline_another_card_on_the_same_payment_succeeds() -> None:
@@ -108,7 +108,7 @@ def test_money_for_a_listing_withdrawn_meanwhile_is_refunded() -> None:
 
     order, _ = place_order()
     O.objects.filter(pk=order.pk).update(hold_until=timezone.now())  # the hold ran out
-    listings.withdraw_listing(order.listing, by=make_admin())
+    listings.withdraw_listing(only_item(order).listing, by=make_admin())
 
     stripe_says(order, "succeeded")
 

@@ -63,8 +63,11 @@ def public_listings(
         # Until when a buyer's checkout holds the piece (shown as reserved_until).
         .annotate(
             held_until=Max(
-                "orders__hold_until",
-                filter=Q(orders__status="pending_payment", orders__hold_until__gt=Now()),
+                "order_items__order__hold_until",
+                filter=Q(
+                    order_items__order__status="pending_payment",
+                    order_items__order__hold_until__gt=Now(),
+                ),
             )
         )
     )

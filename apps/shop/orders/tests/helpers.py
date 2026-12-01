@@ -8,7 +8,7 @@ from apps.money.payments.providers import fake_provider
 from apps.shop.listings.models import Listing
 from apps.shop.listings.tests.helpers import make_live_listing
 from apps.shop.orders import services
-from apps.shop.orders.models import Order
+from apps.shop.orders.models import Order, OrderItem
 from apps.users.accounts.models import User
 from apps.users.addresses.models import Address
 from apps.users.addresses.tests.helpers import make_address, make_user
@@ -25,12 +25,22 @@ def live_listing(**fields: Any) -> Listing:
 
 
 def place_order(
-    who: User | None = None, listing: Listing | None = None, **fields: Any
+    who: User | None = None,
+    listing: Listing | None = None,
+    *,
+    bag: list[Listing] | None = None,
+    **fields: Any,
 ) -> tuple[Order, str]:
-    """An order paid in full, collected by the buyer's own courier: returns the order and
-    the client secret."""
+    """An order paid in full, collected by the buyer's own courier, for one listing
+    (default) or a whole ``bag``: returns the order and the client secret."""
     fields.setdefault("delivery_choice", "buyer_courier")
-    return services.create_order(who or buyer(), listing or live_listing(), **fields)
+    pieces = bag if bag is not None else [listing or live_listing()]
+    return services.create_order(who or buyer(), pieces, **fields)
+
+
+def only_item(order: Order) -> OrderItem:
+    """The one piece of a one-piece order."""
+    return order.items.get()
 
 
 def address_of(who: User) -> Address:

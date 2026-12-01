@@ -23,7 +23,7 @@ from unfold.sites import UnfoldAdminSite
 from apps.shop.listings.models import Listing
 from apps.shop.listings.tests.helpers import make_live_listing
 from apps.shop.orders.models import Order
-from apps.shop.orders.tests.helpers import place_order
+from apps.shop.orders.tests.helpers import only_item, place_order
 from apps.users.accounts import roles
 from apps.users.accounts.tests.helpers import admin_login, make_staff
 from apps.users.mailing_list.models import ListMember
@@ -87,7 +87,7 @@ def test_the_home_page_shows_the_days_numbers(superuser_client: Client) -> None:
     order, _ = place_order()
     # Stand in for the payment webhook: the order is paid and its piece is sold.
     Order.objects.filter(pk=order.pk).update(status="paid", paid_at=timezone.now())
-    Listing.objects.filter(pk=order.listing_id).update(status="sold")
+    Listing.objects.filter(pk=only_item(order).listing_id).update(status="sold")
     ListMember.objects.create(email="a@example.com", status="confirmed")
     ListMember.objects.create(email="b@example.com", status="pending")
 

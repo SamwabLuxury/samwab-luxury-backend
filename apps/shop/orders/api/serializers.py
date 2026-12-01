@@ -4,26 +4,39 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.inventory.pieces.api.serializers import PublicPieceSerializer
+from apps.platform.core import policy
 from apps.platform.core.api.money import MoneySerializer
-from apps.shop.listings.enums import AcquisitionSource
-from apps.shop.orders.enums import DeliveryChoice, OrderStatus
-from apps.shop.orders.models import Order
+from apps.shop.orders.enums import BuyerSource, DeliveryChoice, OrderKind, OrderStatus
+from apps.shop.orders.models import Order, OrderItem
 from apps.users.addresses.models import Address
 
 
 class OrderCreateSerializer(serializers.Serializer[None]):
-    """``POST /api/v1/orders/``. The price is never sent: it comes from the listing."""
+    """``POST /api/v1/orders/``. Prices are never sent: they come from the listings."""
 
-    listing_id = serializers.UUIDField()
+    listing_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        min_length=1,
+        max_length=policy.MAX_PIECES_PER_ORDER,
+        help_text="The listings in her bag, in the order shown (1 to 10, each once).",
+    )
     payment_option = serializers.ChoiceField(choices=["pay_in_full", "reserve"])
     delivery_choice = serializers.ChoiceField(choices=DeliveryChoice.choices)
     shipping_address_id = serializers.UUIDField(
         required=False, help_text="One of your addresses; needed for courier delivery."
     )
     acquisition_source = serializers.ChoiceField(
-        choices=AcquisitionSource.choices, required=False, allow_blank=True
+        choices=BuyerSource.choices,
+        required=False,
+        allow_blank=True,
+        help_text="Checkout's optional question: how did you hear about us?",
     )
     known_before = serializers.BooleanField(required=False, allow_null=True, default=None)
+
+    def validate_listing_ids(self, ids: list[Any]) -> list[Any]:
+        if len(set(ids)) != len(ids):
+            raise serializers.ValidationError("Each piece can be in the bag only once.")
+        return ids
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         address_id = data.pop("shipping_address_id", None)
@@ -46,19 +59,67 @@ class TimelineStepSerializer(serializers.Serializer[dict[str, Any]]):
     at = serializers.DateTimeField()
 
 
-class OrderSerializer(serializers.ModelSerializer[Order]):
-    """The contract's Order. The buyer sees ``tax`` and ``amount_due``; the seller sees
-    ``seller_share`` and ``commission`` instead."""
+class OrderItemSerializer(serializers.ModelSerializer[OrderItem]):
+    """One piece in the order, at the price it had when the order was made."""
 
     listing_id = serializers.UUIDField()
+    kind = serializers.ChoiceField(choices=OrderKind.choices)
     piece = PublicPieceSerializer()
-    item = serializers.SerializerMethodField()
+    price = serializers.SerializerMethodField()
+    seller_share = serializers.SerializerMethodField()
+    commission = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrderItem
+        fields = (
+            "position",
+            "listing_id",
+            "kind",
+            "piece",
+            "price",
+            "seller_share",
+            "commission",
+        )
+
+    def _money(self, item: OrderItem, minor: int) -> dict[str, Any]:
+        return dict(MoneySerializer(item.order.money(minor)).data)
+
+    @extend_schema_field(MoneySerializer)
+    def get_price(self, item: OrderItem) -> dict[str, Any]:
+        return self._money(item, item.price_minor)
+
+    @extend_schema_field(MoneySerializer)
+    def get_seller_share(self, item: OrderItem) -> dict[str, Any]:
+        return self._money(item, item.seller_share_minor)
+
+    @extend_schema_field(MoneySerializer)
+    def get_commission(self, item: OrderItem) -> dict[str, Any]:
+        return self._money(item, item.commission_minor)
+
+    def to_representation(self, item: OrderItem) -> dict[str, Any]:
+        data: dict[str, Any] = super().to_representation(item)
+        user = self.context.get("user")
+        if not (user and user.pk == item.seller_id):
+            # Only the seller of this piece sees her share and our commission.
+            data.pop("seller_share")
+            data.pop("commission")
+        return data
+
+
+class OrderSerializer(serializers.ModelSerializer[Order]):
+    """One order for the pieces in her bag, paid once (build E27). The buyer sees
+    ``tax`` and ``amount_due``; a seller sees only her own pieces, with her share."""
+
+    items = serializers.SerializerMethodField()
+    piece_count = serializers.SerializerMethodField()
+    subtotal = serializers.SerializerMethodField(help_text="The pieces' prices added up.")
     tax = serializers.SerializerMethodField()
     total = serializers.SerializerMethodField()
     reservation_deposit = serializers.SerializerMethodField()
     amount_due = serializers.SerializerMethodField(help_text="What the buyer still has to pay now.")
-    seller_share = serializers.SerializerMethodField()
-    commission = serializers.SerializerMethodField()
+    paid_with = serializers.SerializerMethodField(
+        help_text='How she paid, in words ("Visa", "Apple Pay"); null until paid.'
+    )
     pay_by = serializers.DateTimeField(
         source="hold_until", help_text="Unpaid by then, the order is cancelled (15 minutes)."
     )
@@ -73,21 +134,20 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         fields = (
             "id",
             "order_number",
-            "kind",
             "channel",
             "status",
-            "listing_id",
-            "piece",
-            "item",
+            "piece_count",
+            "items",
+            "subtotal",
             "tax",
             "total",
             "reservation_deposit",
             "amount_due",
-            "seller_share",
-            "commission",
+            "paid_with",
             "pay_by",
             "reserved_until",
             "delivery_choice",
+            "acquisition_source",
             "bring_in_deadline",
             "return_window_ends_at",
             "buyer_confirmation_required",
@@ -99,9 +159,30 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     def _money(self, order: Order, minor: int) -> dict[str, Any]:
         return dict(MoneySerializer(order.money(minor)).data)
 
+    def _is_buyer(self, order: Order) -> bool:
+        user = self.context.get("user")
+        return bool(user and user.pk == order.buyer_id)
+
+    def _items(self, order: Order) -> list[OrderItem]:
+        items = list(order.items.all())
+        if self._is_buyer(order):
+            return items
+        user = self.context.get("user")
+        return [item for item in items if user and item.seller_id == user.pk]
+
+    @extend_schema_field(OrderItemSerializer(many=True))
+    def get_items(self, order: Order) -> list[dict[str, Any]]:
+        return [
+            dict(OrderItemSerializer(item, context=self.context).data)
+            for item in self._items(order)
+        ]
+
+    def get_piece_count(self, order: Order) -> int:
+        return len(self._items(order))
+
     @extend_schema_field(MoneySerializer)
-    def get_item(self, order: Order) -> dict[str, Any]:
-        return self._money(order, order.item_minor)
+    def get_subtotal(self, order: Order) -> dict[str, Any]:
+        return self._money(order, order.subtotal_minor)
 
     @extend_schema_field(MoneySerializer)
     def get_tax(self, order: Order) -> dict[str, Any]:
@@ -120,13 +201,12 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         due = order.total_minor if order.status == OrderStatus.PENDING_PAYMENT else 0
         return self._money(order, due)
 
-    @extend_schema_field(MoneySerializer)
-    def get_seller_share(self, order: Order) -> dict[str, Any]:
-        return self._money(order, order.seller_share_minor)
-
-    @extend_schema_field(MoneySerializer)
-    def get_commission(self, order: Order) -> dict[str, Any]:
-        return self._money(order, order.commission_minor)
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_paid_with(self, order: Order) -> str | None:
+        if order.paid_at is None:
+            return None
+        paid = [p.paid_with for p in order.payments.all() if p.status == "succeeded"]
+        return next((words for words in paid if words), None)
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))
     def get_reserved_until(self, order: Order) -> None:
@@ -157,14 +237,11 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
 
     def to_representation(self, order: Order) -> dict[str, Any]:
         data: dict[str, Any] = super().to_representation(order)
-        user = self.context.get("user")
-        hidden = (
-            ("tax", "amount_due")
-            if user and user.pk == order.seller_id
-            else ("seller_share", "commission")
-        )
-        for name in hidden:
-            data.pop(name)
+        if not self._is_buyer(order):
+            # A seller sees her pieces, not the buyer's tax, total or answers.
+            for name in ("subtotal", "tax", "total", "amount_due", "paid_with"):
+                data.pop(name)
+            data.pop("acquisition_source")
         return data
 
 

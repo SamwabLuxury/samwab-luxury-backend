@@ -191,12 +191,16 @@ def test_a_bad_id_in_a_form_reads_plainly(client: Client) -> None:
 
     body = client.post(
         "/api/v1/orders/",
-        {"listing_id": "abc", "payment_option": "pay_in_full", "delivery_choice": "buyer_courier"},
+        {
+            "listing_ids": ["abc"],
+            "payment_option": "pay_in_full",
+            "delivery_choice": "buyer_courier",
+        },
         content_type="application/json",
         headers={"Idempotency-Key": "k1"},
     ).json()
 
-    message = next(e["message"] for e in body["errors"] if e["field"] == "listing_id")
+    message = next(e["message"] for e in body["errors"] if e["field"].startswith("listing_ids"))
     assert message == "This doesn't look right. Please check it."
 
 

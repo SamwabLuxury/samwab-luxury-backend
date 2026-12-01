@@ -27,6 +27,40 @@ from apps.platform.core.money import Money
 
 logger = logging.getLogger(__name__)
 
+# Card networks as Stripe names them (payment_method_details.card.brand), in words.
+CARD_BRANDS = {
+    "amex": "American Express",
+    "cartes_bancaires": "Cartes Bancaires",
+    "diners": "Diners Club",
+    "discover": "Discover",
+    "eftpos_au": "eftpos",
+    "interac": "Interac",
+    "jcb": "JCB",
+    "link": "Link",
+    "mastercard": "Mastercard",
+    "unionpay": "UnionPay",
+    "visa": "Visa",
+}
+WALLETS = {"apple_pay": "Apple Pay", "google_pay": "Google Pay", "link": "Link"}
+
+
+def paid_with(charge: Any) -> str:
+    """How a charge was paid, in words: the wallet if there was one ("Apple Pay"),
+    else the card's network ("Visa"), else the method's type ("Us bank account").
+    ``charge`` is the PaymentIntent's expanded ``latest_charge`` (a dict) or None."""
+    if not isinstance(charge, dict):
+        return ""
+    details = charge.get("payment_method_details") or {}
+    card = details.get("card") or {}
+    wallet = str((card.get("wallet") or {}).get("type") or "")
+    if wallet:
+        return WALLETS.get(wallet, wallet.replace("_", " ").capitalize())
+    brand = str(card.get("brand") or "")
+    if brand:
+        return CARD_BRANDS.get(brand, brand.replace("_", " ").capitalize())
+    kind = str(details.get("type") or "")
+    return WALLETS.get(kind, kind.replace("_", " ").capitalize())
+
 
 class StripeProvider:
     name = "stripe"
@@ -60,6 +94,7 @@ class StripeProvider:
             client_secret=intent.client_secret or "",
             amount_received=None if received is None else Money(received, currency),
             failure_reason=reason,
+            paid_with=paid_with(data.get("latest_charge")),
         )
 
     def create_payment(
@@ -142,7 +177,13 @@ class StripeProvider:
         )
 
     def get_payment(self, payment_id: str) -> ProviderPayment:
-        return self._call("retrieve", lambda: self._client.v1.payment_intents.retrieve(payment_id))
+        # The latest charge, expanded, says how it was paid ("Visa", "Apple Pay").
+        return self._call(
+            "retrieve",
+            lambda: self._client.v1.payment_intents.retrieve(
+                payment_id, {"expand": ["latest_charge"]}
+            ),
+        )
 
     def cancel_payment(self, payment_id: str) -> ProviderPayment:
         return self._call("cancel", lambda: self._client.v1.payment_intents.cancel(payment_id))
