@@ -55,3 +55,14 @@ def has_two_step_login(user: User) -> bool:
     Recovery codes alone do not count: they come with the app and are its backup.
     """
     return bool(Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).exists())
+
+
+def has_verified_email(user: User) -> bool:
+    """Her sign-in email is verified (build E26: checkout waits for it).
+
+    allauth keeps verification on its EmailAddress rows; an account with none (made
+    in the admin, say) has nothing verified.
+    """
+    from allauth.account.models import EmailAddress
+
+    return bool(EmailAddress.objects.filter(user=user, verified=True).exists())

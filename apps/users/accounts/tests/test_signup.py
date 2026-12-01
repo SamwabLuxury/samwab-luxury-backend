@@ -2,12 +2,17 @@
 
 These run the real HTTP flow the web app uses, at /_allauth/browser/v1/.
 allauth answers in its own format: {"status", "data", "meta"} or {"status", "errors"}.
+
+Build E26 follows the Figma screens (05 Sign up, 05 Forgot password, 05 Sign in;
+read 1 Dec): 1 the email only, and she is signed in; 2 the 6-digit code, or
+"Verify later"; 3 create a password. Every message is the screens' own wording.
+The lead chose (1 Dec) to say plainly when an email has no account or already has
+one, as the screens do; the reset screen still never says.
 """
 
 import pytest
 from django.core import mail
-from django.core.cache import cache
-from django.test import Client, override_settings
+from django.test import Client
 
 from apps.users.accounts.models import User
 from apps.users.accounts.tests.helpers import (
@@ -16,6 +21,7 @@ from apps.users.accounts.tests.helpers import (
     last_code,
     pending_flows,
     post,
+    set_password,
     sign_up,
     sign_up_and_verify,
     verify,
@@ -24,22 +30,32 @@ from apps.users.accounts.tests.helpers import (
 pytestmark = pytest.mark.django_db
 
 ME_URL = "/api/v1/me/"
+EMAILS = "/_allauth/browser/v1/account/email"
 
 
-# ---------- sign-up ----------
+def messages(response: object) -> list[str]:
+    return [error["message"] for error in response.json()["errors"]]  # type: ignore[attr-defined]
 
 
-def test_sign_up_creates_one_account_and_asks_for_the_email_code(client: Client) -> None:
+def is_verified(client: Client) -> bool:
+    return any(email["verified"] for email in client.get(EMAILS).json()["data"])
+
+
+# ---------- step 1: the email ----------
+
+
+def test_sign_up_with_the_email_only_signs_her_in_and_sends_the_code(client: Client) -> None:
     response = sign_up(client)
 
-    assert response.status_code == 401
-    assert pending_flows(response) == ["verify_email"]
-    assert response.json()["meta"]["is_authenticated"] is False
+    assert response.status_code == 200
+    assert response.json()["meta"]["is_authenticated"] is True
+    assert response.json()["data"]["user"]["has_usable_password"] is False
     assert User.objects.count() == 1
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["ada@example.com"]
     assert mail.outbox[0].subject.startswith("Samwab: ")
     assert "Samwab Luxury" in mail.outbox[0].body
+    assert client.get(ME_URL).status_code == 200
 
 
 def test_the_code_is_six_digits(client: Client) -> None:
@@ -73,12 +89,6 @@ def test_codes_use_allauths_documented_setting() -> None:
     assert six_digits == app_settings.PASSWORD_RESET_BY_CODE_FORMAT
 
 
-def test_not_logged_in_until_the_email_is_confirmed(client: Client) -> None:
-    sign_up(client)
-
-    assert client.get(ME_URL).status_code == 401
-
-
 @pytest.mark.parametrize("intent", ["buyer", "owner", "dealer"])
 def test_the_sign_up_page_used_is_recorded(client: Client, intent: str) -> None:
     sign_up(client, intent=intent)
@@ -88,7 +98,7 @@ def test_the_sign_up_page_used_is_recorded(client: Client, intent: str) -> None:
 
 @pytest.mark.parametrize("missing", [{}, {"intent": ""}, {"intent": None}])
 def test_intent_defaults_to_buyer(client: Client, missing: dict[str, object]) -> None:
-    post(client, "/signup", {"email": "ada@example.com", "password": PASSWORD, **missing})
+    post(client, "/signup", {"email": "ada@example.com", **missing})
 
     assert User.objects.get().signup_intent == "buyer"
 
@@ -128,43 +138,19 @@ def test_a_bad_email_is_refused(client: Client, bad_email: str) -> None:
     assert User.objects.count() == 0
 
 
-@pytest.mark.parametrize(
-    ("password", "code"),
-    [
-        ("short1", "password_too_short"),
-        ("password", "password_too_common"),
-        ("83920174", "password_entirely_numeric"),
-        ("ada@example.com", "password_too_similar"),
-    ],
-)
-def test_a_weak_password_is_refused(client: Client, password: str, code: str) -> None:
-    response = post(client, "/signup", {"email": "ada@example.com", "password": password})
-
-    assert response.status_code == 400
-    assert ("password", code) in error_codes(response)
-    assert User.objects.count() == 0
-
-
-def test_a_missing_password_is_refused(client: Client) -> None:
-    response = post(client, "/signup", {"email": "ada@example.com"})
-
-    assert response.status_code == 400
-    assert User.objects.count() == 0
-
-
-@override_settings(ACCOUNT_RATE_LIMITS={"confirm_email": None})
-def test_signing_up_again_with_a_used_email_reveals_nothing(client: Client) -> None:
-    """Same answer as a new sign-up, so nobody can find out who has an account."""
+def test_an_email_that_already_has_an_account_says_so(client: Client) -> None:
+    """Figma "Sign up · state · email already has an account" (the lead's choice, 1 Dec)."""
     sign_up(client, email="ada@example.com")
     mail.outbox.clear()
 
     response = sign_up(Client(), email="ADA@Example.com")
 
-    assert response.status_code == 401
-    assert pending_flows(response) == ["verify_email"]
+    assert response.status_code == 400
+    assert error_codes(response) == [("email", "email_taken")]
+    assert messages(response) == [
+        "There’s already a Samwab account with this email. Sign in with your password instead."
+    ]
     assert User.objects.count() == 1
-    assert len(mail.outbox) == 1
-    assert "already exists" in mail.outbox[0].subject.lower()
 
 
 def test_signing_up_while_logged_in_is_refused(client: Client) -> None:
@@ -176,52 +162,85 @@ def test_signing_up_while_logged_in_is_refused(client: Client) -> None:
     assert User.objects.count() == 1
 
 
-# ---------- the email code ----------
+# ---------- step 2: the code, now or later (more in test_email_codes.py) ----------
 
 
-def test_the_right_code_logs_her_in(client: Client) -> None:
+def test_the_right_code_verifies_the_email(client: Client) -> None:
     sign_up(client)
 
     response = verify(client, last_code())
 
     assert response.status_code == 200
-    assert response.json()["meta"]["is_authenticated"] is True
-    assert response.json()["data"]["user"]["email"] == "ada@example.com"
+    assert response.json()["email"] == "ada@example.com"
+    assert response.json()["email_verified"] is True
+    assert is_verified(client)
+
+
+def test_verify_later_keeps_her_signed_in_unverified(client: Client) -> None:
+    sign_up(client)
+    set_password(client)
+
     assert client.get(ME_URL).status_code == 200
+    assert client.get(ME_URL).json()["email_verified"] is False
+    assert not is_verified(client)
 
 
-def test_a_wrong_code_is_refused(client: Client) -> None:
-    sign_up(client)
-    wrong = "000000" if last_code() != "000000" else "111111"
-
-    response = verify(client, wrong)
-
-    assert response.status_code == 400
-    assert error_codes(response) == [("key", "incorrect_code")]
-    assert client.get(ME_URL).status_code == 401
-
-
-def test_too_many_wrong_codes_end_the_attempt(client: Client) -> None:
-    sign_up(client)
-    right = last_code()
-    wrong = "000000" if right != "000000" else "111111"
-    for _ in range(3):
-        verify(client, wrong)
-
-    response = verify(client, right)
-
-    assert response.status_code != 200
-    assert client.get(ME_URL).status_code == 401
-
-
-def test_a_code_without_a_pending_sign_up_is_refused(client: Client) -> None:
+def test_a_code_needs_her_to_be_signed_in(client: Client) -> None:
     response = verify(client, "123456")
 
-    assert response.status_code in (400, 409)
-    assert client.get(ME_URL).status_code == 401
+    assert response.status_code in (401, 403)
 
 
-# ---------- login and logout ----------
+# ---------- step 3: the password ----------
+
+
+def test_creating_the_password(client: Client) -> None:
+    sign_up(client)
+
+    response = set_password(client)
+
+    assert response.status_code == 200
+    assert response.json()["data"]["user"]["has_usable_password"] is True
+    assert User.objects.get().check_password(PASSWORD)
+
+
+@pytest.mark.parametrize(
+    ("password", "code", "words"),
+    [
+        ("short1a", "password_too_short", "Use at least 8 characters."),
+        ("abcdefghjk", "password_needs_letter_and_number", "Use a letter and a number."),
+        ("83920174", "password_needs_letter_and_number", "Use a letter and a number."),
+        ("password1", "password_too_common", "That password is too easy to guess. Try another."),
+        (
+            "ada@example.com1",
+            "password_too_similar",
+            "Choose a password that isn’t like your email.",
+        ),
+    ],
+)
+def test_the_password_rules_are_the_screens_rules(
+    client: Client, password: str, code: str, words: str
+) -> None:
+    sign_up(client)
+
+    response = set_password(client, password)
+
+    assert response.status_code == 400
+    assert ("new_password", code) in error_codes(response)
+    assert words in messages(response)
+    assert User.objects.get().has_usable_password() is False
+
+
+def test_a_password_once_set_needs_the_current_one_to_change(client: Client) -> None:
+    sign_up_and_verify(client)
+
+    response = set_password(client, "another-pass-2026")
+
+    assert response.status_code == 400
+    assert User.objects.get().check_password(PASSWORD)
+
+
+# ---------- signing in ----------
 
 
 def test_login_with_the_right_password(client: Client) -> None:
@@ -242,28 +261,44 @@ def test_login_with_a_wrong_password(client: Client) -> None:
 
     assert response.status_code == 400
     assert error_codes(response) == [("password", "email_password_mismatch")]
+    assert messages(response) == [
+        "That email and password don’t match. Try again, or reset your password."
+    ]
 
 
-def test_login_with_an_unknown_email_looks_the_same_as_a_wrong_password(client: Client) -> None:
-    response = post(client, "/login", {"email": "nobody@example.com", "password": PASSWORD})
+def test_login_with_an_email_that_has_no_account_says_so(client: Client) -> None:
+    """Figma "Sign in · no account for this email" (the lead's choice, 1 Dec)."""
+    response = post(client, "/login", {"email": "Amara.Bell@example.com", "password": PASSWORD})
 
     assert response.status_code == 400
-    assert error_codes(response) == [("password", "email_password_mismatch")]
+    assert error_codes(response) == [("email", "no_account")]
+    assert messages(response) == [
+        "There’s no Samwab account for amara.bell@example.com. "
+        "Check the spelling, or create an account with this email."
+    ]
 
 
-def test_login_before_confirming_the_email_asks_for_the_code(client: Client) -> None:
+def test_unknown_emails_count_towards_the_login_limit(client: Client) -> None:
+    """Guessing emails is slowed down like guessing passwords (10 tries a minute)."""
+    codes = [
+        error_codes(post(client, "/login", {"email": f"g{n}@example.com", "password": "x"}))
+        for n in range(11)
+    ]
+
+    assert codes[0] == [("email", "no_account")]
+    assert codes[10] == [(None, "too_many_login_attempts")]
+
+
+def test_login_before_verifying_works(client: Client) -> None:
     sign_up(client)
-    # Logging in sends a fresh code, and allauth sends at most one code email per
-    # address every 10 seconds. A login that soon after sign-up is refused as
-    # "too many attempts". Emptying the counter stands in for waiting 10 seconds.
-    cache.clear()
+    set_password(client)
+    client.logout()
     other = Client()
 
     response = post(other, "/login", {"email": "ada@example.com", "password": PASSWORD})
 
-    assert response.status_code == 401
-    assert pending_flows(response) == ["verify_email"]
-    assert other.get(ME_URL).status_code == 401
+    assert response.status_code == 200
+    assert other.get(ME_URL).status_code == 200
 
 
 def test_a_blocked_account_cannot_log_in(client: Client) -> None:
@@ -310,14 +345,17 @@ def test_the_right_password_is_refused_while_slowed_down(client: Client) -> None
 
     assert response.status_code == 400
     assert error_codes(response) == [(None, "too_many_login_attempts")]
+    assert messages(response) == ["Too many tries. Wait a few minutes, then try again."]
     assert client.get(ME_URL).status_code == 401
 
 
-# ---------- password reset by code ----------
+# ---------- forgot password ----------
 
 
-def test_password_reset_by_code(client: Client) -> None:
+def test_password_reset_signs_her_in_and_signs_out_other_devices(client: Client) -> None:
     sign_up_and_verify(client)
+    elsewhere = Client()
+    post(elsewhere, "/login", {"email": "ada@example.com", "password": PASSWORD})
     client.logout()
     mail.outbox.clear()
 
@@ -327,12 +365,38 @@ def test_password_reset_by_code(client: Client) -> None:
 
     assert request.status_code == 401
     assert pending_flows(request) == ["password_reset_by_code"]
-    assert reset.status_code in (200, 401)
+    assert reset.status_code == 200
+    assert reset.json()["meta"]["is_authenticated"] is True
+    assert client.get(ME_URL).status_code == 200
+    assert elsewhere.get(ME_URL).status_code == 401
     user = User.objects.get()
     assert user.check_password("brand-new-pass-7731") is True
-    assert user.check_password(PASSWORD) is False
-    login = post(client, "/login", {"email": "ada@example.com", "password": "brand-new-pass-7731"})
-    assert login.status_code == 200
+
+
+def test_the_reset_code_works_for_10_minutes() -> None:
+    from allauth.account import app_settings
+
+    assert app_settings.PASSWORD_RESET_BY_CODE_TIMEOUT == 600
+
+
+def test_an_expired_reset_code_says_so(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    sign_up_and_verify(client)
+    client.logout()
+    mail.outbox.clear()
+    post(client, "/password/request", {"email": "ada@example.com"})
+    code = last_code()
+    later = time.time() + 601
+    monkeypatch.setattr(time, "time", lambda: later)
+
+    response = post(client, "/password/reset", {"key": code, "password": "brand-new-pass-7731"})
+
+    assert response.status_code == 409
+    assert messages(response) == [
+        "That code has expired. Send a new one; the old code stops working."
+    ]
+    assert User.objects.get().check_password(PASSWORD) is True
 
 
 def test_password_reset_with_a_wrong_code_changes_nothing(client: Client) -> None:
@@ -345,15 +409,31 @@ def test_password_reset_with_a_wrong_code_changes_nothing(client: Client) -> Non
     response = post(client, "/password/reset", {"key": wrong, "password": "brand-new-pass-7731"})
 
     assert response.status_code == 400
+    assert messages(response) == [
+        "That code doesn’t match. Check the newest email, or send a new code."
+    ]
     assert User.objects.get().check_password(PASSWORD) is True
 
 
 def test_password_reset_for_an_unknown_email_reveals_nothing(client: Client) -> None:
+    """Figma: "If there's an account for …, we've sent a 6-digit code"."""
     response = post(client, "/password/request", {"email": "nobody@example.com"})
 
     assert response.status_code == 401
     assert pending_flows(response) == ["password_reset_by_code"]
     assert User.objects.count() == 0
+
+
+def test_the_new_password_follows_the_same_rules(client: Client) -> None:
+    sign_up_and_verify(client)
+    client.logout()
+    mail.outbox.clear()
+    post(client, "/password/request", {"email": "ada@example.com"})
+
+    response = post(client, "/password/reset", {"key": last_code(), "password": "abcdefghjk"})
+
+    assert response.status_code == 400
+    assert "Use a letter and a number." in messages(response)
 
 
 # ---------- the web app's set-up calls ----------
@@ -373,16 +453,35 @@ def test_sign_up_needs_the_csrf_token() -> None:
     token = client.get("/_allauth/browser/v1/config").cookies["csrftoken"].value
     with_token = client.post(
         "/_allauth/browser/v1/auth/signup",
-        data={"email": "ada@example.com", "password": PASSWORD},
+        data={"email": "ada@example.com"},
         content_type="application/json",
         headers={"X-CSRFToken": token},
     )
 
     assert without.status_code == 403
     assert without.json()["code"] == "csrf_failed"
-    assert with_token.status_code == 401
+    assert with_token.status_code == 200
     assert User.objects.count() == 1
 
 
 def test_allauths_own_api_description_is_served(client: Client) -> None:
     assert client.get("/_allauth/openapi.json").status_code == 200
+
+
+def test_too_many_sign_ups_from_one_place_are_refused_in_plain_words(client: Client) -> None:
+    """allauth answers 429 with no words; the middleware adds them (20 a minute)."""
+    for n in range(20):
+        sign_up(Client(), email=f"g{n}@example.com")
+
+    response = sign_up(client, email="one-more@example.com")
+
+    assert response.status_code == 429
+    assert messages(response) == ["You’re going a little fast. Wait a moment, then try again."]
+
+
+def test_other_answers_without_words_are_left_alone(client: Client) -> None:
+    """Only allauth's wordless 409 and 429 get words; its other answers are untouched."""
+    response = client.get("/_allauth/browser/v1/auth/session")
+
+    assert response.status_code == 401
+    assert "errors" not in response.json()
