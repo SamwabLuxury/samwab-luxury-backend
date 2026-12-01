@@ -58,6 +58,11 @@ class Payment(BaseModel):
     failure_reason = models.CharField(
         max_length=255, blank=True, help_text="The last attempt's error, for support."
     )
+    paid_with = models.CharField(
+        max_length=40,
+        blank=True,
+        help_text='How the buyer paid, in words ("Visa", "Apple Pay"), once it succeeded.',
+    )
     idempotency_key = models.CharField(max_length=255, unique=True)
 
     class Meta:

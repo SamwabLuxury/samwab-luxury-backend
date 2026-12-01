@@ -55,3 +55,13 @@ class EmailNotVerifiedError(AppError):
 class CannotBuyOwnListingError(AppError):
     code = "cannot_buy_own_listing"
     message = "You can't buy a piece you're selling."
+
+
+class BagNotValidError(AppError):
+    """Build E27: an order is 1 to MAX_PIECES_PER_ORDER different pieces, in one currency."""
+
+    code = "bag_not_valid"
+    message = (
+        "Your bag can't be paid for as it is. Check that each piece is in it once, "
+        "and that it holds no more than 10 pieces."
+    )

@@ -376,15 +376,16 @@ a different account from the admin (an admin cannot buy the house's own stock).
      -d '{"recipient_name": "Adaeze Obi", "line1": "12 Admiralty Way", "city": "Lagos", "region": "Lagos", "postal_code": "106104", "country": "NG"}' \
      $API/api/v1/me/addresses/
    ```
-   Copy a listing's `id` from `curl -s $API/api/v1/listings/`, then buy it (for now
-   the buyer's own courier is the only delivery choice):
+   Copy one or two listings' `id` from `curl -s $API/api/v1/listings/`, then pay for
+   them as one bag (for now the buyer's own courier is the only delivery choice):
    ```bash
    curl -s -b cookies.txt -H "X-CSRFToken: $TOKEN" -H "Idempotency-Key: try-1" \
      -H "Content-Type: application/json" \
-     -d '{"listing_id": "<the listing id>", "payment_option": "pay_in_full", "delivery_choice": "buyer_courier", "shipping_address_id": "<the address id>"}' \
+     -d '{"listing_ids": ["<a listing id>", "<another listing id>"], "payment_option": "pay_in_full", "delivery_choice": "buyer_courier", "shipping_address_id": "<the address id>"}' \
      $API/api/v1/orders/
    ```
-   The answer has the order (`pending_payment`, `pay_by` 15 minutes ahead) and a
+   The answer has the order (`pending_payment`, `pay_by` 15 minutes ahead, one
+   `items` entry per piece, `subtotal` and `total` for all of them) and one
    `payment` whose `client_secret` starts with the Stripe payment's id (`pi_...`).
    Sending it again with the same `Idempotency-Key` gives the same answer.
 3. Pay it as a buyer would, with Stripe's test card, in the Stripe sandbox's
@@ -1303,26 +1304,45 @@ set; without it (tests, or your machine if you choose) they go to `media/`.
 
 ### Orders
 
-A buyer buys one piece from one live listing, paid in full (house stock).
+A buyer pays once for the pieces in her bag, paid in full (house stock). Since
+build E27 an order is the whole bag: one order number, one sales tax line, one
+payment; each piece is an **order item** (`order_items`) with its own listing,
+seller, price and seller's share, so later builds can move or refund pieces one
+by one.
 **An order's status changes only on our server, from what Stripe confirms, never
 from what the browser says.**
 
-- `POST /api/v1/orders/` with an `Idempotency-Key` header and `listing_id`,
+- `POST /api/v1/orders/` with an `Idempotency-Key` header and `listing_ids` (the
+  bag, 1 to 10 pieces, each once, in the order shown; a piece twice is 400, more
+  than 10 is 400; a listing that does not exist is 404),
   `payment_option` (`pay_in_full`; `reserve` is 422 `reservation_not_available`
   until reservations exist), `delivery_choice` (for now only `buyer_courier`, the
   buyer's own courier, with `shipping_address_id`, one of your addresses; it is
-  copied onto the order, encrypted), optional `acquisition_source` and
-  `known_before`. Any other choice, such as `keep_in_vault`, is 422
+  copied onto the order, encrypted), optional `acquisition_source` (the
+  checkout's "How did you hear about us?": `instagram`, `tiktok`, `ebay`,
+  `whatnot`, `whatsapp`, `friend`, `search`, `other`) and `known_before`. Any other choice, such as `keep_in_vault`, is 422
   `delivery_choice_not_available` until it is added to `DELIVERY_CHOICES_OFFERED`
   in `configurations/settings/base.py` (one line).
   Answers 201 with `order` and `payment` (`client_secret` for Stripe Elements in
-  the browser). The price comes from the listing; anything else sent is ignored.
+  the browser). Prices come from the listings; anything else sent is ignored.
+  **One piece that cannot be bought (sold, withdrawn, someone else paying, a drop
+  not open to her) refuses the whole bag with 409 `listing_unavailable`, naming
+  the piece** ("Remove it from your bag to pay for the rest"); nothing is held.
+  The listings are locked in one fixed order, so two bags sharing pieces never
+  wait on each other.
 - `GET /api/v1/orders/` (yours as buyer; `?role=seller` for your sales;
   `?status=paid`), `GET /api/v1/orders/{id}/` (404 if you are neither buyer nor
   seller), `POST /api/v1/orders/{id}/cancel/` (buyer only, while waiting).
-- The order shows `item`, `tax` (see "Sales tax" below), `total`, `amount_due`,
-  `pay_by` (the hold) and a `timeline`. The seller sees `seller_share` and
-  `commission` instead of `tax` and `amount_due`.
+- The order shows `piece_count`, `items` (each with `position`, `listing_id`,
+  `kind`, `piece` and `price`), `subtotal` (the pieces added up), `tax` (one line
+  for the bag, see "Sales tax" below), `total`, `amount_due`, `paid_with` (how she
+  paid, in words: "Visa", "Apple Pay"; read from Stripe's latest charge, null until
+  paid), `pay_by` (the hold) and a `timeline`. A seller sees only her own pieces,
+  each with `seller_share` and `commission`, and none of the buyer's money or
+  answers.
+- When Stripe confirms the payment, every piece is sold together. If one was
+  withdrawn meanwhile, the order is cancelled and the whole payment given back:
+  nobody pays for part of a bag. Cancelling or an expired hold frees every piece.
 - `order_number` is `YYMM-NNNN`, such as `2611-0042`: year and month (UTC), then a
   count that restarts at `0001` every month (after `9999` it grows to five digits).
   One row per month in `order_number_counters` holds the count; it is locked while
@@ -1938,6 +1958,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E24 | 30 Nov 2026 | Import stock: the admin page **Import stock** and `manage.py import_stock` turn the stock sheet (.xlsx) and a photo zip into pieces with photos and draft listings, row by row with reasons for skipped rows, in timed presses on the live site; `pieces.stock_code` stops double imports; the "$" no longer hides the first digit in price boxes; openpyxl and defusedxml |
 | E25 | 1 Dec 2026 | Several steps at once: **Run several steps…** on the piece list shows the vault steps and (for reviewers) verification as checkboxes and runs the ticked ones in order on every selected piece, each through its own service and audit record; steps already passed are skipped, a refused step stops that piece only; no API or database change |
 | E26 | 1 Dec 2026 | Sign-up, sign-in and reset as on the Figma screens: email first (signed in at once), a 6-digit code now or "Verify later" (our own codes: hashed, 15 minutes, 3 tries, one a minute; `POST /api/v1/me/email/send-code/` and `/verify/`; `email_verified` on `/me`), then the password; checkout waits for a verified email (422 `email_not_verified`); the screens' wording for every message (no account / already has an account, as the lead chose); password rules a letter and a number; reset code 10 minutes, signed in after, other devices signed out; table `email_codes` |
+| E27 | 1 Dec 2026 | The bag is one order, as on the Figma checkout: `POST /api/v1/orders/` takes `listing_ids` (1 to 10); one order number, one sales tax calculation, one Stripe payment; pieces are `order_items` (migrations copy every older order into one item and can be undone); one unavailable piece refuses the bag, naming it; `paid_with` ("Visa", "Apple Pay") from Stripe's latest charge; "How did you hear about us?" answers from the screen; the confirmation email lists every piece; the admin order page lists the pieces |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

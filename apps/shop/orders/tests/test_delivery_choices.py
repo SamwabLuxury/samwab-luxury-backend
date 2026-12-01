@@ -31,7 +31,7 @@ def test_keeping_it_in_the_vault_is_refused_and_nothing_is_saved(client: Client)
     response = post_order(
         client,
         {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "keep_in_vault",
         },
@@ -45,7 +45,7 @@ def test_keeping_it_in_the_vault_is_refused_and_nothing_is_saved(client: Client)
 
 def test_the_service_refuses_it_too_so_no_other_path_can_slip_through() -> None:
     with pytest.raises(DeliveryChoiceNotAvailableError):
-        services.create_order(buyer(), live_listing(), delivery_choice="keep_in_vault")
+        services.create_order(buyer(), [live_listing()], delivery_choice="keep_in_vault")
 
     assert not Order.objects.exists()
 
@@ -57,7 +57,7 @@ def test_the_buyers_courier_still_works(client: Client) -> None:
     response = post_order(
         client,
         {
-            "listing_id": str(live_listing().pk),
+            "listing_ids": [str(live_listing().pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(make_address(ada).pk),

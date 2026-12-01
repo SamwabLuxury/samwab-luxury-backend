@@ -26,7 +26,7 @@ def test_only_one_of_two_buyers_at_the_same_moment_gets_the_piece() -> None:
         client.force_login(next(p for p in people if p.email == who_email))
         start.wait()
         body = {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(addresses[who_email].pk),

@@ -100,7 +100,8 @@ def payment_changed(provider_payment_id: str, *, source: str) -> Payment | None:
     seen = get_provider().get_payment(provider_payment_id)
     payment.status = seen.status
     payment.failure_reason = seen.failure_reason[:255]
-    payment.save(update_fields=["status", "failure_reason", "updated_at"])
+    payment.paid_with = seen.paid_with[:40] or payment.paid_with
+    payment.save(update_fields=["status", "failure_reason", "paid_with", "updated_at"])
     logger.info("payment %s is %s (%s)", payment.provider_payment_id, seen.status, source)
     for listener in _listeners:
         listener(PaymentUpdate(payment, seen))

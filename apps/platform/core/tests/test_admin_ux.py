@@ -181,8 +181,9 @@ def test_the_order_page_is_grouped(boss: Client) -> None:
 
     for heading in ("The order", "Buyer and delivery", "Money", "Dates", "Technical"):
         assert heading in text
-    assert "Commission rate" in text
-    assert "0%" in text
+    # Build E27: the pieces are listed under the order, each with its price.
+    assert "Kelly 28, Gold Togo" in text
+    assert "Paid with" in text
     assert "Commission bps" not in text
 
 

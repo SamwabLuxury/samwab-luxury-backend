@@ -29,11 +29,15 @@ def deliver(message: EmailMultiAlternatives) -> None:
 
 def render_confirmation(order: Order) -> tuple[str, str, str]:
     """Subject, plain text and HTML of an order's confirmation."""
+    payment = order.payments.filter(status="succeeded").exclude(paid_with="").first()
     context: dict[str, Any] = {
         "order": order,
-        "piece": order.piece,
+        "lines": [
+            {"title": item.piece.title, "price": order.money(item.price_minor)}
+            for item in order.items.select_related("piece").order_by("position")
+        ],
+        "paid_with": payment.paid_with if payment else "",
         "first_name": order.buyer.first_name,
-        "item": order.money(order.item_minor),
         "tax": order.money(order.tax_minor) if order.tax_minor else None,
         "total": order.money(order.total_minor),
         "order_url": settings.ORDER_PAGE_URL.format(
@@ -60,7 +64,7 @@ def send_confirmation(order_id: Any) -> bool:
     ).update(confirmation_sent_at=timezone.now())
     if not claimed:
         return False
-    order = Order.objects.select_related("buyer", "piece").get(pk=order_id)
+    order = Order.objects.select_related("buyer").get(pk=order_id)
     subject, text, html = render_confirmation(order)
     message = EmailMultiAlternatives(
         subject,

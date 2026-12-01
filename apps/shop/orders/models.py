@@ -1,10 +1,11 @@
-"""An order: one buyer buying one piece from one listing (architecture rule 10).
+"""An order: one buyer paying once for the pieces in her bag (build E27).
 
-This build covers house stock paid in full. Prices are copied from the listing
-when the order is made, so a later price change never alters it. The columns
-for consignment (fee schedule, commission), reservations, intake, delivery and
-returns arrive with the builds that use them; this build adds ``hold_until``
-(the 15-minute checkout hold), which the data model does not have yet.
+The order holds what is paid once: its number, the buyer, delivery, sales tax, the
+total and the payment. Each piece is an ``OrderItem`` with its own listing, seller,
+price and seller's share, so a later build can move, return or refund pieces one by
+one (architecture rule 10 said "one piece per order" until E27, decision D80).
+Prices are copied from the listings when the order is made, so a later price change
+never alters it. ``hold_until`` is the 15-minute checkout hold.
 """
 
 from django.conf import settings
@@ -14,34 +15,34 @@ from apps.inventory.pieces.models import Piece
 from apps.platform.core.fields import EncryptedTextField
 from apps.platform.core.models import BaseModel
 from apps.platform.core.money import DEFAULT_CURRENCY, Money
-from apps.shop.listings.enums import AcquisitionSource
 from apps.shop.listings.models import Listing
-from apps.shop.orders.enums import CancelReason, Channel, DeliveryChoice, OrderKind, OrderStatus
+from apps.shop.orders.enums import (
+    BuyerSource,
+    CancelReason,
+    Channel,
+    DeliveryChoice,
+    OrderKind,
+    OrderStatus,
+)
 
 
 class Order(BaseModel):
     order_number = models.CharField(max_length=20, unique=True, editable=False)
-    kind = models.CharField(max_length=20, choices=OrderKind.choices)
-    listing = models.ForeignKey(Listing, on_delete=models.PROTECT, related_name="orders")
-    piece = models.ForeignKey(Piece, on_delete=models.PROTECT, related_name="orders")
     buyer = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="purchases"
     )
-    seller = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sales"
-    )
     channel = models.CharField(max_length=20, choices=Channel.choices)
     acquisition_source = models.CharField(
-        max_length=30, choices=AcquisitionSource.choices, blank=True
+        max_length=30,
+        choices=BuyerSource.choices,
+        blank=True,
+        help_text="Checkout's optional question: how did you hear about us?",
     )
     known_before = models.BooleanField(null=True, blank=True)
     status = models.CharField(
         max_length=30, choices=OrderStatus.choices, default=OrderStatus.PENDING_PAYMENT
     )
-    commission_bps = models.PositiveIntegerField(default=0)
-    item_minor = models.PositiveBigIntegerField()
-    commission_minor = models.PositiveBigIntegerField(default=0)
-    seller_share_minor = models.PositiveBigIntegerField()
+    subtotal_minor = models.PositiveBigIntegerField(help_text="The pieces' prices added up.")
     tax_minor = models.PositiveBigIntegerField(default=0)
     total_minor = models.PositiveBigIntegerField()
     reservation_deposit_minor = models.PositiveBigIntegerField(default=0)
@@ -68,20 +69,9 @@ class Order(BaseModel):
         db_table = "orders"
         ordering = ("-id",)
         constraints = (
-            models.UniqueConstraint(
-                fields=("listing",),
-                condition=models.Q(status=OrderStatus.PENDING_PAYMENT),
-                name="orders_one_pending_per_listing",
-            ),
             models.CheckConstraint(
-                condition=models.Q(total_minor=models.F("item_minor") + models.F("tax_minor")),
-                name="orders_total_is_item_plus_tax",
-            ),
-            models.CheckConstraint(
-                condition=models.Q(
-                    seller_share_minor=models.F("item_minor") - models.F("commission_minor")
-                ),
-                name="orders_seller_share_is_item_less_commission",
+                condition=models.Q(total_minor=models.F("subtotal_minor") + models.F("tax_minor")),
+                name="orders_total_is_subtotal_plus_tax",
             ),
             models.CheckConstraint(
                 condition=models.Q(status__in=OrderStatus.values), name="orders_status_is_known"
@@ -93,6 +83,52 @@ class Order(BaseModel):
 
     def money(self, minor: int) -> Money:
         return Money(minor, self.currency)
+
+
+class OrderItem(BaseModel):
+    """One piece in an order, at the price its listing asked when the order was made.
+
+    ``holds_listing`` is True while the order holds or has sold the listing, and False
+    once the order is cancelled or refunded: the database lets one listing be held by
+    one order at a time (``order_items_one_open_per_listing``).
+    """
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    position = models.PositiveSmallIntegerField(help_text="Its place in the bag, from 1.")
+    kind = models.CharField(max_length=20, choices=OrderKind.choices)
+    listing = models.ForeignKey(Listing, on_delete=models.PROTECT, related_name="order_items")
+    piece = models.ForeignKey(Piece, on_delete=models.PROTECT, related_name="order_items")
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sales"
+    )
+    price_minor = models.PositiveBigIntegerField()
+    commission_bps = models.PositiveIntegerField(default=0)
+    commission_minor = models.PositiveBigIntegerField(default=0)
+    seller_share_minor = models.PositiveBigIntegerField()
+    holds_listing = models.BooleanField(default=True, editable=False)
+
+    class Meta:
+        db_table = "order_items"
+        ordering = ("order", "position")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("listing",),
+                condition=models.Q(holds_listing=True),
+                name="order_items_one_open_per_listing",
+            ),
+            models.UniqueConstraint(
+                fields=("order", "position"), name="order_items_one_per_position"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    seller_share_minor=models.F("price_minor") - models.F("commission_minor")
+                ),
+                name="order_items_seller_share_is_price_less_commission",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.order.order_number} · {self.position}"
 
 
 class OrderNumberCounter(models.Model):

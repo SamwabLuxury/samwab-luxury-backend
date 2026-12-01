@@ -21,6 +21,7 @@ class ProviderPayment:
     client_secret: str = field(repr=False)  # the browser needs it; never log it
     amount_received: Money | None = None
     failure_reason: str = ""  # the last attempt's error, for support ("card_declined: ...")
+    paid_with: str = ""  # how it was paid, in words ("Visa", "Apple Pay"), once it succeeded
 
 
 @dataclass(frozen=True)

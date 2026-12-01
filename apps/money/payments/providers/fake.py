@@ -111,9 +111,13 @@ class FakeProvider:
         *,
         amount_received: int | None = None,
         failure_reason: str = "",
+        paid_with: str | None = None,
     ) -> None:
-        """Act as Stripe: the payment is now in ``status``."""
+        """Act as Stripe: the payment is now in ``status`` (a succeeded one was paid
+        with a Visa card unless ``paid_with`` says otherwise)."""
         payment = self.payments[payment_id]
+        if paid_with is None:
+            paid_with = "Visa" if status == "succeeded" else ""
         if amount_received is None:
             amount_received = payment.amount.amount_minor if status == "succeeded" else 0
         self.payments[payment_id] = replace(
@@ -121,6 +125,7 @@ class FakeProvider:
             status=status,
             amount_received=Money(amount_received, payment.amount.currency),
             failure_reason=failure_reason,
+            paid_with=paid_with,
         )
 
     def get_payment(self, payment_id: str) -> ProviderPayment:

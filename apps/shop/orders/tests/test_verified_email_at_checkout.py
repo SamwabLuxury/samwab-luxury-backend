@@ -59,7 +59,7 @@ def test_through_the_api_the_answer_says_what_to_do(client: Client) -> None:
     response = post_order(
         client,
         {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(address_of(ada).pk),
@@ -77,7 +77,7 @@ def test_through_the_api_the_answer_says_what_to_do(client: Client) -> None:
     again = post_order(
         client,
         {
-            "listing_id": str(listing.pk),
+            "listing_ids": [str(listing.pk)],
             "payment_option": "pay_in_full",
             "delivery_choice": "buyer_courier",
             "shipping_address_id": str(address_of(ada).pk),
