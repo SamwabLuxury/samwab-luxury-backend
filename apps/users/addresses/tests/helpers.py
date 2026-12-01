@@ -6,8 +6,15 @@ from apps.users.addresses.models import Address
 
 
 def make_user(email: str = "ada@example.com") -> User:
+    """A member who has finished signing up: password set, email verified (E26)."""
+    from allauth.account.models import EmailAddress
+
     found = User.objects.filter(email=email).first()
-    return found or User.objects.create_user(email, "correct-horse-battery-9")
+    if found:
+        return found
+    user = User.objects.create_user(email, "correct-horse-battery-9")
+    EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+    return user
 
 
 def make_address(user: User | None = None, **fields: Any) -> Address:

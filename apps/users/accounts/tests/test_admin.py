@@ -8,7 +8,7 @@ from apps.users.accounts.tests.helpers import admin_login
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "correct-horse-battery-staple"  # noqa: S105
+PASSWORD = "correct-horse-battery-staple-7"  # noqa: S105  (E26: a letter and a number)
 LIST_URL = "/admin/accounts/user/"
 ADD_URL = "/admin/accounts/user/add/"
 

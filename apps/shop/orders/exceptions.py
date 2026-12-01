@@ -42,6 +42,16 @@ class TermsNotAcceptedError(AppError):
     message = "Please read and accept our terms and returns policy before you pay."
 
 
+class EmailNotVerifiedError(AppError):
+    """Build E26: with "Verify later" she may be signed in unverified; paying waits."""
+
+    code = "email_not_verified"
+    message = (
+        "Verify your email before you pay. Enter the 6-digit code we sent you, "
+        "or send a new code from your account."
+    )
+
+
 class CannotBuyOwnListingError(AppError):
     code = "cannot_buy_own_listing"
     message = "You can't buy a piece you're selling."

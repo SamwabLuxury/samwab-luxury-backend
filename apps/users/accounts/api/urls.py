@@ -1,9 +1,11 @@
 from django.urls import path
 
-from apps.users.accounts.api.views import MeView
+from apps.users.accounts.api.views import MeView, SendEmailCodeView, VerifyEmailCodeView
 
 app_name = "accounts"
 
 urlpatterns = [
     path("me/", MeView.as_view(), name="me"),
+    path("me/email/send-code/", SendEmailCodeView.as_view(), name="email-send-code"),
+    path("me/email/verify/", VerifyEmailCodeView.as_view(), name="email-verify"),
 ]

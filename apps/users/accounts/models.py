@@ -80,3 +80,26 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
         """Runs whenever a user is checked before saving (forms, the admin, the manager)."""
         super().clean()
         self.email = normalise_email(self.email)
+
+
+class EmailCode(BaseModel):
+    """A 6-digit code emailed to verify her sign-in email (build E26).
+
+    Only a keyed hash of the code is kept (``email_codes._digest``). A code works for
+    15 minutes and 3 tries; sending a new one marks the older ones used, so "the old
+    code stops working" (Figma). Rows stay, so the hourly limit can count them.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_codes")
+    email = models.EmailField(max_length=254)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "email_codes"
+        indexes = (models.Index(fields=("user", "created_at"), name="email_codes_user_created"),)
+
+    def __str__(self) -> str:
+        return f"Email code for {self.email}"

@@ -1,6 +1,7 @@
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from allauth.account.adapter import DefaultAccountAdapter
+from django.http import HttpRequest
 
 from apps.users.accounts.managers import normalise_email
 
@@ -12,31 +13,77 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]  # allauth ha
     where we adjust its behaviour without copying its code.
     """
 
-    # The words shoppers see (build E15): allauth's own, said more simply. The keys
-    # (and so the error codes) are allauth's and do not change.
+    # The words shoppers see. Build E15 made allauth's messages plain; build E26 uses
+    # the Figma screens' own words (05 Sign in, 05 Sign up, 05 Forgot password, read
+    # 1 Dec). The keys (and so the error codes) are allauth's and do not change, except
+    # "no_account", ours (see ``authenticate``).
     error_messages: ClassVar[dict[str, str]] = {
         **DefaultAccountAdapter.error_messages,
         "account_inactive": "This account is switched off. Please contact us.",
-        "cannot_remove_primary_email": "You can't remove your main email address.",
+        "cannot_remove_primary_email": "You can\u2019t remove your main email address.",
         "duplicate_email": "This email address is already on your account.",
-        "email_password_mismatch": "That email and password don't match. Please try again.",
-        "email_taken": "This email already has an account. Please log in instead.",
+        "email_password_mismatch": (
+            "That email and password don\u2019t match. Try again, or reset your password."
+        ),
+        "email_taken": (
+            "There\u2019s already a Samwab account with this email. "
+            "Sign in with your password instead."
+        ),
         "enter_current_password": "Please enter your current password.",
-        "incorrect_code": "That code isn't right. Please check it and try again.",
-        "incorrect_password": "That password isn't right. Please try again.",
-        "invalid_or_expired_key": (
-            "This code has expired or was already used. Please ask for a new one."
+        "incorrect_code": (
+            "That code doesn\u2019t match. Check the newest email, or send a new code."
         ),
-        "invalid_login": "We couldn't log you in. Please check your details and try again.",
+        "incorrect_password": "That password isn\u2019t right. Please try again.",
+        "invalid_or_expired_key": "That code has expired or was already used. Send a new code.",
+        "invalid_login": "We couldn\u2019t sign you in. Check your details and try again.",
         "invalid_password_reset": (
-            "This reset code has expired or was already used. Please ask for a new one."
+            "That code has expired. Send a new one; the old code stops working."
         ),
-        "too_many_login_attempts": "Too many tries. Please wait a few minutes and try again.",
-        "unknown_email": "We couldn't find an account with that email address.",
-        "unverified_primary_email": "Please confirm your email address first.",
-        "rate_limited": "You're going a little fast. Please wait a moment and try again.",
+        "no_account": (
+            "There\u2019s no Samwab account for %s. "
+            "Check the spelling, or create an account with this email."
+        ),
+        "too_many_login_attempts": "Too many tries. Wait a few minutes, then try again.",
+        "unknown_email": "We couldn\u2019t find an account with that email address.",
+        "unverified_primary_email": "Please verify your email first.",
+        "rate_limited": "You\u2019re going a little fast. Wait a moment, then try again.",
         "same_as_current": "Please choose something different from your current one.",
     }
+
+    def authenticate(self, request: HttpRequest, **credentials: Any) -> Any:
+        """Sign in; when it fails because the email has no account, say so.
+
+        Figma's "Sign in \u00b7 no account for this email" (the lead chose the screens'
+        wording on 1 Dec, knowing it tells anyone whether an email is a member).
+        allauth checks its failed-login limits first and counts this failure, so
+        guessing emails is slowed down exactly like guessing passwords.
+        """
+        from django.core.exceptions import ValidationError
+
+        from apps.users.accounts.models import User
+
+        user = super().authenticate(request, **credentials)
+        email = credentials.get("email")
+        if user is None and email and not User.objects.filter(email__iexact=email).exists():
+            message = self.error_messages["no_account"] % normalise_email(email)
+            raise ValidationError({"email": ValidationError(message, code="no_account")})
+        return user
+
+    def send_confirmation_mail(
+        self, request: HttpRequest, emailconfirmation: Any, signup: bool
+    ) -> None:
+        """Email our 6-digit code instead of allauth's link (build E26: email_codes).
+
+        allauth calls this at sign-up and when she asks again through its email
+        endpoint. A code refused by our limits (too soon, too many) is simply not sent.
+        """
+        from apps.platform.core.exceptions import AppError
+        from apps.users.accounts import email_codes
+
+        try:
+            email_codes.send(emailconfirmation.email_address.user, request)
+        except AppError:
+            return
 
     def clean_email(self, email: str) -> str:
         """Store every email in lowercase, as the users table requires."""

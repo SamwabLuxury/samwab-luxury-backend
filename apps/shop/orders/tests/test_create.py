@@ -139,8 +139,12 @@ def test_reserving_is_not_open_yet(ada_client: Client) -> None:
 
 
 def test_staff_cannot_buy_their_own_house_stock(client: Client) -> None:
+    from allauth.account.models import EmailAddress
+
     listing = live_listing()
-    client.force_login(listing.seller)
+    seller = listing.seller
+    EmailAddress.objects.create(user=seller, email=seller.email, verified=True, primary=True)
+    client.force_login(seller)
 
     response = post_order(client, body(listing, who=listing.seller.email))
 

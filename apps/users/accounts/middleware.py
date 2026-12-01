@@ -45,3 +45,45 @@ class AdminTwoStepMiddleware:
         if not two_step.has_passed(request):
             return "two_step:verify"
         return None
+
+
+# allauth answers some sign-in steps with only a status and no words: 409 when the
+# password reset code she typed has run out (or another step has timed out) and 429
+# when she is going too fast. The screens need words (build E26), so these get the
+# Figma wording in allauth's own error shape: {"status", "errors": [{"code",
+# "message"}]}. (Email codes are ours and have their words: email_codes.py.)
+_EXPIRED_RESET = "That code has expired. Send a new one; the old code stops working."
+_TIMED_OUT = "That step has timed out. Please start again."
+_TOO_FAST = "You’re going a little fast. Wait a moment, then try again."
+
+
+def _words_for(path: str, status: int) -> tuple[str, str]:
+    if status == 429:
+        return "rate_limited", _TOO_FAST
+    if path.endswith("/auth/password/reset"):
+        return "code_expired", _EXPIRED_RESET
+    return "flow_expired", _TIMED_OUT
+
+
+class AuthWordsMiddleware:
+    """Adds plain words to allauth's wordless 409 and 429 answers."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        import json
+
+        response = self.get_response(request)
+        if not request.path.startswith("/_allauth/") or response.status_code not in (409, 429):
+            return response
+        try:
+            body = json.loads(response.content)
+        except ValueError:
+            return response
+        if not isinstance(body, dict) or "errors" in body:
+            return response
+        code, message = _words_for(request.path, response.status_code)
+        body["errors"] = [{"code": code, "message": message}]
+        response.content = json.dumps(body).encode()
+        return response

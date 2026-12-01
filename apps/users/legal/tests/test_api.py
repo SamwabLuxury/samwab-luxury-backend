@@ -234,7 +234,7 @@ def test_the_step_goes_once_the_terms_are_accepted(client: Client) -> None:
 def test_with_nothing_published_sign_up_works_as_before(client: Client) -> None:
     response = sign_up(client, terms_accepted=True)
 
-    assert response.status_code == 401  # verification code sent, as always
+    assert response.status_code == 200  # signed in, code sent (E26: verify now or later)
     assert not TermsAcceptance.objects.exists()
 
 

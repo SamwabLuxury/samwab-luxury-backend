@@ -235,4 +235,6 @@ def test_a_wrong_password_reads_plainly(client: Client) -> None:
     )
 
     messages = [error["message"] for error in response.json()["errors"]]
-    assert "That email and password don't match. Please try again." in messages
+    assert (
+        "That email and password don\u2019t match. Try again, or reset your password." in messages
+    )  # the Figma sign-in screen's words (build E26)

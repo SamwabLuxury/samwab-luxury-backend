@@ -15,7 +15,17 @@ def post(client: Client, path: str, data: dict[str, Any]) -> Any:
 
 
 def sign_up(client: Client, email: str = "ada@example.com", **extra: Any) -> Any:
-    return post(client, "/signup", {"email": email, "password": PASSWORD, **extra})
+    """Step 1 of the Figma sign-up (build E26): the email only. She is signed in."""
+    return post(client, "/signup", {"email": email, **extra})
+
+
+def set_password(client: Client, password: str = PASSWORD) -> Any:
+    """Step 3: create a password while signed in (no current password asked)."""
+    return client.post(
+        "/_allauth/browser/v1/account/password/change",
+        data={"new_password": password},
+        content_type="application/json",
+    )
 
 
 def last_code() -> str:
@@ -28,12 +38,16 @@ def last_code() -> str:
 
 
 def verify(client: Client, code: str) -> Any:
-    return post(client, "/email/verify", {"key": code})
+    """Step 2: the 6-digit code, through our endpoint (build E26: email_codes)."""
+    return client.post("/api/v1/me/email/verify/", {"code": code}, content_type="application/json")
 
 
 def sign_up_and_verify(client: Client, email: str = "ada@example.com", **extra: Any) -> Any:
+    """The whole Figma sign-up: email, the code, then the password."""
     sign_up(client, email, **extra)
-    return verify(client, last_code())
+    response = verify(client, last_code())
+    set_password(client)
+    return response
 
 
 def pending_flows(response: Any) -> list[str]:
