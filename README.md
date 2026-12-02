@@ -1340,6 +1340,16 @@ from what the browser says.**
   paid), `pay_by` (the hold) and a `timeline`. A seller sees only her own pieces,
   each with `seller_share` and `commission`, and none of the buyer's money or
   answers.
+- **For the Order confirmed page (build E29)** the buyer also sees `delivering_to`
+  (the delivery address as it was when she ordered: `recipient_name`, `line1`,
+  `line2`, `city`, `region`, `postal_code`, `country`; never the phone) and
+  `tax_details` (`{"region": "US-IL", "place": "Illinois", "rate": "10.25"}` for
+  "Sales tax · Illinois, 10.25%"; null when no tax was charged). The address copy is
+  kept encrypted as JSON (`apps/shop/orders/address_copy.py`); orders placed before
+  E29 kept plain lines that cannot be split back into parts, so they answer
+  `delivering_to: null`. The place and rate come from Stripe Tax's `tax_breakdown`
+  and are kept on the order (`tax_region`, `tax_rate`); the admin order page shows
+  them as "Sales tax charged in: Illinois (US-IL), 10.25%". A seller sees neither.
 - When Stripe confirms the payment, every piece is sold together. If one was
   withdrawn meanwhile, the order is cancelled and the whole payment given back:
   nobody pays for part of a bag. Cancelling or an expired hold frees every piece.
@@ -1919,7 +1929,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E23, the admin finished and in colour.
+Last build: E29, the Order confirmed page's address and sales tax line.
 
 ## Build history
 
@@ -1974,6 +1984,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E26 | 1 Dec 2026 | Sign-up, sign-in and reset as on the Figma screens: email first (signed in at once), a 6-digit code now or "Verify later" (our own codes: hashed, 15 minutes, 3 tries, one a minute; `POST /api/v1/me/email/send-code/` and `/verify/`; `email_verified` on `/me`), then the password; checkout waits for a verified email (422 `email_not_verified`); the screens' wording for every message (no account / already has an account, as the lead chose); password rules a letter and a number; reset code 10 minutes, signed in after, other devices signed out; table `email_codes` |
 | E27 | 1 Dec 2026 | The bag is one order, as on the Figma checkout: `POST /api/v1/orders/` takes `listing_ids` (1 to 10); one order number, one sales tax calculation, one Stripe payment; pieces are `order_items` (migrations copy every older order into one item and can be undone); one unavailable piece refuses the bag, naming it; `paid_with` ("Visa", "Apple Pay") from Stripe's latest charge; "How did you hear about us?" answers from the screen; the confirmation email lists every piece; the admin order page lists the pieces |
 | E28 | 2 Dec 2026 | The home page's shop cards, as on Figma: `item_code` (the stock sheet code, "Nº SW-0003"), `checked_with` and `check_reference` (new piece fields; "LegitApp" by default, shown once verified), `custody_place` ("Illinois, USA", setting `DJANGO_VAULT_PLACE`, while in the vault), `is_featured` on listings (ticked in the admin, audited) with the `featured` filter, and the `new_this_week` filter for "Back in the vault this week" |
+| E29 | 2 Dec 2026 | The Order confirmed page, as on Figma: the buyer's order answer gains `delivering_to` (the address as it was when she ordered, no phone; new orders keep the encrypted copy as JSON, older ones answer null) and `tax_details` (region, place in words, rate) read from Stripe Tax's `tax_breakdown` and kept on the order (`tax_region`, `tax_rate`, migration `orders.0008`); the admin order page shows "Sales tax charged in" |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

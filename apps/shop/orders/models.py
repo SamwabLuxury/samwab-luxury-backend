@@ -59,6 +59,20 @@ class Order(BaseModel):
         editable=False,
         help_text="Stripe Tax calculation behind tax_minor; empty when none (E22).",
     )
+    tax_region = models.CharField(
+        max_length=10,
+        blank=True,
+        editable=False,
+        help_text="Where the sales tax was charged, such as US-IL; empty when none (E29).",
+    )
+    tax_rate = models.DecimalField(
+        max_digits=7,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="The sales tax percentage charged, such as 10.25; empty when none (E29).",
+    )
     confirmation_sent_at = models.DateTimeField(
         null=True, blank=True, editable=False, help_text="When the confirmation email went (E21)."
     )

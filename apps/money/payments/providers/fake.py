@@ -6,6 +6,7 @@ used (``fake_provider()``), and a test fixture empties it before every test.
 
 import json
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 from apps.money.payments.exceptions import PaymentProviderError, TaxAddressError
@@ -86,9 +87,10 @@ class FakeProvider:
         if self.tax_location_invalid_next:
             self.tax_location_invalid_next = False
             raise TaxAddressError()
-        bps = self.tax_bps.get(f"{address.country}-{address.state}")
+        region = f"{address.country}-{address.state}"
+        bps = self.tax_bps.get(region)
         if bps is None:
-            bps = self.tax_bps.get(address.country, 0)
+            region, bps = address.country, self.tax_bps.get(address.country, 0)
         tax = (amount.amount_minor * bps + 5_000) // 10_000  # half up to the cent
         calculation_id = f"taxcalc_fake_{new_uuid().hex}"
         self.calculations[calculation_id] = {
@@ -102,6 +104,8 @@ class FakeProvider:
             calculation_id=calculation_id,
             tax=Money(tax, amount.currency),
             total=Money(amount.amount_minor + tax, amount.currency),
+            region=region if tax else "",
+            rate=Decimal(bps) / 100 if tax else None,
         )
 
     def set_status(

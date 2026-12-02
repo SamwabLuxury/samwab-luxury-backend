@@ -6,8 +6,10 @@ from rest_framework import serializers
 from apps.inventory.pieces.api.serializers import PublicPieceSerializer
 from apps.platform.core import policy
 from apps.platform.core.api.money import MoneySerializer
+from apps.shop.orders import address_copy
 from apps.shop.orders.enums import BuyerSource, DeliveryChoice, OrderKind, OrderStatus
 from apps.shop.orders.models import Order, OrderItem
+from apps.shop.orders.tax_places import place_name
 from apps.users.addresses.models import Address
 
 
@@ -57,6 +59,26 @@ class OrderCreateSerializer(serializers.Serializer[None]):
 class TimelineStepSerializer(serializers.Serializer[dict[str, Any]]):
     status = serializers.ChoiceField(choices=OrderStatus.choices)
     at = serializers.DateTimeField()
+
+
+class DeliveringToSerializer(serializers.Serializer[dict[str, str]]):
+    """Where the order goes, as it was when she ordered (build E29). No phone number."""
+
+    recipient_name = serializers.CharField()
+    line1 = serializers.CharField()
+    line2 = serializers.CharField(allow_blank=True)
+    city = serializers.CharField()
+    region = serializers.CharField(allow_blank=True)
+    postal_code = serializers.CharField(allow_blank=True)
+    country = serializers.CharField(help_text="Two letters, such as US.")
+
+
+class TaxDetailsSerializer(serializers.Serializer[dict[str, str]]):
+    """The sales tax line: "Sales tax · Illinois", "10.25%" (build E29)."""
+
+    region = serializers.CharField(help_text="Where it was charged, such as US-IL.")
+    place = serializers.CharField(help_text="The place in words, such as Illinois.")
+    rate = serializers.CharField(help_text='The percentage, such as "10.25" (no % sign).')
 
 
 class OrderItemSerializer(serializers.ModelSerializer[OrderItem]):
@@ -120,6 +142,13 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     paid_with = serializers.SerializerMethodField(
         help_text='How she paid, in words ("Visa", "Apple Pay"); null until paid.'
     )
+    tax_details = serializers.SerializerMethodField(
+        help_text="Where and at what rate sales tax was charged; null when none was."
+    )
+    delivering_to = serializers.SerializerMethodField(
+        help_text="The delivery address as it was when she ordered; null when none, "
+        "or for orders placed before 2 December 2026."
+    )
     pay_by = serializers.DateTimeField(
         source="hold_until", help_text="Unpaid by then, the order is cancelled (15 minutes)."
     )
@@ -140,6 +169,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "items",
             "subtotal",
             "tax",
+            "tax_details",
             "total",
             "reservation_deposit",
             "amount_due",
@@ -147,6 +177,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "pay_by",
             "reserved_until",
             "delivery_choice",
+            "delivering_to",
             "acquisition_source",
             "bring_in_deadline",
             "return_window_ends_at",
@@ -187,6 +218,24 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     @extend_schema_field(MoneySerializer)
     def get_tax(self, order: Order) -> dict[str, Any]:
         return self._money(order, order.tax_minor)
+
+    @extend_schema_field(TaxDetailsSerializer(allow_null=True))
+    def get_tax_details(self, order: Order) -> dict[str, str] | None:
+        if not order.tax_minor or not order.tax_region or order.tax_rate is None:
+            return None
+        return {
+            "region": order.tax_region,
+            "place": place_name(order.tax_region),
+            "rate": format(order.tax_rate.normalize(), "f"),
+        }
+
+    @extend_schema_field(DeliveringToSerializer(allow_null=True))
+    def get_delivering_to(self, order: Order) -> dict[str, str] | None:
+        parts = address_copy.read(order.shipping_address)
+        if parts is None:
+            return None
+        parts.pop("phone")  # kept for the courier hand-over, not shown on the page
+        return parts
 
     @extend_schema_field(MoneySerializer)
     def get_total(self, order: Order) -> dict[str, Any]:
@@ -239,7 +288,8 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         data: dict[str, Any] = super().to_representation(order)
         if not self._is_buyer(order):
             # A seller sees her pieces, not the buyer's tax, total or answers.
-            for name in ("subtotal", "tax", "total", "amount_due", "paid_with"):
+            buyer_only = ("subtotal", "tax", "tax_details", "total", "amount_due", "paid_with")
+            for name in (*buyer_only, "delivering_to"):
                 data.pop(name)
             data.pop("acquisition_source")
         return data
