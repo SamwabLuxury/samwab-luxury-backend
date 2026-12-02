@@ -37,6 +37,7 @@ class ListingSerializer(serializers.ModelSerializer[Listing]):
             "reservable",
             "reserved_until",
             "verification_label",
+            "is_featured",
             "published_at",
             "expires_at",
         )
@@ -145,6 +146,14 @@ class ListingFilterSerializer(serializers.Serializer[None]):
     price_max = serializers.IntegerField(
         required=False, min_value=0, help_text="The highest asking price, in cents."
     )
+    featured = serializers.BooleanField(
+        required=False, default=False, help_text="Only the featured pieces."
+    )
+    new_this_week = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text='Only pieces put on sale in the last 7 days ("Back in the vault this week").',
+    )
 
     def chosen(self) -> dict[str, Any]:
         data: dict[str, Any] = self.validated_data
@@ -154,6 +163,8 @@ class ListingFilterSerializer(serializers.Serializer[None]):
             "category_slug": data.get("category", ""),
             "condition_min": data.get("condition_min", ""),
             "price_max": data.get("price_max"),
+            "featured": data.get("featured", False),
+            "new_this_week": data.get("new_this_week", False),
         }
 
 

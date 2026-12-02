@@ -30,3 +30,6 @@ CHECKOUT_HOLD: Final = timedelta(minutes=15)
 
 # The most pieces one order (one payment) may hold (build E27). Bag errors say "10".
 MAX_PIECES_PER_ORDER: Final = 10
+
+# "Back in the vault this week": pieces put on sale this recently (build E28).
+NEW_THIS_WEEK: Final = timedelta(days=7)

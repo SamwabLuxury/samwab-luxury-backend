@@ -44,7 +44,7 @@ def _staff(request: HttpRequest) -> User:
 class ListingForm(forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Listing
-        fields = ("piece", "fulfilment", "ask_minor")
+        fields = ("piece", "fulfilment", "ask_minor", "is_featured")
 
     def clean(self) -> dict[str, Any]:
         data: dict[str, Any] = super().clean() or {}
@@ -91,9 +91,17 @@ class PriceAdjustmentInline(DollarsAdmin, TabularInline):  # type: ignore[type-a
 class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     form = ListingForm
     dollar_fields = (("ask_minor", "Asking price"),)
-    list_display = ("photo", "piece", "price", "fulfilment", "state", "published_at")
+    list_display = (
+        "photo",
+        "piece",
+        "price",
+        "fulfilment",
+        "state",
+        "is_featured",
+        "published_at",
+    )
     list_display_links = ("photo", "piece")
-    list_filter = ("status", "fulfilment")
+    list_filter = ("status", "is_featured", "fulfilment")
     list_select_related = ("piece",)
     state = status_column("status", TONES["listing_status"], "Status")
 
@@ -128,16 +136,17 @@ class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
 
     def get_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         if obj is None:
-            return ("piece", "fulfilment", "ask_minor")
+            return ("piece", "fulfilment", "ask_minor", "is_featured")
         # The price box when it can change; otherwise the price, read in dollars.
         price = "ask_minor" if self.has_change_permission(request, obj) else "price"
-        return ("piece", "seller", "state", "published_at", "fulfilment", price)
+        return ("piece", "seller", "state", "published_at", "fulfilment", price, "is_featured")
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         if obj is None:
             return ()
         # Change the piece or fulfilment by withdrawing and drafting a new listing.
-        return ("piece", "seller", "state", "published_at", "fulfilment", "price")
+        shown = ("piece", "seller", "state", "published_at", "fulfilment", "price")
+        return shown if self.has_change_permission(request, obj) else (*shown, "is_featured")
 
     def get_actions(
         self, request: HttpRequest, action_location: Any = ActionLocation.CHANGE_LIST
@@ -157,6 +166,10 @@ class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
         if change:
             services.change_ask(obj, ask_minor=form.cleaned_data["ask_minor"], by=_staff(request))
+            if "is_featured" in form.changed_data:
+                services.set_featured(
+                    obj, featured=form.cleaned_data["is_featured"], by=_staff(request)
+                )
         else:
             services.create_listing(obj, by=_staff(request))
 
