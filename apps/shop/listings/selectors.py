@@ -7,10 +7,12 @@ from typing import Any
 
 from django.db.models import Count, F, Max, OuterRef, Prefetch, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce, Now
+from django.utils import timezone
 
 from apps.inventory.catalog.models import Category
 from apps.inventory.pieces.enums import ConditionGrade, VerificationStatus
 from apps.inventory.pieces.models import Media
+from apps.platform.core import policy
 from apps.shop.listings import drops
 from apps.shop.listings.enums import ListingStatus
 from apps.shop.listings.models import Drop, Listing, SavedListing
@@ -38,6 +40,8 @@ def public_listings(
     category_slug: str = "",
     condition_min: str = "",
     price_max: int | None = None,
+    featured: bool = False,
+    new_this_week: bool = False,
     include_sold: bool = False,
 ) -> QuerySet[Listing]:
     """Live listings with their piece, catalog rows and photos, for browse and detail pages.
@@ -52,6 +56,8 @@ def public_listings(
             category_slug=category_slug,
             condition_min=condition_min,
             price_max=price_max,
+            featured=featured,
+            new_this_week=new_this_week,
             include_sold=include_sold,
         )
         .select_related(
@@ -81,6 +87,8 @@ def _matching(
     category_slug: str = "",
     condition_min: str = "",
     price_max: int | None = None,
+    featured: bool = False,
+    new_this_week: bool = False,
     include_sold: bool = False,
 ) -> QuerySet[Listing]:
     """The one place the shop's filters are applied: live (and sold, for the piece page
@@ -100,6 +108,10 @@ def _matching(
         listings = listings.filter(piece__condition_grade__in=grades_at_least(condition_min))
     if price_max is not None:
         listings = listings.filter(ask_minor__lte=price_max)
+    if featured:
+        listings = listings.filter(is_featured=True)
+    if new_this_week:
+        listings = listings.filter(published_at__gte=timezone.now() - policy.NEW_THIS_WEEK)
     for word in q.split():
         listings = listings.filter(
             Q(piece__title__icontains=word)

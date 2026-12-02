@@ -891,7 +891,7 @@ fail at once and never reach the database.
 | `GET /api/v1/orders/{id}/` | One of my orders | Yes |
 | `POST /api/v1/orders/{id}/cancel/` | Cancel before paying | Yes |
 | `POST /webhooks/stripe/` | Stripe sends payment events here (checked by signature) | No (Stripe's signature) |
-| `GET /api/v1/listings/` | Live listings, newest first, with `count`. Filters: `q`, `brand`, `category`, `condition_min`, `price_max` | No |
+| `GET /api/v1/listings/` | Live listings, newest first, with `count`. Filters: `q`, `brand`, `category`, `condition_min`, `price_max`, `featured`, `new_this_week` | No |
 | `GET /api/v1/listings/facets/` | The total and a count per house and per category, for the same filters | No |
 | `GET /api/v1/listings/{id}/` | One live listing with its price explainer, or a sold one (`status: "sold"`, `sold_at`) | No |
 | `GET /api/v1/me/saved/` | My saved pieces still for sale, most recently saved first | Yes |
@@ -1435,6 +1435,20 @@ with the owner onboarding builds.
   - `condition_min`: the lowest condition to show (`new`, `excellent`,
     `very_good`, `good`, `fair`). Pieces not yet graded are left out when it is set.
   - `price_max`: the highest asking price, in cents.
+  - `featured=true`: only the pieces staff featured (tick **Featured** on the
+    listing page in the admin; the home page's featured spot).
+  - `new_this_week=true`: only pieces put on sale in the last 7 days (the home
+    tile "Back in the vault this week"). The tile "New only" is `condition_min=new`.
+
+  **The shop card (build E28).** Every listing has `is_featured`, and its `piece`
+  has `item_code` ("SW-0003", shown "Nº SW-0003"; the piece's stock sheet code, now
+  in **Origin and ownership** in the admin), `production_year` (the card's YEAR;
+  null is "—"), `checked_with` ("LegitApp", for "Checked: LegitApp") and
+  `check_reference` (such as "E-48213"), both null until the piece is verified or
+  when the piece's **Checked with** box is empty, and `custody_place` ("Illinois,
+  USA", from the `DJANGO_VAULT_PLACE` setting) while the piece is in the vault, else
+  null. A drop's featured lot is its featured listing: show "Featured · 4 of 8" from
+  its `lot_number` and the drop's `lot_count`.
 
   An unknown slug gives an empty list; a bad value (`?condition_min=mint`,
   `?price_max=-1`) gives 400 `validation_error` naming the field.
@@ -1959,6 +1973,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E25 | 1 Dec 2026 | Several steps at once: **Run several steps…** on the piece list shows the vault steps and (for reviewers) verification as checkboxes and runs the ticked ones in order on every selected piece, each through its own service and audit record; steps already passed are skipped, a refused step stops that piece only; no API or database change |
 | E26 | 1 Dec 2026 | Sign-up, sign-in and reset as on the Figma screens: email first (signed in at once), a 6-digit code now or "Verify later" (our own codes: hashed, 15 minutes, 3 tries, one a minute; `POST /api/v1/me/email/send-code/` and `/verify/`; `email_verified` on `/me`), then the password; checkout waits for a verified email (422 `email_not_verified`); the screens' wording for every message (no account / already has an account, as the lead chose); password rules a letter and a number; reset code 10 minutes, signed in after, other devices signed out; table `email_codes` |
 | E27 | 1 Dec 2026 | The bag is one order, as on the Figma checkout: `POST /api/v1/orders/` takes `listing_ids` (1 to 10); one order number, one sales tax calculation, one Stripe payment; pieces are `order_items` (migrations copy every older order into one item and can be undone); one unavailable piece refuses the bag, naming it; `paid_with` ("Visa", "Apple Pay") from Stripe's latest charge; "How did you hear about us?" answers from the screen; the confirmation email lists every piece; the admin order page lists the pieces |
+| E28 | 2 Dec 2026 | The home page's shop cards, as on Figma: `item_code` (the stock sheet code, "Nº SW-0003"), `checked_with` and `check_reference` (new piece fields; "LegitApp" by default, shown once verified), `custody_place` ("Illinois, USA", setting `DJANGO_VAULT_PLACE`, while in the vault), `is_featured` on listings (ticked in the admin, audited) with the `featured` filter, and the `new_this_week` filter for "Back in the vault this week" |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

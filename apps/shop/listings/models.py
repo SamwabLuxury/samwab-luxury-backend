@@ -61,6 +61,11 @@ class Listing(BaseModel):
     )
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
     expires_at = models.DateTimeField(null=True, blank=True, editable=False)
+    is_featured = models.BooleanField(
+        "featured",
+        default=False,
+        help_text='Shown in the home page\'s featured spot ("Featured · 4 of 8" in a drop).',
+    )
     sold_at = models.DateTimeField(
         null=True, blank=True, editable=False, help_text="When a paid order sold it (E19)."
     )

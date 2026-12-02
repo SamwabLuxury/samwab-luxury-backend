@@ -293,6 +293,10 @@ COMPARABLE_SALES_SHOWN = 10
 # For now only the buyer's own courier; add "keep_in_vault" here to switch it on.
 DELIVERY_CHOICES_OFFERED = ["buyer_courier"]
 
+# Where the vault is, as the shop card says it: "Custody · Illinois, USA" (E28, the
+# lead on 2 Dec). Shown for pieces in the vault only.
+VAULT_PLACE = env("DJANGO_VAULT_PLACE", default="Illinois, USA")
+
 # Legal texts (apps/users/legal, build 11). A text asks for nothing until staff publish
 # it in the admin. Sign-up's "I agree" box accepts the first list, and ``next_steps``
 # shows ``accept_terms`` while one of them is not accepted; checkout needs the second.

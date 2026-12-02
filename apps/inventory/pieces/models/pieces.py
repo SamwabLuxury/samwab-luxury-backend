@@ -87,8 +87,20 @@ class Piece(BaseModel):
         max_length=20,
         blank=True,
         verbose_name="stock sheet code",
-        help_text="The item code on the stock sheet, such as SW-0006. Staff only. "
-        "Set by the stock import (E24); it stops a row being imported twice.",
+        help_text="The item code on the stock sheet, such as SW-0006. Buyers see it on the "
+        'shop card as "Nº SW-0006" (E28); it also stops a stock row being imported twice.',
+    )
+    checked_with = models.CharField(
+        max_length=60,
+        blank=True,
+        default="LegitApp",
+        help_text='The service that checked it is genuine, shown as "Checked: LegitApp" '
+        "once the piece is verified. Leave empty if Samwab checked it alone.",
+    )
+    check_reference = models.CharField(
+        max_length=40,
+        blank=True,
+        help_text="That service's reference for the check, such as E-48213 (shown with it).",
     )
     source = models.CharField(max_length=20, choices=Source.choices)
     home_country = models.CharField(
