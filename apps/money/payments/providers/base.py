@@ -6,6 +6,7 @@ Amounts go in and out as ``Money`` (whole cents).
 """
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Protocol
 
 from apps.platform.core.money import Money
@@ -46,11 +47,18 @@ class TaxAddress:
 
 @dataclass(frozen=True)
 class TaxQuote:
-    """Tax worked out for one order: added on top of the price."""
+    """Tax worked out for one order: added on top of the price.
+
+    ``region`` and ``rate`` say where the tax was charged and at what percentage
+    (build E29): ``"US-IL"`` and ``Decimal("10.25")``. Both are empty (``""`` and
+    ``None``) when no tax was charged.
+    """
 
     calculation_id: str
     tax: Money
     total: Money
+    region: str = ""
+    rate: Decimal | None = None
 
 
 @dataclass(frozen=True)
