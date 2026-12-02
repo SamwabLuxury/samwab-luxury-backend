@@ -163,17 +163,20 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
             "Origin and ownership",
             {
                 "fields": (
+                    "stock_code",
                     "source",
                     "current_owner",
                     "home_country",
                     "acquisition_cost_minor",
                     "authentication_basis",
+                    "checked_with",
+                    "check_reference",
                 )
             },
         ),
         (
             "Staff only",
-            {"fields": ("stock_code", "serial_or_date_code", "hs_code", "storage_free_until")},
+            {"fields": ("serial_or_date_code", "hs_code", "storage_free_until")},
         ),
         (
             "Status",

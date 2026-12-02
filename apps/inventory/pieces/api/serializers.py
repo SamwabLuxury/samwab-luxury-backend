@@ -5,6 +5,7 @@ Serial and date codes, costs, owners and staff notes are never returned.
 
 from typing import Any
 
+from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -13,6 +14,7 @@ from apps.inventory.catalog.api.serializers import (
     CategorySerializer,
     ProductModelSerializer,
 )
+from apps.inventory.pieces.enums import CustodyStatus, VerificationStatus
 from apps.inventory.pieces.lot_record import Row, lot_record
 from apps.inventory.pieces.models import Media, Piece
 from apps.platform.core.storage import photo_links
@@ -88,6 +90,19 @@ class PublicPieceSerializer(serializers.ModelSerializer[Piece]):
     passport_number = serializers.SerializerMethodField(
         help_text='The passport number as printed on the card, such as "0042 17"; null as above.'
     )
+    item_code = serializers.SerializerMethodField(
+        help_text='Samwab\'s item code, shown as "Nº SW-0003"; null when it has none.'
+    )
+    checked_with = serializers.SerializerMethodField(
+        help_text='The service that checked it ("LegitApp"), for "Checked: LegitApp"; null '
+        "until the piece is verified, or when Samwab checked it alone."
+    )
+    check_reference = serializers.SerializerMethodField(
+        help_text="That service's reference for the check, such as E-48213; null as above."
+    )
+    custody_place = serializers.SerializerMethodField(
+        help_text='Where it is kept, for "Custody: Illinois, USA"; null unless it is in the vault.'
+    )
 
     class Meta:
         model = Piece
@@ -110,7 +125,35 @@ class PublicPieceSerializer(serializers.ModelSerializer[Piece]):
             "lot_record",
             "passport_code",
             "passport_number",
+            "item_code",
+            "checked_with",
+            "check_reference",
+            "custody_place",
         )
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_item_code(self, piece: Piece) -> str | None:
+        return piece.stock_code or None
+
+    @staticmethod
+    def _verified(piece: Piece) -> bool:
+        return piece.verification_status == VerificationStatus.VERIFIED
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_checked_with(self, piece: Piece) -> str | None:
+        return (piece.checked_with or None) if self._verified(piece) else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_check_reference(self, piece: Piece) -> str | None:
+        if not (self._verified(piece) and piece.checked_with):
+            return None
+        return piece.check_reference or None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_custody_place(self, piece: Piece) -> str | None:
+        if piece.custody_status != CustodyStatus.IN_VAULT:
+            return None
+        return str(settings.VAULT_PLACE) or None
 
     @extend_schema_field(LotRecordRowSerializer(many=True))
     def get_lot_record(self, piece: Piece) -> list[Row]:

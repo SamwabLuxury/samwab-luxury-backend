@@ -137,6 +137,20 @@ def change_ask(listing: Listing, *, ask_minor: int, by: User) -> Listing:
     return current
 
 
+def set_featured(listing: Listing, *, featured: bool, by: User) -> Listing:
+    """Put a piece in the home page's featured spot, or take it out (build E28).
+    Any listing may be featured; only live ones are shown, so a sold piece drops out."""
+    current = _locked(listing)
+    if current.is_featured == featured:
+        return current
+    before = audit.snapshot(current)
+    current.is_featured = featured
+    current.save(update_fields=["is_featured", "updated_at"])
+    audit.record_saved(current, before=before, by=by)
+    listing.is_featured = featured
+    return current
+
+
 def save_listing(user: User, listing_id: UUID) -> SavedListing:
     """Save a piece for later. Saving one already saved returns the first save.
 
