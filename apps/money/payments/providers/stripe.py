@@ -7,6 +7,7 @@ idempotency key, so a retry never charges twice.
 
 import json
 import logging
+from decimal import Decimal
 from typing import Any
 
 import stripe
@@ -60,6 +61,29 @@ def paid_with(charge: Any) -> str:
         return CARD_BRANDS.get(brand, brand.replace("_", " ").capitalize())
     kind = str(details.get("type") or "")
     return WALLETS.get(kind, kind.replace("_", " ").capitalize())
+
+
+def _where_taxed(breakdown: list[dict[str, Any]]) -> tuple[str, Decimal | None]:
+    """Where tax was charged (``"US-IL"``) and the percentage paid (``Decimal("10.25")``),
+    from a Tax Calculation's ``tax_breakdown`` (build E29). Only rates that charged
+    something count; several percentage rates for one place add up; a flat amount
+    (such as a delivery fee) adds no percentage. Nothing charged: ``("", None)``."""
+    charged = [entry for entry in breakdown if entry.get("amount")]
+    if not charged:
+        return "", None
+    details = charged[0].get("tax_rate_details") or {}
+    country = str(details.get("country") or "")
+    state = str(details.get("state") or "")
+    region = state if "-" in state else "-".join(part for part in (country, state) if part)
+    rate = sum(
+        (
+            Decimal(str(entry["tax_rate_details"].get("percentage_decimal") or "0"))
+            for entry in charged
+            if (entry.get("tax_rate_details") or {}).get("rate_type") != "flat_amount"
+        ),
+        Decimal(0),
+    )
+    return region, rate
 
 
 class StripeProvider:
@@ -170,10 +194,13 @@ class StripeProvider:
                 raise TaxAddressError() from failure
             raise PaymentProviderError() from failure
         currency = calculation.currency.upper()
+        region, rate = _where_taxed(calculation.to_dict().get("tax_breakdown") or [])
         return TaxQuote(
             calculation_id=calculation.id or "",
             tax=Money(calculation.tax_amount_exclusive, currency),
             total=Money(calculation.amount_total, currency),
+            region=region,
+            rate=rate,
         )
 
     def get_payment(self, payment_id: str) -> ProviderPayment:

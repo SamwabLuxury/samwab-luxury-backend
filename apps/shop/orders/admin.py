@@ -11,6 +11,7 @@ from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_dollars import dollars_column
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
 from apps.shop.orders.models import Order, OrderItem
+from apps.shop.orders.tax_places import place_name
 
 MONEY_LABELS = (
     ("subtotal", "subtotal_minor"),
@@ -82,6 +83,7 @@ class OrderAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
                 "fields": (
                     "subtotal",
                     "tax",
+                    "tax_where",
                     "total",
                     "paid_with",
                     "reservation_deposit",
@@ -109,6 +111,7 @@ class OrderAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         *(name for name, _ in MONEY_LABELS),
         "state",
         "paid_with",
+        "tax_where",
         "order_number",
         "tax_calculation_id",
         "confirmation_sent_at",
@@ -125,6 +128,14 @@ class OrderAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
     def paid_with(self, order: Order) -> str:
         paid = order.payments.filter(status="succeeded").exclude(paid_with="").first()
         return paid.paid_with if paid else "—"
+
+    @admin.display(description="Sales tax charged in")
+    def tax_where(self, order: Order) -> str:
+        """Such as "Illinois (US-IL), 10.25%" (build E29); a dash when none was charged."""
+        if not order.tax_region or order.tax_rate is None:
+            return "—"
+        rate = format(order.tax_rate.normalize(), "f")
+        return f"{place_name(order.tax_region)} ({order.tax_region}), {rate}%"
 
     def get_queryset(self, request: HttpRequest) -> Any:
         return super().get_queryset(request).prefetch_related("items__piece")

@@ -26,7 +26,7 @@ from apps.shop.listings import drops
 from apps.shop.listings import services as listings
 from apps.shop.listings.enums import ListingStatus
 from apps.shop.listings.models import Listing
-from apps.shop.orders import emails
+from apps.shop.orders import address_copy, emails
 from apps.shop.orders.enums import CancelReason, Channel, OrderKind, OrderStatus
 from apps.shop.orders.exceptions import (
     BagNotValidError,
@@ -50,12 +50,6 @@ from apps.users.legal import selectors as legal
 logger = logging.getLogger(__name__)
 
 
-def _address_text(address: Address) -> str:
-    lines = [address.recipient_name, address.line1, address.line2 or "", address.city]
-    lines += [address.region, address.postal_code, address.country, address.phone or ""]
-    return "\n".join(line for line in lines if line)
-
-
 def _tax_address(address: Address) -> TaxAddress:
     return TaxAddress(
         line1=address.line1,
@@ -67,14 +61,15 @@ def _tax_address(address: Address) -> TaxAddress:
     )
 
 
-def _sales_tax(order: Order, address: Address | None) -> tuple[int, str]:
-    """Tax on the pieces' prices and the calculation it came from (build E22).
+def _add_sales_tax(order: Order, address: Address | None) -> None:
+    """Tax on the pieces' prices, the calculation it came from (build E22), and where
+    and at what rate it was charged (E29), set on the unsaved order.
 
     Nothing while ``SALES_TAX_ENABLED`` is off. Tax follows the delivery address, so
     an order with none cannot be taxed (``TaxAddressError``). One calculation for the
     whole bag, so the buyer sees one sales tax line (E27)."""
     if not settings.SALES_TAX_ENABLED:
-        return 0, ""
+        return
     if address is None:
         raise TaxAddressError()
     quote = payments.quote_tax(
@@ -83,7 +78,10 @@ def _sales_tax(order: Order, address: Address | None) -> tuple[int, str]:
         reference=order.order_number,
         key=f"order-{order.pk}-tax",
     )
-    return quote.tax.amount_minor, quote.calculation_id
+    order.tax_minor = quote.tax.amount_minor
+    order.tax_calculation_id = quote.calculation_id
+    order.tax_region = quote.region
+    order.tax_rate = quote.rate
 
 
 def _check_buyable(listing: Listing, buyer: User) -> None:
@@ -164,11 +162,11 @@ def create_order(
             total_minor=subtotal,
             currency=bag[0].currency,
             delivery_choice=delivery_choice,
-            shipping_address=_address_text(shipping_address) if shipping_address else None,
+            shipping_address=address_copy.write(shipping_address) if shipping_address else None,
             hold_until=timezone.now() + policy.CHECKOUT_HOLD,
         )
         order.order_number = next_order_number(timezone.now())
-        order.tax_minor, order.tax_calculation_id = _sales_tax(order, shipping_address)
+        _add_sales_tax(order, shipping_address)
         order.total_minor = order.subtotal_minor + order.tax_minor
         order.save()
         OrderItem.objects.bulk_create(

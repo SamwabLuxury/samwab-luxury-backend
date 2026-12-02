@@ -25,6 +25,16 @@ def migrate(to: list[tuple[str, str]]) -> Any:
     return executor.loader.project_state(to).apps
 
 
+@pytest.fixture(autouse=True)
+def back_to_the_newest_migrations() -> Any:
+    """Leave the test database on every app's newest migration, not on ``AFTER``:
+    tests that run later (transactional ones run last) need the newest columns.
+    Found in build E29, whose ``orders.0008`` came after ``AFTER``."""
+    yield
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
 def old_order(apps: Any, listing: Any, buyer: Any, **fields: Any) -> Any:
     order = apps.get_model("orders", "Order")
     item = listing.ask_minor
