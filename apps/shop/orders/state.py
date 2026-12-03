@@ -1,7 +1,8 @@
 """The allowed order status moves. Services check these before any change.
 
-This build: waiting for payment -> paid or cancelled; a cancelled order whose
-money arrived anyway -> refunded. Later builds add the vault and delivery moves.
+Waiting for payment -> paid or cancelled; a cancelled order whose money arrived
+anyway -> refunded; paid -> shipped when staff hand it to the buyer's courier (build
+E31). Later builds add delivery, returns and the vault moves.
 """
 
 from apps.platform.core.state_machine import StateMachine
@@ -11,6 +12,7 @@ ORDER = StateMachine(
     "order",
     {
         S.PENDING_PAYMENT: {S.PAID, S.CANCELLED},
+        S.PAID: {S.SHIPPED},
         S.CANCELLED: {S.REFUNDED},
     },
 )

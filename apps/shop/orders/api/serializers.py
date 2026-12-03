@@ -7,8 +7,15 @@ from apps.inventory.pieces.api.serializers import PublicPieceSerializer
 from apps.platform.core import policy
 from apps.platform.core.api.money import MoneySerializer
 from apps.shop.orders import address_copy
-from apps.shop.orders.enums import BuyerSource, DeliveryChoice, OrderKind, OrderStatus
-from apps.shop.orders.models import Order, OrderItem
+from apps.shop.orders.enums import (
+    BuyerSource,
+    DeliveryChoice,
+    OrderKind,
+    OrderStatus,
+    ShipmentDirection,
+    ShipmentStatus,
+)
+from apps.shop.orders.models import Order, OrderItem, Shipment
 from apps.shop.orders.tax_places import place_name
 from apps.users.addresses.models import Address
 
@@ -59,6 +66,54 @@ class OrderCreateSerializer(serializers.Serializer[None]):
 class TimelineStepSerializer(serializers.Serializer[dict[str, Any]]):
     status = serializers.ChoiceField(choices=OrderStatus.choices)
     at = serializers.DateTimeField()
+
+
+class CourierBookingSerializer(serializers.Serializer[dict[str, Any]]):
+    """The buyer's own courier, as she booked it (the contract's ``CourierBooking``)."""
+
+    carrier = serializers.CharField(
+        max_length=40, help_text="The courier company, such as DHL Express."
+    )
+    tracking_number = serializers.CharField(
+        max_length=60, required=False, allow_blank=True, default=""
+    )
+    collection_at = serializers.DateTimeField(
+        help_text="When the courier will collect at the vault."
+    )
+    agent_name = serializers.CharField(
+        max_length=160,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Who will come, if she knows: staff check it at the hand-over.",
+    )
+
+
+class CourierSerializer(serializers.Serializer[Shipment]):
+    """The courier on an order (build E31): her booking, then the hand-over."""
+
+    carrier = serializers.CharField()
+    tracking_number = serializers.CharField(allow_null=True)
+    collection_at = serializers.DateTimeField()
+    agent_name = serializers.CharField(allow_null=True)
+    status = serializers.ChoiceField(choices=("booked", "handed_over"))
+    handed_over_at = serializers.DateTimeField(allow_null=True)
+    seal_number = serializers.CharField(allow_null=True)
+
+    def to_representation(self, shipment: Shipment) -> dict[str, Any]:
+        when = serializers.DateTimeField()
+        handed_over = shipment.status != ShipmentStatus.AWAITING_COLLECTION
+        return {
+            "carrier": shipment.carrier,
+            "tracking_number": shipment.tracking_number or None,
+            "collection_at": when.to_representation(shipment.booked_collection_at),
+            "agent_name": shipment.booked_agent_name or None,
+            "status": "handed_over" if handed_over else "booked",
+            "handed_over_at": (
+                when.to_representation(shipment.collected_at) if shipment.collected_at else None
+            ),
+            "seal_number": shipment.seal_number or None,
+        }
 
 
 class DeliveringToSerializer(serializers.Serializer[dict[str, str]]):
@@ -142,6 +197,9 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     paid_with = serializers.SerializerMethodField(
         help_text='How she paid, in words ("Visa", "Apple Pay"); null until paid.'
     )
+    courier = serializers.SerializerMethodField(
+        help_text="Her courier: the booking, then the hand-over (build E31); null until she books."
+    )
     tax_details = serializers.SerializerMethodField(
         help_text="Where and at what rate sales tax was charged; null when none was."
     )
@@ -178,6 +236,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "reserved_until",
             "delivery_choice",
             "delivering_to",
+            "courier",
             "acquisition_source",
             "bring_in_deadline",
             "return_window_ends_at",
@@ -229,6 +288,13 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "rate": format(order.tax_rate.normalize(), "f"),
         }
 
+    @extend_schema_field(CourierSerializer(allow_null=True))
+    def get_courier(self, order: Order) -> dict[str, Any] | None:
+        for shipment in order.shipments.all():  # prefetched
+            if shipment.direction == ShipmentDirection.VAULT_TO_BUYER:
+                return CourierSerializer(shipment).data
+        return None
+
     @extend_schema_field(DeliveringToSerializer(allow_null=True))
     def get_delivering_to(self, order: Order) -> dict[str, str] | None:
         parts = address_copy.read(order.shipping_address)
@@ -277,6 +343,9 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         steps = [(OrderStatus.PENDING_PAYMENT, order.created_at)]
         if order.paid_at:
             steps.append((OrderStatus.PAID, order.paid_at))
+        for shipment in order.shipments.all():
+            if shipment.shipped_at and shipment.direction == ShipmentDirection.VAULT_TO_BUYER:
+                steps.append((OrderStatus.SHIPPED, shipment.shipped_at))
         if order.cancelled_at:
             steps.append((OrderStatus.CANCELLED, order.cancelled_at))
         for payment in order.payments.all():
@@ -289,7 +358,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         if not self._is_buyer(order):
             # A seller sees her pieces, not the buyer's tax, total or answers.
             buyer_only = ("subtotal", "tax", "tax_details", "total", "amount_due", "paid_with")
-            for name in (*buyer_only, "delivering_to"):
+            for name in (*buyer_only, "delivering_to", "courier"):
                 data.pop(name)
             data.pop("acquisition_source")
         return data

@@ -199,6 +199,11 @@ def _locked(order: Order) -> Order:
     return Order.objects.select_for_update(of=("self",)).get(pk=order.pk)
 
 
+def mark_shipped(order: Order, *, by: User) -> Order:
+    """Paid -> shipped, when staff hand the order to the buyer's courier (build E31)."""
+    return _move(order, OrderStatus.SHIPPED, verb="shipped", by=by)
+
+
 def _move(order: Order, to: str, *, verb: str, by: User | None, **fields: object) -> Order:
     was = order.status
     ORDER.check(was, to)

@@ -1,0 +1,43 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+"Hand to the courier…" on the order list (build E31). The action is hand_over in
+apps/shop/orders/admin.py: it posts back to the list with what staff typed.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps">
+  {% if error %}<p class="samwab-import-error">{{ error }}</p>{% endif %}
+  {% component "unfold/components/card.html" with title="The buyer's booking" %}
+    {% if shipment %}
+      <ul class="samwab-steps-pieces">
+        <li>Courier: {{ shipment.carrier }}</li>
+        <li>Tracking number: {{ shipment.tracking_number|default:"not given yet: type it below" }}</li>
+        <li>Collecting: {{ shipment.booked_collection_at }}</li>
+        <li>Agent: {{ shipment.booked_agent_name|default:"not given: record who comes" }}</li>
+      </ul>
+    {% else %}
+      <p class="samwab-import-hint">The buyer has not booked a courier yet. Ask her to add the booking to her order.</p>
+    {% endif %}
+    <ul class="samwab-steps-pieces">
+      {% for item in order.items.all %}<li>{{ item.piece }}</li>{% endfor %}
+    </ul>
+  {% endcomponent %}
+  {% component "unfold/components/card.html" with title="Hand over order "|add:order.order_number %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ action }}">
+      <input type="hidden" name="run" value="yes">
+      <input type="hidden" name="_selected_action" value="{{ order.pk }}">
+      <p><label>Agent's name (check the ID)<br><input type="text" name="agent_name" maxlength="160" value="{{ typed.agent_name }}" class="border rounded px-2 py-1 w-96"></label></p>
+      <p><label>Seal number<br><input type="text" name="seal_number" maxlength="30" value="{{ typed.seal_number }}" class="border rounded px-2 py-1 w-96"></label></p>
+      <p><label>Tracking number (only if the buyer gave none, or it changed)<br><input type="text" name="tracking_number" maxlength="60" value="{{ typed.tracking_number }}" class="border rounded px-2 py-1 w-96"></label></p>
+      <p><label>Note (optional)<br><textarea name="note" rows="3" class="border rounded px-2 py-1 w-96">{{ typed.note }}</textarea></label></p>
+      <p><label>Link to the hand-over video (optional)<br><input type="url" name="video_url" maxlength="500" value="{{ typed.video_url }}" class="border rounded px-2 py-1 w-96"></label></p>
+      <p class="samwab-import-hint">Every piece leaves the vault and the order becomes "Shipped". The buyer gets an "on its way" email with the tracking and seal numbers. This cannot be undone.</p>
+      <button type="submit" class="samwab-import-go">Hand to the courier</button>
+      <a href="" class="samwab-import-hint">Cancel</a>
+    </form>
+  {% endcomponent %}
+</div>
+{% endblock %}

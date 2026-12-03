@@ -41,8 +41,10 @@ TONES: dict[str, dict[str, str]] = {
         "pending_payment": WAITING,
         "cancelled": STOPPED,
         "refunded": MOVING,
+        "shipped": MOVING,
         "completed": DONE,
     },
+    "shipment_status": {"awaiting_collection": WAITING, "in_transit": MOVING, "delivered": DONE},
     "payment_status": {
         "succeeded": GOOD,
         "requires_payment_method": WAITING,
