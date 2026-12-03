@@ -14,8 +14,9 @@ from apps.platform.core.exceptions import NotFoundError
 from apps.platform.core.money import Money
 from apps.platform.idempotency.api import idempotent
 from apps.shop.listings.models import Listing
-from apps.shop.orders import selectors, services
+from apps.shop.orders import courier, selectors, services
 from apps.shop.orders.api.serializers import (
+    CourierBookingSerializer,
     OrderCreateSerializer,
     OrderSerializer,
     PaymentStepSerializer,
@@ -136,5 +137,30 @@ class OrderCancelView(APIView):
         if order is None or order.buyer_id != user.pk:
             raise NotFoundError()
         services.cancel_order(order, by=user)
+        fresh = selectors.order_for(user, id)
+        return Response(OrderSerializer(fresh, context={"user": user, "request": request}).data)
+
+
+class OrderCourierView(APIView):
+    @extend_schema(
+        summary="Give the courier booking for collection",
+        description="The buyer's own courier, which collects her paid order at the vault "
+        "(build E31). Send it again to change it, until staff hand the order over (409 "
+        "`already_handed_over`). Before payment: 409 `courier_not_needed_yet`. A collection "
+        "time in the past: 422 `collection_time_past`. Staff check the agent's name at the "
+        "hand-over, which moves the order to `shipped`.",
+        operation_id="orders_courier",
+        tags=["Orders"],
+        request=CourierBookingSerializer,
+        responses=OrderSerializer,
+    )
+    def put(self, request: Request, id: str) -> Response:
+        user = _user(request)
+        order = selectors.order_for(user, id)
+        if order is None or order.buyer_id != user.pk:
+            raise NotFoundError()
+        body = CourierBookingSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        courier.book(order, by=user, **body.validated_data)
         fresh = selectors.order_for(user, id)
         return Response(OrderSerializer(fresh, context={"user": user, "request": request}).data)

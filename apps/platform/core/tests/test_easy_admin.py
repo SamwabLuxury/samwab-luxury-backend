@@ -135,8 +135,9 @@ def test_each_person_sees_the_buttons_for_their_own_tasks() -> None:
     [
         (
             roles.INTAKE_STAFF,
-            ["pieces/piece", "listings/listing", "catalog/brand"],
-            ["orders/order", "listings/drop", "audit/auditevent"],
+            # Orders since E31: intake staff hand orders to the buyer's courier.
+            ["pieces/piece", "listings/listing", "catalog/brand", "orders/order"],
+            ["listings/drop", "audit/auditevent", "mailing_list/listmember"],
         ),
         (
             roles.CATALOG_EDITOR,

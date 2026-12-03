@@ -757,6 +757,8 @@ the branch and the database file. The full log is saved in `~/samwab-build-logs/
 | An order stays `pending_payment` after paying in the sandbox | On your machine Stripe cannot send the webhook | Run `python manage.py reconcile_payments` |
 | The app will not start: `core.E002` | `DJANGO_JOBS_SECRET` is too short or has other characters | Make one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`, or leave it empty |
 | The jobs address answers 404 | The secret in the address differs from `DJANGO_JOBS_SECRET`, or it is not set | Copy the value from Render again; it must match exactly |
+| "Hand to the courier" says the agent's name doesn't match | The person collecting is not the agent the buyer booked | Check the agent's ID; if right, ask the buyer to update her booking on her order, then hand over |
+| "Hand to the courier" says a piece is not in the vault | A piece in the order was never put in the vault (custody steps) | Run "Put in the vault" on that piece first (Pieces, "Run several steps…") |
 | `listing_held` when withdrawing a listing | A buyer's checkout holds it | Wait up to 15 minutes, or run `python manage.py expire_orders` after the hold ends |
 | Stripe's webhook deliveries show 500 | Acting on the event failed; the error is in the admin (Stripe events, `last_error`) | Fix the cause; Stripe retries, and the next delivery is acted on |
 | `ModuleNotFoundError: No module named 'apps.core'` (or `apps.orders`, ...) | Code or a branch from before build T1 uses the old paths | Use the new path: `apps.platform.core`, `apps.shop.orders` (see Project structure). Old branches: merge `dev` into them first |
@@ -1352,6 +1354,20 @@ from what the browser says.**
   `delivering_to: null`. The place and rate come from Stripe Tax's `tax_breakdown`
   and are kept on the order (`tax_region`, `tax_rate`); the admin order page shows
   them as "Sales tax charged in: Illinois (US-IL), 10.25%". A seller sees neither.
+- **After payment (build E31): the courier.** The buyer sends her own courier's booking
+  with `PUT /api/v1/orders/{id}/courier/` (`carrier` and `collection_at` required,
+  `tracking_number` and `agent_name` optional); sending it again changes it. Only her
+  own paid order (else 404; unpaid 409 `courier_not_needed_yet`; past collection time
+  422 `collection_time_past`). The order answer shows it as `courier` (`status`
+  `booked`, then `handed_over` with `handed_over_at` and `seal_number`); a seller does
+  not see it. **Staff hand it over in the admin:** Orders, tick the order, action
+  "Hand to the courier…", type the agent's name (checked against the booking, ignoring
+  case and spaces), the seal number, the tracking number if the buyer gave none, an
+  optional note and video link. One order at a time. Every piece moves from the vault
+  to "in transit", the order to `shipped` (timeline step), and the buyer gets an "on its
+  way" email (retried by the 5-minute jobs if the mail service is down). Intake staff
+  have the permission (`orders.hand_over_order`); the admin home shows "Orders waiting
+  for their courier". Kept in the `shipments` table (`apps/shop/orders/courier.py`).
 - When Stripe confirms the payment, every piece is sold together. If one was
   withdrawn meanwhile, the order is cancelled and the whole payment given back:
   nobody pays for part of a bag. Cancelling or an expired hold frees every piece.
@@ -1968,7 +1984,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E30, jobs that run every 5 minutes.
+Last build: E31, after payment: the buyer's courier and the hand-over.
 
 ## Build history
 
@@ -2025,6 +2041,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E28 | 2 Dec 2026 | The home page's shop cards, as on Figma: `item_code` (the stock sheet code, "Nº SW-0003"), `checked_with` and `check_reference` (new piece fields; "LegitApp" by default, shown once verified), `custody_place` ("Illinois, USA", setting `DJANGO_VAULT_PLACE`, while in the vault), `is_featured` on listings (ticked in the admin, audited) with the `featured` filter, and the `new_this_week` filter for "Back in the vault this week" |
 | E29 | 2 Dec 2026 | The Order confirmed page, as on Figma: the buyer's order answer gains `delivering_to` (the address as it was when she ordered, no phone; new orders keep the encrypted copy as JSON, older ones answer null) and `tax_details` (region, place in words, rate) read from Stripe Tax's `tax_breakdown` and kept on the order (`tax_region`, `tax_rate`, migration `orders.0008`); the admin order page shows "Sales tax charged in" |
 | E30 | 3 Dec 2026 | Jobs that run every 5 minutes: a secret address `GET /api/v1/jobs/run/<secret>/` (setting `DJANGO_JOBS_SECRET`, check `core.E002`; not in the API schema) called by a free UptimeRobot monitor runs every registered job within `DJANGO_JOBS_SECONDS`: delete old request keys, check waiting payments with Stripe, free expired checkout holds, send held-back confirmation emails; each says what it did |
+| E31 | 3 Dec 2026 | After payment: the buyer's courier booking (`PUT /api/v1/orders/{id}/courier/`, the contract's `CourierBooking`) and the staff hand-over in the admin ("Hand to the courier…": agent checked against the booking, seal number, tracking, note, video link), which moves every piece out of the vault and the order to `shipped`, with an "on its way" email (retried by the jobs); new `shipments` table (migration `orders.0009`), `courier` on the order answer, `orders.hand_over_order` for intake staff |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

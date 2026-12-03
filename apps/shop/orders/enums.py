@@ -56,3 +56,25 @@ class BuyerSource(models.TextChoices):
     FRIEND = "friend", "A friend"
     SEARCH = "search", "Search"
     OTHER = "other", "Other"
+
+
+class ShipmentDirection(models.TextChoices):
+    """The data model's directions. Build E31 uses the first: to the buyer's courier."""
+
+    VAULT_TO_BUYER = "vault_to_buyer", "From the vault to the buyer"
+    OWNER_TO_VAULT = "owner_to_vault", "From the owner to the vault"
+    BUYER_TO_VAULT = "buyer_to_vault", "From the buyer back to the vault"
+    VAULT_TO_OWNER = "vault_to_owner", "From the vault back to the owner"
+    VAULT_TO_VAULT = "vault_to_vault", "Between vaults"
+
+
+class ShipmentStatus(models.TextChoices):
+    """The data model's shipment statuses. Build E31 uses the first two."""
+
+    AWAITING_COLLECTION = "awaiting_collection", "Waiting for the courier"
+    IN_TRANSIT = "in_transit", "With the courier"
+    CREATED = "created", "Created"
+    LABEL_BOUGHT = "label_bought", "Label bought"
+    DELIVERED = "delivered", "Delivered"
+    EXCEPTION = "exception", "Problem in transit"
+    RETURNED = "returned", "Returned"

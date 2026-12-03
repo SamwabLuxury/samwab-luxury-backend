@@ -128,6 +128,13 @@ def _orders_waiting() -> QuerySet[Any]:
     return apps.get_model("orders", "Order").objects.filter(status="pending_payment")
 
 
+def _orders_waiting_for_courier() -> QuerySet[Any]:
+    """Paid orders whose buyer booked her courier, not yet handed over (build E31)."""
+    return apps.get_model("orders", "Order").objects.filter(
+        status="paid", shipments__direction="vault_to_buyer", shipments__collected_at__isnull=True
+    )
+
+
 def _placeholder_texts() -> QuerySet[Any]:
     document = apps.get_model("legal", "LegalDocument")
     in_force = document.objects.filter(effective_at__isnull=False, retired_at__isnull=True)
@@ -166,6 +173,13 @@ ATTENTION: tuple[tuple[str, str, str, str, Any], ...] = (
         "admin:orders_order_changelist",
         "?status__exact=pending_payment",
         _orders_waiting,
+    ),
+    (
+        "Orders waiting for their courier",
+        "orders.hand_over_order",
+        "admin:orders_order_changelist",
+        "?status__exact=paid",
+        _orders_waiting_for_courier,
     ),
     (
         "Legal texts still on placeholder",
