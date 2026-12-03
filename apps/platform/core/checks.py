@@ -1,5 +1,6 @@
 """System checks: problems Django reports at start-up (``manage.py check``)."""
 
+import re
 from typing import Any
 
 from django.conf import settings
@@ -19,4 +20,22 @@ def check_field_encryption_keys(app_configs: Any, **kwargs: Any) -> list[Error]:
             id="core.E001",
         )
         for problem in encryption.key_problems(list(settings.FIELD_ENCRYPTION_KEYS))
+    ]
+
+
+JOBS_SECRET_SHAPE = re.compile(r"[A-Za-z0-9_-]{32,}")
+
+
+@register()
+def check_jobs_secret(app_configs: Any, **kwargs: Any) -> list[Error]:
+    """The jobs address (build E30) is only as safe as its secret: long and random."""
+    secret = settings.JOBS_SECRET
+    if not secret or JOBS_SECRET_SHAPE.fullmatch(secret):
+        return []
+    return [
+        Error(
+            "DJANGO_JOBS_SECRET must be at least 32 letters, digits, '-' or '_'.",
+            hint='Make one with: python -c "import secrets; print(secrets.token_urlsafe(32))"',
+            id="core.E002",
+        )
     ]

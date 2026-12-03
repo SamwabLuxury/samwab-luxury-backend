@@ -755,6 +755,8 @@ the branch and the database file. The full log is saved in `~/samwab-build-logs/
 | `listing_unavailable` when buying | The listing is sold or withdrawn, or another buyer's 15-minute hold is running (`reserved_until` in browse) | Wait for the hold to end, or choose another piece |
 | `cannot_buy_own_listing` | You are logged in as the seller (the house account) | Log in as a buyer account |
 | An order stays `pending_payment` after paying in the sandbox | On your machine Stripe cannot send the webhook | Run `python manage.py reconcile_payments` |
+| The app will not start: `core.E002` | `DJANGO_JOBS_SECRET` is too short or has other characters | Make one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`, or leave it empty |
+| The jobs address answers 404 | The secret in the address differs from `DJANGO_JOBS_SECRET`, or it is not set | Copy the value from Render again; it must match exactly |
 | `listing_held` when withdrawing a listing | A buyer's checkout holds it | Wait up to 15 minutes, or run `python manage.py expire_orders` after the hold ends |
 | Stripe's webhook deliveries show 500 | Acting on the event failed; the error is in the admin (Stripe events, `last_error`) | Fix the cause; Stripe retries, and the next delivery is acted on |
 | `ModuleNotFoundError: No module named 'apps.core'` (or `apps.orders`, ...) | Code or a branch from before build T1 uses the old paths | Use the new path: `apps.platform.core`, `apps.shop.orders` (see Project structure). Old branches: merge `dev` into them first |
@@ -1882,7 +1884,42 @@ Gunicorn with the production settings and loads the health check, the admin
 login page and the admin's CSS.
 
 Free Render instances sleep after a while without visitors; the first request
-afterwards takes longer.
+afterwards takes longer. Once the jobs monitor below runs, the API is called every
+5 minutes, so it no longer sleeps.
+
+### Jobs that run every 5 minutes (build E30)
+
+Render's free plan has no scheduler, so a free UptimeRobot monitor calls a secret
+address every 5 minutes, and each call runs these jobs once (in
+`apps/platform/core/jobs.py`; each app registers its own in `AppConfig.ready`):
+
+| Job | What it does | By hand |
+|---|---|---|
+| `delete_old_request_keys` | Deletes saved request keys past their 24 hours | `python manage.py delete_expired_idempotency_keys` |
+| `check_waiting_payments` | Asks Stripe about orders still waiting, so a missed "paid" notice is caught | `python manage.py reconcile_payments` |
+| `free_expired_holds` | Closes unpaid orders past their 15-minute hold; the pieces are on sale again | `python manage.py expire_orders` |
+| `send_waiting_confirmations` | Sends confirmation emails a mail outage held back | `python manage.py send_order_confirmations` |
+
+Every job is safe to run twice. A call stops starting new work after
+`DJANGO_JOBS_SECONDS` (20) seconds, under Render's 30-second limit per request; what
+is left waits for the next call. A job that fails is logged and the others still run.
+The answer and the log line (`jobs ran: ...`) say what each job did.
+
+**Set it up (once):**
+
+1. Make a secret on your machine: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+   It must be at least 32 letters, digits, `-` or `_`, or the app will not start
+   (check `core.E002`).
+2. Render, the service, Environment: add `DJANGO_JOBS_SECRET` with that value, save
+   (Render redeploys).
+3. Check it in a browser: `https://samwab-luxury-backnd.onrender.com/api/v1/jobs/run/<secret>/`
+   answers `{"jobs": [...]}`. A wrong secret answers 404, like any unknown address.
+4. UptimeRobot: Add New Monitor, type HTTP(s), that address, interval 5 minutes.
+   Treat the address like a password: anyone with it can make the jobs run (which is
+   harmless, but they should not have it). If it leaks, make a new secret and change
+   it in Render and in UptimeRobot.
+
+Without `DJANGO_JOBS_SECRET` the address is switched off and the jobs only run by hand.
 
 **Photos on the live site are on Cloudinary** (Render's disk is wiped on every
 deploy), in the folder `samwab/live`. The live site refuses to start without
@@ -1903,6 +1940,8 @@ Servers use `configurations.settings.production` (or `staging`).
 | `CLOUDINARY_URL` | staging, production; optional locally | Where photos are stored. Set: Cloudinary. Not set (your machine only): the `media/` folder |
 | `DJANGO_PHOTO_FOLDER` | optional | The Cloudinary folder: `samwab/local` by default, `samwab/live` on the live site |
 | `DJANGO_STOCK_IMPORT_SECONDS` | optional | How long the admin's Import stock page works per press (default 15; the live site ends a request at 30) |
+| `DJANGO_JOBS_SECRET` | production, once the jobs monitor is set up | The secret part of the jobs address (at least 32 letters, digits, `-` or `_`). Empty: the address is off. See "Jobs that run every 5 minutes" |
+| `DJANGO_JOBS_SECONDS` | optional | How long one jobs call works before leaving the rest for the next call (default 20; the live site ends a request at 30) |
 | `DJANGO_STOCK_IMPORT_DIR` | optional | Where uploaded stock files wait between Check and Import (default: a folder in the system's temp folder) |
 | `DJANGO_FIELD_ENCRYPTION_KEYS` | staging, production (optional locally) | Keys for encrypted columns, comma separated; the first encrypts. See "Encrypted columns" |
 | `DATABASE_URL` | staging, production; optional in tests | The database. Production: Neon's pooled string. Tests: set it to run on PostgreSQL |
@@ -1929,7 +1968,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E29, the Order confirmed page's address and sales tax line.
+Last build: E30, jobs that run every 5 minutes.
 
 ## Build history
 
@@ -1985,6 +2024,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E27 | 1 Dec 2026 | The bag is one order, as on the Figma checkout: `POST /api/v1/orders/` takes `listing_ids` (1 to 10); one order number, one sales tax calculation, one Stripe payment; pieces are `order_items` (migrations copy every older order into one item and can be undone); one unavailable piece refuses the bag, naming it; `paid_with` ("Visa", "Apple Pay") from Stripe's latest charge; "How did you hear about us?" answers from the screen; the confirmation email lists every piece; the admin order page lists the pieces |
 | E28 | 2 Dec 2026 | The home page's shop cards, as on Figma: `item_code` (the stock sheet code, "Nº SW-0003"), `checked_with` and `check_reference` (new piece fields; "LegitApp" by default, shown once verified), `custody_place` ("Illinois, USA", setting `DJANGO_VAULT_PLACE`, while in the vault), `is_featured` on listings (ticked in the admin, audited) with the `featured` filter, and the `new_this_week` filter for "Back in the vault this week" |
 | E29 | 2 Dec 2026 | The Order confirmed page, as on Figma: the buyer's order answer gains `delivering_to` (the address as it was when she ordered, no phone; new orders keep the encrypted copy as JSON, older ones answer null) and `tax_details` (region, place in words, rate) read from Stripe Tax's `tax_breakdown` and kept on the order (`tax_region`, `tax_rate`, migration `orders.0008`); the admin order page shows "Sales tax charged in" |
+| E30 | 3 Dec 2026 | Jobs that run every 5 minutes: a secret address `GET /api/v1/jobs/run/<secret>/` (setting `DJANGO_JOBS_SECRET`, check `core.E002`; not in the API schema) called by a free UptimeRobot monitor runs every registered job within `DJANGO_JOBS_SECONDS`: delete old request keys, check waiting payments with Stripe, free expired checkout holds, send held-back confirmation emails; each says what it did |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

@@ -293,6 +293,14 @@ COMPARABLE_SALES_SHOWN = 10
 # For now only the buyer's own courier; add "keep_in_vault" here to switch it on.
 DELIVERY_CHOICES_OFFERED = ["buyer_courier"]
 
+# Jobs that run every few minutes (apps/platform/core/jobs.py, build E30). Render's
+# free plan has no scheduler, so a monitor calls GET /api/v1/jobs/run/<JOBS_SECRET>/
+# every 5 minutes. Empty (the default) switches the address off. The secret must be
+# at least 32 letters, digits, "-" or "_" (check core.E002). Each call stops starting
+# new work after JOBS_SECONDS, under the live site's 30-second limit per request.
+JOBS_SECRET = env("DJANGO_JOBS_SECRET", default="")
+JOBS_SECONDS = env.float("DJANGO_JOBS_SECONDS", default=20.0)
+
 # Where the vault is, as the shop card says it: "Custody · Illinois, USA" (E28, the
 # lead on 2 Dec). Shown for pieces in the vault only.
 VAULT_PLACE = env("DJANGO_VAULT_PLACE", default="Illinois, USA")
