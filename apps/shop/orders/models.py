@@ -23,6 +23,8 @@ from apps.shop.orders.enums import (
     DeliveryChoice,
     OrderKind,
     OrderStatus,
+    ShipmentDirection,
+    ShipmentStatus,
 )
 
 
@@ -91,6 +93,7 @@ class Order(BaseModel):
                 condition=models.Q(status__in=OrderStatus.values), name="orders_status_is_known"
             ),
         )
+        permissions = (("hand_over_order", "Can hand an order to the buyer's courier"),)
 
     def __str__(self) -> str:
         return f"{self.order_number} · {self.status}"
@@ -161,3 +164,64 @@ class OrderNumberCounter(models.Model):
 
     def __str__(self) -> str:
         return f"{self.month}: {self.last}"
+
+
+class Shipment(BaseModel):
+    """A parcel on its way (build E31): today, an order collected at the vault by the
+    courier the buyer booked herself (the owners' rule, D24).
+
+    The data model's ``shipments`` table, with two differences recorded for the team:
+    one shipment carries the whole order (an order is the whole bag since E27, and one
+    courier collects it), so there is no ``piece_id``; and the buyer's booking keeps
+    ``booked_collection_at`` and ``booked_agent_name`` (the contract's
+    ``CourierBooking``), which the table had no columns for. Columns for labels we buy,
+    insurance, sites and delivery come with the builds that use them.
+    """
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="shipments")
+    direction = models.CharField(max_length=30, choices=ShipmentDirection.choices)
+    arranged_by = models.CharField(max_length=10, default="buyer")
+    provider = models.CharField(max_length=20, default="manual")
+    carrier = models.CharField(max_length=40)
+    tracking_number = models.CharField(max_length=60, blank=True)
+    booked_collection_at = models.DateTimeField(help_text="When the buyer's courier will come.")
+    booked_agent_name = models.CharField(
+        max_length=160, blank=True, help_text="The agent the buyer said will come, if she knows."
+    )
+    currency = models.CharField(max_length=3, default=DEFAULT_CURRENCY)
+    seal_number = models.CharField(max_length=30, blank=True)
+    status = models.CharField(
+        max_length=20, choices=ShipmentStatus.choices, default=ShipmentStatus.AWAITING_COLLECTION
+    )
+    collected_by_name = models.CharField(
+        max_length=160, blank=True, help_text="The agent who collected it, checked by staff."
+    )
+    collected_at = models.DateTimeField(null=True, blank=True)
+    shipped_at = models.DateTimeField(null=True, blank=True)
+    handover_note = models.TextField(blank=True)
+    handover_video_url = models.URLField(max_length=500, blank=True)
+    notice_sent_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text='When the "on its way" email went.'
+    )
+
+    class Meta:
+        db_table = "shipments"
+        ordering = ("-id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("order",),
+                condition=models.Q(direction="vault_to_buyer"),
+                name="shipments_one_to_the_buyer_per_order",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(direction__in=ShipmentDirection.values),
+                name="shipments_direction_is_known",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=ShipmentStatus.values),
+                name="shipments_status_is_known",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.carrier} {self.tracking_number}".strip()

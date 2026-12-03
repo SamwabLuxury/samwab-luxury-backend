@@ -65,3 +65,64 @@ class BagNotValidError(AppError):
         "Your bag can't be paid for as it is. Check that each piece is in it once, "
         "and that it holds no more than 10 pieces."
     )
+
+
+# ---------- After payment: the courier and the hand-over (build E31) ----------
+
+
+class CourierNotNeededYetError(ConflictError):
+    code = "courier_not_needed_yet"
+    message = "A courier can be booked once the order is paid and is going to your own courier."
+
+
+class AlreadyHandedOverError(ConflictError):
+    code = "already_handed_over"
+    message = "This order is already with your courier, so the booking can't change now."
+
+
+class CollectionTimePastError(AppError):
+    code = "collection_time_past"
+    message = "Please choose a collection time in the future."
+
+
+class NoCourierBookedError(ConflictError):
+    code = "no_courier_booked"
+    message = "The buyer hasn't booked a courier yet. Ask her to add the booking to her order."
+
+
+class CourierAgentMismatchError(AppError):
+    code = "courier_agent_mismatch"
+    message = (
+        "The agent's name doesn't match the buyer's booking. Check the agent's ID, "
+        "or ask the buyer to update the booking."
+    )
+
+
+class AgentNameRequiredError(AppError):
+    code = "agent_name_required"
+    message = "Please type the name of the courier's agent who is collecting."
+
+
+class SealNumberRequiredError(AppError):
+    code = "seal_number_required"
+    message = "Please type the number on the seal you put on the parcel."
+
+
+class SealNumberTooLongError(AppError):
+    code = "seal_number_too_long"
+    message = "The seal number can be up to 30 characters."
+
+
+class TrackingNumberRequiredError(AppError):
+    code = "tracking_number_required"
+    message = "Please type the courier's tracking number: the buyer did not give one."
+
+
+class PieceNotInVaultError(ConflictError):
+    code = "piece_not_in_vault"
+    message = "A piece in this order is not in the vault, so it can't be handed over."
+
+
+class VideoLinkInvalidError(AppError):
+    code = "video_link_invalid"
+    message = "Please paste the video's full web address, as your browser shows it."

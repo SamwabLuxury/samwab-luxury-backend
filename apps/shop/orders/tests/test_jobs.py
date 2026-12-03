@@ -57,6 +57,7 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "check_waiting_payments",
         "free_expired_holds",
         "send_waiting_confirmations",
+        "send_waiting_shipped_emails",  # build E31
     ]
 
 
@@ -95,6 +96,11 @@ def test_one_call_does_all_four(
                 # the outage's email, and the missed webhook's order just marked paid
                 "counts": {"sent": 2, "left": 0},
             },
+            {
+                "job": "send_waiting_shipped_emails",
+                "status": "done",
+                "counts": {"sent": 0, "left": 0},
+            },
         ]
     }
     stale.refresh_from_db()
@@ -112,6 +118,7 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"deleted": 0},
         {"checked": 0},
         {"freed": 0, "left": 0},
+        {"sent": 0, "left": 0},
         {"sent": 0, "left": 0},
     ]
 

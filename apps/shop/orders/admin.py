@@ -1,16 +1,21 @@
-"""Orders, payments and refunds, read only, for superusers. Orders change only
-through the buyer and the payment provider."""
+"""Orders, payments and refunds, read only. Orders change only through the buyer,
+the payment provider, and one staff step: handing the order to the buyer's courier
+(build E31, the action "Hand to the courier…", for people with ``hand_over_order``)."""
 
 from typing import Any
 
-from django.contrib import admin
-from django.http import HttpRequest
+from django.contrib import admin, messages
+from django.db.models import QuerySet
+from django.http import HttpRequest, HttpResponse
+from django.template.response import TemplateResponse
 
 from apps.money.payments.models import Payment
 from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_dollars import dollars_column
-from apps.platform.core.admin_look import ModelAdmin, TabularInline
-from apps.shop.orders.models import Order, OrderItem
+from apps.platform.core.admin_look import ModelAdmin, StackedInline, TabularInline
+from apps.platform.core.exceptions import AppError
+from apps.shop.orders import courier
+from apps.shop.orders.models import Order, OrderItem, Shipment
 from apps.shop.orders.tax_places import place_name
 
 MONEY_LABELS = (
@@ -51,6 +56,39 @@ class OrderItemInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
     extra = 0
     price = dollars_column("price_minor", "Price")
     seller_share = dollars_column("seller_share_minor", "Seller's share")
+
+
+class ShipmentInline(ReadOnly, StackedInline):  # type: ignore[type-arg]
+    """The buyer's courier booking and the hand-over (build E31)."""
+
+    model = Shipment
+    verbose_name = "Courier"
+    verbose_name_plural = "Courier"
+    fields = (
+        ("carrier", "tracking_number"),
+        ("booked_collection_at", "booked_agent_name"),
+        "state",
+        ("collected_by_name", "seal_number", "collected_at"),
+        "handover_note",
+        "handover_video_url",
+    )
+    readonly_fields = (
+        "carrier",
+        "tracking_number",
+        "booked_collection_at",
+        "booked_agent_name",
+        "state",
+        "collected_by_name",
+        "seal_number",
+        "collected_at",
+        "handover_note",
+        "handover_video_url",
+    )
+    extra = 0
+    state = status_column("status", TONES["shipment_status"], "Status")
+
+
+HAND_OVER_FIELDS = ("agent_name", "seal_number", "tracking_number", "note", "video_url")
 
 
 @admin.register(Order)
@@ -144,4 +182,50 @@ class OrderAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
     tax = dollars_column("tax_minor", "Sales tax")
     total = dollars_column("total_minor", "Total paid")
     reservation_deposit = dollars_column("reservation_deposit_minor", "Reservation deposit")
-    inlines = (OrderItemInline, PaymentInline)
+    inlines = (OrderItemInline, ShipmentInline, PaymentInline)
+    actions = ("hand_over",)
+
+    # ---------- Hand to the courier (build E31) ----------
+
+    def has_hand_over_permission(self, request: HttpRequest) -> bool:
+        return bool(request.user.has_perm("orders.hand_over_order"))
+
+    @admin.action(description="Hand to the courier…", permissions=["hand_over"])
+    def hand_over(self, request: HttpRequest, queryset: QuerySet[Order]) -> HttpResponse | None:
+        orders = list(queryset[:2])
+        if len(orders) != 1:
+            self.message_user(
+                request, "Choose one order at a time to hand to a courier.", messages.WARNING
+            )
+            return None
+        order = orders[0]
+        shipment = courier.outbound(order)
+        typed = {name: request.POST.get(name, "") for name in HAND_OVER_FIELDS}
+        error = ""
+        if request.POST.get("run") == "yes":
+            try:
+                courier.hand_over(order, by=request.user, **typed)  # type: ignore[arg-type]
+            except AppError as refused:
+                error = refused.message
+            else:
+                done = courier.outbound(order)
+                carrier = f"{done.carrier}, tracking {done.tracking_number}" if done else "courier"
+                self.message_user(
+                    request,
+                    f"{order.order_number}: handed to {carrier}. "
+                    "The buyer gets an \u201con its way\u201d email.",
+                )
+                return None
+        elif shipment is not None:
+            typed["agent_name"] = shipment.booked_agent_name
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Hand order {order.order_number} to the courier",
+            "opts": self.model._meta,
+            "order": order,
+            "shipment": shipment,
+            "typed": typed,
+            "error": error,
+            "action": "hand_over",
+        }
+        return TemplateResponse(request, "admin/orders/hand_over.html", context)

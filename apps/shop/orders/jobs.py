@@ -24,3 +24,9 @@ def send_waiting_confirmations(until: float) -> Counts:
     """Send confirmation emails that a mail outage held back."""
     sent, left = emails.send_waiting(until=until)
     return {"sent": sent, "left": left}
+
+
+def send_waiting_shipped_emails(until: float) -> Counts:
+    """Send "on its way" emails that a mail outage held back (build E31)."""
+    sent, left = emails.send_waiting_shipped_notices(until=until)
+    return {"sent": sent, "left": left}

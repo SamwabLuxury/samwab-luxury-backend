@@ -33,5 +33,5 @@ def _with_details(orders: QuerySet[Order]) -> QuerySet[Order]:
         Prefetch("piece__photos", queryset=Media.objects.order_by("sort_order", "id"))
     )
     return orders.prefetch_related(
-        Prefetch("items", queryset=items.order_by("position")), "payments__refunds"
+        Prefetch("items", queryset=items.order_by("position")), "payments__refunds", "shipments"
     )
