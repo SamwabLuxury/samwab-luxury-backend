@@ -15,6 +15,5 @@ class Command(BaseCommand):
     help = "Send order confirmation emails that have not gone out yet."
 
     def handle(self, *args: Any, **options: Any) -> None:
-        waiting = list(emails.unsent_confirmations().values_list("pk", flat=True))
-        sent = sum(emails.send_confirmation(pk) for pk in waiting)
-        self.stdout.write(f"Sent {sent} of {len(waiting)} waiting confirmation(s).")
+        sent, left = emails.send_waiting()
+        self.stdout.write(f"Sent {sent} of {sent + left} waiting confirmation(s).")

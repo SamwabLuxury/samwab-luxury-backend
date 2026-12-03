@@ -7,8 +7,10 @@ repeated, late or crossing messages cannot move an order twice or backwards.
 """
 
 import logging
+import time
 from collections.abc import Sequence
 from functools import partial
+from typing import Any
 
 from django.conf import settings
 from django.db import transaction
@@ -272,24 +274,42 @@ def release_expired_hold(listing: Listing) -> None:
         _expire(order)
 
 
-def expire_stale_orders() -> int:
-    """Close every order whose hold ran out. Returns how many were looked at."""
-    stale = list(
-        Order.objects.filter(status=OrderStatus.PENDING_PAYMENT, hold_until__lte=timezone.now())
-    )
-    for order in stale:
+def stale_orders() -> Any:
+    """Orders still waiting for payment whose hold ran out (oldest hold first)."""
+    return Order.objects.filter(
+        status=OrderStatus.PENDING_PAYMENT, hold_until__lte=timezone.now()
+    ).order_by("hold_until", "id")
+
+
+def expire_stale_orders(until: float | None = None) -> int:
+    """Close every order whose hold ran out. Returns how many were looked at.
+
+    ``until`` (a ``time.monotonic()`` value, build E30): stop before the next order
+    once it has passed; the rest wait for the next run."""
+    done = 0
+    for order in list(stale_orders()):
+        if _out_of_time(until):
+            break
         _expire(order)
-    return len(stale)
+        done += 1
+    return done
 
 
-def reconcile_pending() -> int:
+def reconcile_pending(until: float | None = None) -> int:
     """Ask the provider about every payment of an order still waiting (a webhook may
-    have been missed). Returns how many were asked about."""
+    have been missed). Returns how many were asked about; ``until`` as above."""
     waiting = Payment.objects.filter(order__status=OrderStatus.PENDING_PAYMENT)
-    ids = list(waiting.values_list("provider_payment_id", flat=True))
-    for provider_payment_id in ids:
+    done = 0
+    for provider_payment_id in list(waiting.values_list("provider_payment_id", flat=True)):
+        if _out_of_time(until):
+            break
         payments.payment_changed(provider_payment_id, source="reconcile")
-    return len(ids)
+        done += 1
+    return done
+
+
+def _out_of_time(until: float | None) -> bool:
+    return until is not None and time.monotonic() >= until
 
 
 def on_payment_update(update: payments.PaymentUpdate) -> None:

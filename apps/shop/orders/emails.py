@@ -9,6 +9,7 @@ logged; it never touches the payment.
 """
 
 import logging
+import time
 from typing import Any
 
 from django.conf import settings
@@ -84,6 +85,18 @@ def send_confirmation(order_id: Any) -> bool:
         Order.objects.filter(pk=order_id).update(confirmation_sent_at=None)
         return False
     return True
+
+
+def send_waiting(until: float | None = None) -> tuple[int, int]:
+    """Send every confirmation a mail outage held back (oldest first): how many went,
+    and how many are still waiting. ``until`` (a ``time.monotonic()`` value, build
+    E30): stop before the next email once it has passed."""
+    sent = 0
+    for pk in list(unsent_confirmations().values_list("pk", flat=True)):
+        if until is not None and time.monotonic() >= until:
+            break
+        sent += send_confirmation(pk)
+    return sent, unsent_confirmations().count()
 
 
 def unsent_confirmations() -> Any:
