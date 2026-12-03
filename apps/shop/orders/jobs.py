@@ -1,0 +1,26 @@
+"""The shop's jobs that run every 5 minutes (build E30; see ``apps/platform/core/jobs``).
+
+Registered in ``OrdersConfig.ready`` in this order: payments are checked before holds
+expire, so a buyer who paid in the last minutes is never cancelled; emails go after
+both, so an order just found paid gets its confirmation in the same run.
+"""
+
+from apps.platform.core.jobs import Counts
+from apps.shop.orders import emails, services
+
+
+def check_waiting_payments(until: float) -> Counts:
+    """Ask Stripe about orders still waiting: catches a missed "paid" notice."""
+    return {"checked": services.reconcile_pending(until=until)}
+
+
+def free_expired_holds(until: float) -> Counts:
+    """Close unpaid orders past their 15-minute hold, so the pieces are on sale again."""
+    freed = services.expire_stale_orders(until=until)
+    return {"freed": freed, "left": services.stale_orders().count()}
+
+
+def send_waiting_confirmations(until: float) -> Counts:
+    """Send confirmation emails that a mail outage held back."""
+    sent, left = emails.send_waiting(until=until)
+    return {"sent": sent, "left": left}
