@@ -37,7 +37,7 @@ CODE_LIFETIME = timedelta(minutes=15)
 MAX_TRIES = 3
 RESEND_AFTER_SECONDS = 60
 CODES_PER_HOUR = 5
-TEMPLATE = "account/email/email_confirmation_signup"  # allauth's, with our house wording
+TEMPLATE = "account/email/email_confirmation_signup"  # our own wording and look (E32a)
 
 
 def _digest(user: User, code: str) -> str:

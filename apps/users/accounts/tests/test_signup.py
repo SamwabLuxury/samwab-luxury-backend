@@ -53,8 +53,8 @@ def test_sign_up_with_the_email_only_signs_her_in_and_sends_the_code(client: Cli
     assert User.objects.count() == 1
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["ada@example.com"]
-    assert mail.outbox[0].subject.startswith("Samwab: ")
-    assert "Samwab Luxury" in mail.outbox[0].body
+    assert mail.outbox[0].subject == "Your Samwab sign-up code"  # E32a
+    assert "SAMWAB Luxury, LLC" in mail.outbox[0].body
     assert client.get(ME_URL).status_code == 200
 
 
