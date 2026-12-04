@@ -5,14 +5,17 @@ members acting at once cannot both publish or withdraw. Every write records an
 audit event in the same transaction.
 """
 
+from datetime import UTC
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.utils import timezone
+from django.utils import dateformat, timezone
 
 from apps.inventory.pieces.enums import CustodyStatus, MediaKind, VerificationStatus
 from apps.platform.audit import services as audit
+from apps.platform.core import emails as core_emails
 from apps.platform.core.exceptions import NotFoundError
 from apps.shop.listings import selectors
 from apps.shop.listings.enums import Fulfilment, ListingStatus
@@ -176,6 +179,41 @@ def unsave_listing(user: User, listing_id: UUID) -> None:
     SavedListing.objects.filter(user=user, listing_id=listing_id).delete()
 
 
+def _drop_email(drop: Drop) -> dict[str, object]:
+    """What the drop announcement shows (build E32b): when members and everyone else
+    get in, when it closes, how many pieces; the first lot's photo on top."""
+    lots = list(drop.lots.select_related("listing__piece").order_by("lot_number"))
+    first = lots[0].listing.piece if lots else None
+    early = settings.DROP_EARLY_HOURS
+    return {
+        "drop": drop,
+        "drop_url": settings.DROP_PAGE_URL.format(number=drop.number),
+        "early_hours": early,
+        "preheader": f"List members get in {early} hours early: {_when(drop.early_at)}.",
+        "eyebrow": f"Drop {drop.number:02d} · {_pieces(len(lots))}",
+        "heading": f"{drop.name} opens to you first.",
+        "hero_url": core_emails.photo_url(first) if first else "",
+        "hero_alt": first.title if first else "",
+        "button_url": settings.DROP_PAGE_URL.format(number=drop.number),
+        "button_label": "See the drop",
+        "rows": [
+            {"label": "You can buy from", "value": _when(drop.early_at)},
+            {"label": "Everyone else from", "value": _when(drop.public_at)},
+            {"label": "Closes", "value": _when(drop.closes_at)},
+            {"label": "Pieces", "value": _pieces(len(lots))},
+        ],
+    }
+
+
+def _pieces(count: int) -> str:
+    return f"{count} piece" if count == 1 else f"{count} pieces"
+
+
+def _when(moment: Any) -> str:
+    """A time in words, in UTC: "Thursday 5 December, 18:00 UTC"."""
+    return dateformat.format(moment.astimezone(UTC), "l j F, H:i") + " UTC"
+
+
 def announce_drop(drop: Drop, *, by: User) -> tuple[int, int]:
     """Email every confirmed list member about a drop, once. Returns (sent, failed)."""
     with transaction.atomic():
@@ -185,13 +223,7 @@ def announce_drop(drop: Drop, *, by: User) -> tuple[int, int]:
         current.announced_at = timezone.now()
         current.save(update_fields=["announced_at", "updated_at"])
     sent, failed = mailing_list.email_members(
-        f"{current.name}: list members get in early",
-        "mailing_list/drop.txt",
-        {
-            "drop": current,
-            "drop_url": settings.DROP_PAGE_URL.format(number=current.number),
-            "early_hours": settings.DROP_EARLY_HOURS,
-        },
+        f"{current.name}: list members get in early", "mailing_list/drop", _drop_email(current)
     )
     audit.record("announced", current, by=by, changes={"sent": sent, "failed": failed})
     drop.announced_at = current.announced_at

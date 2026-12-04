@@ -1,37 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Order {{ order.order_number }} is on its way</title></head>
-<body style="margin:0;padding:0;background:#f7f2ea;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f2ea;">
-  <tr><td align="center" style="padding:32px 16px;">
-    <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #d9d0c1;">
-      <tr><td style="padding:28px 32px 8px;font-family:Georgia,'Times New Roman',serif;font-size:13px;letter-spacing:0.2em;color:#8a6a34;text-transform:uppercase;">Samwab</td></tr>
-      <tr><td style="padding:0 32px;font-family:Georgia,'Times New Roman',serif;font-size:28px;color:#2b1712;">On its way</td></tr>
-      <tr><td style="padding:16px 32px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#4f4e49;">
-        {% if first_name %}Dear {{ first_name }},{% else %}Hello,{% endif %}<br>
-        Your order <strong style="color:#2b1712;">{{ order.order_number }}</strong> is on its way. We handed it to your courier today.
-      </td></tr>
-      <tr><td style="padding:24px 32px 0;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#4f4e49;border-top:1px solid #d9d0c1;">
-          {% for title in titles %}<tr><td colspan="2" style="padding:10px 0 4px;font-family:Georgia,'Times New Roman',serif;font-size:18px;color:#2b1712;">{{ title }}</td></tr>{% endfor %}
-          <tr><td style="padding:10px 0 4px;border-top:1px solid #d9d0c1;">Courier</td><td align="right" style="padding:10px 0 4px;border-top:1px solid #d9d0c1;">{{ shipment.carrier }}</td></tr>
-          <tr><td style="padding:4px 0;">Tracking number</td><td align="right" style="padding:4px 0;color:#2b1712;"><strong>{{ shipment.tracking_number }}</strong></td></tr>
-          <tr><td style="padding:4px 0;">Collected by</td><td align="right" style="padding:4px 0;">{{ shipment.collected_by_name }}</td></tr>
-          <tr><td style="padding:4px 0 10px;">Seal number</td><td align="right" style="padding:4px 0 10px;">{{ shipment.seal_number }}</td></tr>
-        </table>
-      </td></tr>
-      <tr><td style="padding:16px 32px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#4f4e49;">
-        The parcel was sealed and the hand-over filmed. When it arrives, check that the seal number matches before you open it.
-      </td></tr>
-      <tr><td style="padding:24px 32px;">
-        <a href="{{ order_url }}" style="display:inline-block;background:#2b1712;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;text-decoration:none;padding:12px 22px;">Track your order</a>
-      </td></tr>
-      <tr><td style="padding:0 32px 28px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#8c857a;">
-        If anything is not right, {% if support_email %}reply to this email{% else %}contact us from your account{% endif %} and quote {{ order.order_number }}.<br><br>
-        {{ company }}
-      </td></tr>
-    </table>
-  </td></tr>
-</table>
-</body>
-</html>
+{% extends "emails/base.html" %}
+{% block content %}{% if first_name %}{{ first_name }}, we{% else %}We{% endif %} handed {% for title in titles %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<strong style="color:#2b1712;">{{ title }}</strong>{% endfor %} to your courier today. The parcel was sealed and the hand-over filmed.<br><br>
+When it arrives, check that the seal number matches before you open it.<br><br>
+<span style="font-size:14px;">If anything is not right, {% if support_email %}reply to this email{% else %}contact us from your account{% endif %} and quote {{ order.order_number }}.</span>{% endblock %}

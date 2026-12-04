@@ -1,18 +1,5 @@
-{% autoescape off %}{% if first_name %}Dear {{ first_name }},{% else %}Hello,{% endif %}
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}Thank you, {{ first_name }}. {% else %}Thank you. {% endif %}Your order {{ order.order_number }} is confirmed and paid. {% if pieces > 1 %}Your pieces are{% else %}Your piece is{% endif %} waiting in the vault for your own courier.
 
-Thank you. Your order {{ order.order_number }} is confirmed and paid.
+Book your courier on your order page: tell us the courier, when they'll collect and who is coming. We check them at the vault and film the hand-over.
 
-{% for line in lines %}{{ line.title }}: {{ line.price }}
-{% endfor %}{% if tax %}Sales tax: {{ tax }}
-{% endif %}Paid today{% if paid_with %} · {{ paid_with }}{% endif %}: {{ total }}
-
-Delivery: you send your own courier to collect {% if lines|length > 1 %}your pieces{% else %}your piece{% endif %}. We will be in touch to
-arrange the collection.
-
-Track your order: {{ order_url }}
-
-If anything is not right, {% if support_email %}reply to this email{% else %}contact us from your account{% endif %} and quote {{ order.order_number }}.
-
-Samwab
-{{ company }}
-{% endautoescape %}
+If anything is not right, {% if support_email %}reply to this email and quote {{ order.order_number }}{% else %}contact us from your account and quote {{ order.order_number }}{% endif %}.{% endblock %}

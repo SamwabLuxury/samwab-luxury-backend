@@ -1,20 +1,6 @@
-{% autoescape off %}{% if first_name %}Dear {{ first_name }},{% else %}Hello,{% endif %}
-
-Your order {{ order.order_number }} is on its way. We handed it to your courier today.
-
-{% for title in titles %}{{ title }}
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, we{% else %}We{% endif %} handed your order {{ order.order_number }} to your courier today:
+{% for title in titles %}- {{ title }}
 {% endfor %}
-Courier: {{ shipment.carrier }}
-Tracking number: {{ shipment.tracking_number }}
-Collected by: {{ shipment.collected_by_name }}
-Seal number: {{ shipment.seal_number }}
-
 The parcel was sealed and the hand-over filmed. When it arrives, check that the seal number matches before you open it.
 
-Track your order: {{ order_url }}
-
-If anything is not right, {% if support_email %}reply to this email{% else %}contact us from your account{% endif %} and quote {{ order.order_number }}.
-
-Samwab
-{{ company }}
-{% endautoescape %}
+If anything is not right, {% if support_email %}reply to this email{% else %}contact us from your account{% endif %} and quote {{ order.order_number }}.{% endblock %}
