@@ -1,0 +1,18 @@
+{% extends "admin/sign_in/base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block eyebrow %}<p class="sa-eyebrow">Admin</p>{% endblock %}
+{% block heading %}Sign in{% endblock %}
+{% block lead %}<p class="sa-lead">Welcome back.</p>{% endblock %}
+{% block card %}
+{% if user.is_authenticated and not form.errors %}<p class="sa-note">You’re signed in as {{ user.email }}, which can’t open this page. Sign in with a staff account.</p>{% endif %}
+{% include "admin/sign_in/_form_errors.html" %}
+<form method="post" action="{{ app_path }}" novalidate>
+  {% csrf_token %}
+  {% include "admin/sign_in/_field.html" with field=form.username label="Email" %}
+  {% include "admin/sign_in/_field.html" with field=form.password label="Password" eye=True %}
+  <p class="sa-right"><a class="sa-link" href="{% url 'admin_reset:email' %}" data-carry-email="id_username">Forgot password?</a></p>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="sa-button">Continue</button>
+</form>
+{% endblock %}
+{% block after_card %}<p class="sa-aside">Shopping with us? Sign in on <a class="sa-link" href="{{ brand.site_url }}">{{ brand.site_name }}</a>.</p>{% endblock %}
