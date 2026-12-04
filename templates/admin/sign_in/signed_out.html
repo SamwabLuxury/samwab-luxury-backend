@@ -1,0 +1,6 @@
+{% extends "admin/sign_in/base.html" %}
+{% block title %}Signed out{% endblock %}
+{% block eyebrow %}<p class="sa-eyebrow">Admin</p>{% endblock %}
+{% block heading %}You’re signed out.{% endblock %}
+{% block lead %}<p class="sa-lead">Close this tab, or sign in again.</p>{% endblock %}
+{% block card %}<a class="sa-button" href="{% url 'admin:login' %}">Sign in again</a>{% endblock %}

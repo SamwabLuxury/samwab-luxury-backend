@@ -1,0 +1,47 @@
+{% load static %}<!doctype html>
+{% comment %}The admin's sign-in pages (build E32c): Figma "05 · Sign in", "05 · Forgot password"
+and the mobile sign-in, in the colours of the emails (build E32b). A page of its own,
+not the admin's frame: sign-in.css styles it, sign-in.js only adds comfort.{% endcomment %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#2b1712">
+  <title>{% block title %}Sign in{% endblock %} · Samwab admin</title>
+  <link rel="icon" href="{% static 'samwab_admin/monogram.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'samwab_admin/sign-in.css' %}">
+  <script src="{% static 'samwab_admin/sign-in.js' %}" defer></script>
+</head>
+<body class="sa-page">
+  <div class="sa-bar">Samwab admin <span aria-hidden="true">·</span> staff only</div>
+  <main class="sa-main">
+    <figure class="sa-photo">
+      <img src="{% static 'samwab_admin/sign-in.jpg' %}" alt="" width="1000" height="667">
+      <figcaption>Every piece here has a passport.</figcaption>
+    </figure>
+    <section class="sa-side">
+      <a class="samwab-logo" href="{% url 'admin:login' %}" aria-label="Samwab admin, sign in">
+        <span class="sa-monogram" aria-hidden="true">S</span>
+        <span class="sa-rule" aria-hidden="true"></span>
+        <span class="sa-word">SAMWAB</span>
+      </a>
+      <div class="sa-card">
+        {% if messages %}{% for message in messages %}
+        <p class="sa-note{% if message.tags %} sa-note-{{ message.tags }}{% endif %}" role="status">{{ message }}</p>
+        {% endfor %}{% endif %}
+        {% block eyebrow %}{% endblock %}
+        <h1 class="sa-heading">{% block heading %}{% endblock %}</h1>
+        {% block lead %}{% endblock %}
+        {% block card %}{% endblock %}
+      </div>
+      {% block after_card %}{% endblock %}
+      <footer class="sa-foot">
+        <span>{{ brand.company }}</span>
+        <span aria-hidden="true">·</span>
+        <a href="{{ brand.site_url }}">{{ brand.site_name }}</a>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>

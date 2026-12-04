@@ -316,6 +316,32 @@ step is an admin screen, so it works the same on the live site (no shell needed)
    only. Add them to `intake_staff` instead and they see pieces, with the catalog
    read only.
 
+### The admin's sign-in pages (build E32c)
+
+`/admin/login/`, forgot password and the two-step pages are pages of their own in
+the Figma design ("05 · Sign in", "05 · Forgot password", the mobile sign-in), in the
+emails' colours: the espresso bar, a photo of the pieces (on a phone, on top with
+"Every piece here has a passport."), the S logo and SAMWAB, and a cream card. They
+are in `templates/admin/sign_in/` and `templates/admin/two_step/`, styled by
+`samwab_admin/sign-in.css`; `sign-in.js` adds the eye button, one box per code digit,
+the password checks and the "Send a new code in 0:38" countdown. Every page works
+without it. The code is in `apps/users/accounts/admin_sign_in.py`.
+
+- **Wrong passwords:** the shop's words ("That email and password don't match. Try
+  again, or reset your password."). Five wrong for one email lock that email out of
+  the admin for 15 minutes (answer 429, "Too many tries. Wait 15 minutes, or reset
+  your password."); a good sign-in or a reset clears the count. A customer's own
+  password is told the admin is for staff, and where to sign in instead.
+- **Forgot password?** Three steps, as on the main site and through the same allauth
+  reset: `/admin/reset-password/` (the email), `code/` (the 6-digit code from the
+  same designed email, "Your Samwab password reset code"; 10 minutes, 3 tries, a new
+  code after a minute) and `new/` (the new password, with the same password rules).
+  Saving signs out every other device. A staff member is then signed in and goes on to
+  the second step, with "Password changed. You're signed in, and other devices were
+  signed out."; anyone else is sent to the shop.
+- **The second step:** "One more step." with six code boxes; "Use a recovery code"
+  switches to one field for an 8-digit recovery code.
+
 ### Two-step login for staff
 
 Every staff account (superusers too) passes a second step before any admin page.
@@ -712,6 +738,7 @@ the branch and the database file. The full log is saved in `~/samwab-build-logs/
 | `You have unapplied migration(s)` or `no such table` | Someone added a model since your last `migrate` | `python manage.py migrate` |
 | `Error: That port is already in use.` | `runserver` is already running somewhere | Stop the other one with `Ctrl+C`, or use `python manage.py runserver 8001` |
 | The admin login page says the email or password is wrong | Only staff can use the admin; or a typo | `python manage.py createsuperuser` makes a new staff login |
+| The admin login page says "Too many tries. Wait 15 minutes" | Five wrong passwords for that email (build E32c) | Wait 15 minutes, or use **Forgot password?** on the same page |
 | A staff member logs in and sees "You don't have permission to view or edit anything" | **Staff status** is ticked but they hold no role | Add them to a role group (`catalog_editor`, `intake_staff`) on their user page |
 | A role's permissions you changed by hand in the admin are back as before | Role permissions come from code and are set again on every `migrate` | Change `apps/<app>/permissions.py` in a pull request instead |
 | `AuditEventIsFinalError` | Code tried to change or delete an audit event | Audit events are never changed. Record a new event instead |
@@ -2014,7 +2041,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E32b, every email in one design (Figma 11).
+Last build: E32c, the admin's sign-in pages in the Figma design.
 
 ## Build history
 
@@ -2074,6 +2101,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E31 | 3 Dec 2026 | After payment: the buyer's courier booking (`PUT /api/v1/orders/{id}/courier/`, the contract's `CourierBooking`) and the staff hand-over in the admin ("Hand to the courier…": agent checked against the booking, seal number, tracking, note, video link), which moves every piece out of the vault and the order to `shipped`, with an "on its way" email (retried by the jobs); new `shipments` table (migration `orders.0009`), `courier` on the order answer, `orders.hand_over_order` for intake staff |
 | E32a | 4 Dec 2026 | Account emails in Samwab's own words and look: the sign-up code, password reset code, "no account for this email" and "already have an account" emails get our subjects, wording and an HTML version in the Figma colours; links and the address shown come from `DJANGO_FRONTEND_URL` (samwabluxury.com), never the Render address the sign-in library printed; subject prefix removed |
 | E32b | 4 Dec 2026 | Every email in one design, from Figma "11 · Emails + WhatsApp": logo, the piece's photo, gold label, serif heading, dark button, label and value rows, sand footer and an inbox preview line, shared by order confirmed (now "Book your courier"), on its way, the mailing list confirmation, the drop announcement (with when list members and everyone else can buy) and the account emails; list emails get one-click unsubscribe headers and `POST /api/v1/mailing-list/one-click/<token>/`; new optional settings `DJANGO_RETURNS_PAGE_URL` and `DJANGO_CONCIERGE_WHATSAPP_URL` |
+| E32c | 4 Dec 2026 | The admin's sign-in pages in the Figma design, desktop and mobile (photo, S logo, cream card, the emails' colours): sign in with the shop's wording and an eye button, five wrong passwords lock an email for 15 minutes, forgot password in three steps through the main site's reset (same code email, same rules), the two-step pages with code boxes and a recovery-code switch, and a signed-out page |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

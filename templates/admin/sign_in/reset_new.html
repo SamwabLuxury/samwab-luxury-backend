@@ -1,0 +1,23 @@
+{% extends "admin/sign_in/base.html" %}
+{% block title %}Choose a new password{% endblock %}
+{% block eyebrow %}<p class="sa-eyebrow">Reset · 3 of 3</p>{% endblock %}
+{% block heading %}Choose a new password{% endblock %}
+{% block lead %}<p class="sa-lead">For {{ email }}.</p>{% endblock %}
+{% block card %}
+{% include "admin/sign_in/_form_errors.html" %}
+<form method="post" novalidate data-password-checks data-email="{{ email }}">
+  {% csrf_token %}
+  {% include "admin/sign_in/_field.html" with field=form.password1 label="New password" eye=True %}
+  <div class="sa-meter" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  <p class="sa-meter-word" data-meter-word aria-live="polite"></p>
+  <ul class="sa-rules">
+    <li data-rule="length">At least 8 characters</li>
+    <li data-rule="mix">A letter and a number</li>
+    <li data-rule="email">Not the same as your email</li>
+  </ul>
+  {% include "admin/sign_in/_field.html" with field=form.password2 label="Confirm new password" eye=True %}
+  <p class="sa-small sa-match" data-match aria-live="polite"></p>
+  <p class="sa-small">Saving signs you out on every other device.</p>
+  <button type="submit" class="sa-button">Save new password</button>
+</form>
+{% endblock %}

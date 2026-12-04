@@ -1,18 +1,19 @@
-{% extends "admin/base_site.html" %}
-{# The admin's second step (build 06): a code from the authenticator app or a recovery code. #}
-
-{% block content %}
-<div id="content-main">
-  <p>Open your authenticator app and type the 6-digit code for Samwab.
-  Lost your phone? Type one of your 8-digit recovery codes instead.</p>
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_div }}
-    <div class="submit-row"><input type="submit" value="Continue" class="default"></div>
-  </form>
-  <form method="post" action="{% url 'admin:logout' %}">
-    {% csrf_token %}
-    <p><button type="submit" class="button">Log out</button></p>
-  </form>
-</div>
+{% extends "admin/sign_in/base.html" %}
+{# The admin's second step (build 06; design E32c): the app's code or a recovery code. #}
+{% block title %}Two-step login{% endblock %}
+{% block eyebrow %}<p class="sa-eyebrow">Two-step login</p>{% endblock %}
+{% block heading %}One more step.{% endblock %}
+{% block lead %}{% if recovery %}<p class="sa-lead">Type one of your 8-digit recovery codes. Each one works once.</p>{% else %}<p class="sa-lead">Open your authenticator app and type the 6-digit code for Samwab.</p>{% endif %}{% endblock %}
+{% block card %}
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if recovery %}{% include "admin/sign_in/_field.html" with field=form.code label="Recovery code" %}
+  {% else %}{% include "admin/sign_in/_field.html" with field=form.code label="Code" boxes=6 %}{% endif %}
+  <button type="submit" class="sa-button">Continue</button>
+</form>
+<p class="sa-links">{% if recovery %}<a class="sa-link" href="?next={{ request.GET.next|default:'/admin/'|urlencode }}">Use the app’s code instead</a>{% else %}Lost your phone? <a class="sa-link" href="?recovery=1&amp;next={{ request.GET.next|default:'/admin/'|urlencode }}">Use a recovery code</a>{% endif %}</p>
+<form method="post" action="{% url 'admin:logout' %}" class="sa-links">
+  {% csrf_token %}
+  <button type="submit" class="sa-text-button">Log out</button>
+</form>
 {% endblock %}

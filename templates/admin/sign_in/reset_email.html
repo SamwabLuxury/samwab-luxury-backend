@@ -1,0 +1,15 @@
+{% extends "admin/sign_in/base.html" %}
+{% block title %}Reset your password{% endblock %}
+{% block eyebrow %}<p class="sa-eyebrow">Reset · 1 of 3</p>{% endblock %}
+{% block heading %}Reset your password{% endblock %}
+{% block lead %}<p class="sa-lead">Enter the email you joined with. We’ll send a 6-digit code to it.</p>{% endblock %}
+{% block card %}
+{% if notice %}<p class="sa-alert" role="alert">{{ notice }}</p>{% endif %}
+{% include "admin/sign_in/_form_errors.html" %}
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% include "admin/sign_in/_field.html" with field=form.email label="Email" %}
+  <button type="submit" class="sa-button">Send code</button>
+</form>
+<p class="sa-links"><a class="sa-link" href="{% url 'admin:login' %}">Back to sign in</a></p>
+{% endblock %}

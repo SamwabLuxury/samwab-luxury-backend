@@ -39,6 +39,8 @@ class AdminTwoStepMiddleware:
             return None
         if path.startswith(reverse("two_step:verify")):
             return None  # the second-step pages themselves
+        if path.startswith(reverse("admin_reset:email")):
+            return None  # forgot password (build E32c)
         # Checked on every admin page, so a reset (lost phone) takes effect at once.
         if not selectors.has_two_step_login(user):
             return "two_step:setup"

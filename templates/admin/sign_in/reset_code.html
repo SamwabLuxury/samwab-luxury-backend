@@ -1,0 +1,27 @@
+{% extends "admin/sign_in/base.html" %}
+{% block title %}Check your email{% endblock %}
+{% block eyebrow %}<p class="sa-eyebrow">Reset · 2 of 3</p>{% endblock %}
+{% block heading %}Check your email{% endblock %}
+{% block lead %}<p class="sa-lead">If there’s an account for {{ email }}, we’ve sent a 6-digit code. It works for 10 minutes.</p>{% endblock %}
+{% block card %}
+<form method="post" novalidate id="code-form">
+  {% csrf_token %}
+  <div class="sa-field{% if form.errors or expired %} sa-field-error{% endif %}">
+    <label class="sa-label" for="{{ form.code.id_for_label }}">Code</label>
+    <div class="sa-code" data-code-boxes data-length="6">{{ form.code }}</div>
+    {% for error in form.code.errors %}<p class="sa-error">{{ error }}</p>{% endfor %}
+    {% if problem %}<p class="sa-error" role="alert">{{ problem }}</p>{% endif %}
+  </div>
+</form>
+<form method="post" class="sa-resend">
+  {% csrf_token %}
+  <input type="hidden" name="resend" value="1">
+  {% if wait %}
+  <p class="sa-small">Didn’t arrive? <span data-countdown="{{ wait }}">Send a new code in <span data-countdown-time>0:{{ wait|stringformat:"02d" }}</span></span><button type="submit" class="sa-text-button" data-countdown-button hidden>Send a new code</button></p>
+  {% else %}
+  <p class="sa-small">{% if not expired %}Didn’t arrive? {% endif %}<button type="submit" class="sa-text-button">Send a new code</button></p>
+  {% endif %}
+</form>
+<button type="submit" form="code-form" class="sa-button"{% if expired %} disabled{% endif %}>Continue</button>
+<p class="sa-links"><a class="sa-link" href="{% url 'admin:login' %}">Back to sign in</a><span aria-hidden="true"> · </span><a class="sa-link" href="{% url 'admin_reset:email' %}?email={{ email|urlencode }}">Use a different email</a></p>
+{% endblock %}
