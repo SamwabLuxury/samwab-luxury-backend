@@ -54,15 +54,17 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
 
     assert names == [
         "delete_old_request_keys",
+        "check_waiting_refunds",  # build E33 (payments starts before orders)
         "check_waiting_payments",
         "free_expired_holds",
         "send_waiting_confirmations",
         "send_waiting_shipped_emails",  # build E31
+        "send_waiting_refund_emails",  # build E33
     ]
 
 
 @override_settings(JOBS_SECRET=SECRET)
-def test_one_call_does_all_four(
+def test_one_call_does_them_all(
     client: Client, commits: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stale, _ = place_order(buyer("ada@example.com"), live_listing())
@@ -88,6 +90,7 @@ def test_one_call_does_all_four(
     assert response.json() == {
         "jobs": [
             {"job": "delete_old_request_keys", "status": "done", "counts": {"deleted": 1}},
+            {"job": "check_waiting_refunds", "status": "done", "counts": {"checked": 0, "left": 0}},
             {"job": "check_waiting_payments", "status": "done", "counts": {"checked": 2}},
             {"job": "free_expired_holds", "status": "done", "counts": {"freed": 1, "left": 0}},
             {
@@ -98,6 +101,11 @@ def test_one_call_does_all_four(
             },
             {
                 "job": "send_waiting_shipped_emails",
+                "status": "done",
+                "counts": {"sent": 0, "left": 0},
+            },
+            {
+                "job": "send_waiting_refund_emails",
                 "status": "done",
                 "counts": {"sent": 0, "left": 0},
             },
@@ -116,8 +124,10 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
 
     assert counts == [
         {"deleted": 0},
+        {"checked": 0, "left": 0},
         {"checked": 0},
         {"freed": 0, "left": 0},
+        {"sent": 0, "left": 0},
         {"sent": 0, "left": 0},
         {"sent": 0, "left": 0},
     ]
@@ -129,7 +139,7 @@ def test_running_twice_does_the_work_once(client: Client) -> None:
     expire_hold(stale)
 
     client.get(RUN)
-    second = client.get(RUN).json()["jobs"][2]
+    second = client.get(RUN).json()["jobs"][3]
 
     assert second["counts"] == {"freed": 0, "left": 0}
 

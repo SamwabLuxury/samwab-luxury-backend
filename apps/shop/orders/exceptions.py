@@ -126,3 +126,46 @@ class PieceNotInVaultError(ConflictError):
 class VideoLinkInvalidError(AppError):
     code = "video_link_invalid"
     message = "Please paste the video's full web address, as your browser shows it."
+
+
+# ---------- refunds from the admin (build E33) ----------
+
+
+class OrderNotRefundableError(ConflictError):
+    code = "order_not_refundable"
+    message = "Only a paid or shipped order can be refunded."
+
+
+class AlreadyRefundedError(ConflictError):
+    code = "already_refunded"
+    message = "Everything on this order has already been refunded."
+
+
+class NoPiecesChosenError(AppError):
+    code = "refund_pieces_required"
+    message = "Choose at least one piece to refund."
+
+
+class PieceAlreadyRefundedError(ConflictError):
+    code = "piece_already_refunded"
+    message = "A piece you chose has already been refunded."
+
+
+class RefundAmountInvalidError(AppError):
+    code = "refund_amount_invalid"
+    message = "Type an amount greater than zero and no more than what is left to refund."
+
+
+class RefundReasonRequiredError(AppError):
+    code = "refund_reason_required"
+    message = "Choose why you are refunding. For “Other”, add a note."
+
+
+class CannotRelistError(AppError):
+    code = "cannot_relist"
+    message = "This piece can't go back on sale: it is no longer in the vault."
+
+
+class NoPaymentToRefundError(ConflictError):
+    code = "no_payment_to_refund"
+    message = "This order has no completed payment to refund."

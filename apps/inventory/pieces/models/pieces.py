@@ -9,7 +9,9 @@ Three columns are projections of other records, not the truth:
 Until those builds exist, staff set the owner when they register a piece, and
 the statuses change only through ``services.move_custody`` and
 ``services.set_verification``, which follow the moves in ``state.py``.
-``current_location`` (a vault shelf) arrives with build 16.
+The vault shelf (``vault_shelf``, build E33) is typed by intake staff when a piece goes
+into the vault, and cleared when it leaves; custody events with sites come later
+(build 16).
 """
 
 from typing import Any
@@ -38,6 +40,9 @@ from apps.platform.core.models import BaseModel
 from apps.platform.core.money import DEFAULT_CURRENCY
 
 country_validator = RegexValidator(r"^[A-Z]{2}$", "Use the two-letter country code, such as US.")
+shelf_validator = RegexValidator(
+    r"^[A-Za-z0-9][A-Za-z0-9 -]{0,19}$", "Use letters, numbers, spaces and dashes, such as 14-B."
+)
 
 
 def known(field: str, choices: type[models.TextChoices], *, blank: bool = False) -> models.Q:
@@ -133,6 +138,13 @@ class Piece(BaseModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="pieces"
     )
     storage_free_until = models.DateTimeField(null=True, blank=True)
+    vault_shelf = models.CharField(
+        max_length=20,
+        blank=True,
+        validators=[shelf_validator],
+        help_text="Where it sits in the vault, such as 14-B. Shown to buyers as "
+        "\u201cVault 1 \u00b7 shelf 14-B\u201d; cleared when the piece leaves the vault.",
+    )
     materials = models.ManyToManyField(
         Material, through="PieceMaterial", blank=True, related_name="pieces"
     )

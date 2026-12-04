@@ -63,6 +63,15 @@ def paid_with(charge: Any) -> str:
     return WALLETS.get(kind, kind.replace("_", " ").capitalize())
 
 
+def _refund(refund: Any) -> ProviderRefund:
+    return ProviderRefund(
+        id=refund.id,
+        status=refund.status or "",
+        amount=Money(refund.amount, refund.currency.upper()),
+        failure_reason=getattr(refund, "failure_reason", None) or "",
+    )
+
+
 def _where_taxed(breakdown: list[dict[str, Any]]) -> tuple[str, Decimal | None]:
     """Where tax was charged (``"US-IL"``) and the percentage paid (``Decimal("10.25")``),
     from a Tax Calculation's ``tax_breakdown`` (build E29). Only rates that charged
@@ -228,11 +237,17 @@ class StripeProvider:
                 "stripe refund failed: %s (request %s)", failure.code, failure.request_id
             )
             raise PaymentProviderError() from failure
-        return ProviderRefund(
-            id=refund.id,
-            status=refund.status or "",
-            amount=Money(refund.amount, refund.currency.upper()),
-        )
+        return _refund(refund)
+
+    def get_refund(self, refund_id: str) -> ProviderRefund:
+        try:
+            refund = self._client.v1.refunds.retrieve(refund_id)
+        except stripe.StripeError as failure:
+            logger.warning(
+                "stripe refund read failed: %s (request %s)", failure.code, failure.request_id
+            )
+            raise PaymentProviderError() from failure
+        return _refund(refund)
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         if not self._webhook_secret:

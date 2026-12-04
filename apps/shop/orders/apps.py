@@ -14,6 +14,10 @@ class OrdersConfig(AppConfig):
 
         payments.listen(services.on_payment_update)
 
+        from apps.shop.orders import refunds
+
+        payments.listen_to_refunds(refunds.on_refund_update)
+
         from apps.platform.core import jobs
         from apps.shop.orders import jobs as order_jobs
 
@@ -21,6 +25,7 @@ class OrdersConfig(AppConfig):
         jobs.register("free_expired_holds", order_jobs.free_expired_holds)
         jobs.register("send_waiting_confirmations", order_jobs.send_waiting_confirmations)
         jobs.register("send_waiting_shipped_emails", order_jobs.send_waiting_shipped_emails)
+        jobs.register("send_waiting_refund_emails", order_jobs.send_waiting_refund_emails)
 
         from apps.shop.orders.permissions import ROLE_PERMISSIONS
         from apps.users.accounts.permissions import connect_role_permissions

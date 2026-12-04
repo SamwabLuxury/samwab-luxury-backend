@@ -126,8 +126,11 @@ def test_each_staff_role_holds_exactly_what_the_grant_files_say() -> None:
 
 
 def test_support_and_finance_only_look() -> None:
+    """Except one thing: finance refund orders from the admin (build E33)."""
     for role in (roles.SUPPORT, roles.FINANCE):
-        assert {code.split("_", 1)[0] for code in codes(role)} == {"view"}, role
+        allowed = {"view", "refund"} if role == roles.FINANCE else {"view"}
+        assert {code.split("_", 1)[0] for code in codes(role)} == allowed, role
+    assert {c for c in codes(roles.FINANCE) if c.startswith("refund")} == {"refund_order"}
 
 
 def test_nobody_but_a_superuser_reads_the_audit_log_yet() -> None:

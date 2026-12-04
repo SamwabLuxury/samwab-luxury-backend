@@ -1,0 +1,66 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+"Refund…" on the order list (build E33). The action is refund in
+apps/shop/orders/admin.py; the rules are in apps/shop/orders/refunds.py.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps">
+  {% if error %}<p class="samwab-import-error">{{ error }}</p>{% endif %}
+  {% component "unfold/components/card.html" with title="Order "|add:order.order_number %}
+    <ul class="samwab-steps-pieces">
+      <li>Paid: {{ paid }}</li>
+      <li>Left to refund: {{ left }}</li>
+      <li>Status: {{ order.get_status_display }}</li>
+    </ul>
+  {% endcomponent %}
+  {% if not refundable %}
+    {% component "unfold/components/card.html" with title="Nothing to refund" %}
+      <p class="samwab-import-hint">Only a paid or shipped order with money left on it can be refunded.</p>
+      <a href="" class="samwab-import-hint">Back to the orders</a>
+    {% endcomponent %}
+  {% else %}
+  {% component "unfold/components/card.html" with title="Refund" %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ action }}">
+      <input type="hidden" name="run" value="yes">
+      <input type="hidden" name="_selected_action" value="{{ order.pk }}">
+      <fieldset class="mb-4">
+        <legend class="font-semibold mb-2">What to refund</legend>
+        {% for value, label in scopes %}
+        <p><label><input type="radio" name="scope" value="{{ value }}" {% if typed.scope == value %}checked{% endif %}> {{ label }}</label></p>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="mb-4">
+        <legend class="font-semibold mb-2">Pieces (for &ldquo;Chosen pieces&rdquo;; the whole order refunds them all)</legend>
+        <table class="samwab-refund-pieces">
+          <thead><tr><th>Refund</th><th>Piece</th><th>Price</th><th>Afterwards</th></tr></thead>
+          <tbody>
+          {% for row in items %}
+            <tr>
+              <td><input type="checkbox" name="items" value="{{ row.item.pk }}" {% if row.item.pk|stringformat:"s" in typed.items %}checked{% endif %} aria-label="Refund {{ row.item.piece.title }}"></td>
+              <td>{{ row.item.piece.title }}</td>
+              <td>{{ row.price }}</td>
+              <td>{% if row.can_relist %}<label><input type="checkbox" name="relist" value="{{ row.item.pk }}" {% if row.item.pk|stringformat:"s" in typed.relist %}checked{% endif %}> Put back on sale once refunded</label>{% else %}Stays off the shop (it has left the vault){% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="samwab-import-hint">Unticked &ldquo;Put back on sale&rdquo; keeps the piece off the shop; publish it again by hand later.</p>
+      </fieldset>
+      <p><label>Amount, in dollars (only for &ldquo;An amount&rdquo;; at most {{ left }})<br><input type="text" name="amount" inputmode="decimal" value="{{ typed.amount }}" class="border rounded px-2 py-1 w-48"></label></p>
+      <p><label>Why<br><select name="reason" class="border rounded px-2 py-1 w-96">
+        <option value="">Choose a reason</option>
+        {% for value, label in reasons %}<option value="{{ value }}" {% if typed.reason == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label></p>
+      <p><label>Note for staff (needed for &ldquo;Other&rdquo;; the buyer never sees it)<br><textarea name="note" rows="3" maxlength="500" class="border rounded px-2 py-1 w-96">{{ typed.note }}</textarea></label></p>
+      <p class="samwab-import-hint">The money goes back to the card she paid with, through Stripe. Stripe may show it as pending for a while: the order changes, and she is emailed, once Stripe confirms. This cannot be undone.</p>
+      <button type="submit" class="samwab-import-go">Refund</button>
+      <a href="" class="samwab-import-hint">Cancel</a>
+    </form>
+  {% endcomponent %}
+  {% endif %}
+</div>
+{% endblock %}

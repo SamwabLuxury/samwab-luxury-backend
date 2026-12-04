@@ -1,0 +1,4 @@
+{% extends "emails/base.html" %}
+{% block content %}{% if first_name %}{{ first_name }}, we{% else %}We{% endif %}’ve refunded <strong style="color:#2b1712;">{{ amount }}</strong> to {% if paid_with %}your {{ paid_with }}{% else %}the card you paid with{% endif %}{% if titles %} for {% for title in titles %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}{{ title }}{% endfor %}{% endif %}.<br><br>
+Banks usually show it within 5 to 10 working days.<br><br>
+<span style="font-size:14px;">Questions? {% if support_email %}Reply to this email{% else %}Contact us from your account{% endif %} and quote {{ order.order_number }}.</span>{% endblock %}

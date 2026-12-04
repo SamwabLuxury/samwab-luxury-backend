@@ -78,3 +78,22 @@ class ShipmentStatus(models.TextChoices):
     DELIVERED = "delivered", "Delivered"
     EXCEPTION = "exception", "Problem in transit"
     RETURNED = "returned", "Returned"
+
+
+class RefundScope(models.TextChoices):
+    """What finance staff refund (build E33)."""
+
+    WHOLE = "whole", "The whole order (what is left of it)"
+    PIECES = "pieces", "Chosen pieces, with their share of the sales tax"
+    AMOUNT = "amount", "An amount, such as a goodwill gesture"
+
+
+class RefundReason(models.TextChoices):
+    """Why the money went back (build E33). Shown to the buyer as written here."""
+
+    CHANGED_MIND = "changed_mind", "Changed her mind"
+    NOT_AS_DESCRIBED = "not_as_described", "Not as described"
+    DAMAGED = "damaged", "Damaged"
+    CANNOT_SUPPLY = "cannot_supply", "We could not supply it"
+    GOODWILL = "goodwill", "A goodwill gesture"
+    OTHER = "other", "Other"
