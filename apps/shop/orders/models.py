@@ -23,6 +23,8 @@ from apps.shop.orders.enums import (
     DeliveryChoice,
     OrderKind,
     OrderStatus,
+    RefundReason,
+    RefundScope,
     ShipmentDirection,
     ShipmentStatus,
 )
@@ -93,7 +95,10 @@ class Order(BaseModel):
                 condition=models.Q(status__in=OrderStatus.values), name="orders_status_is_known"
             ),
         )
-        permissions = (("hand_over_order", "Can hand an order to the buyer's courier"),)
+        permissions = (
+            ("hand_over_order", "Can hand an order to the buyer's courier"),
+            ("refund_order", "Can refund an order, in whole or in part"),
+        )
 
     def __str__(self) -> str:
         return f"{self.order_number} · {self.status}"
@@ -123,6 +128,18 @@ class OrderItem(BaseModel):
     commission_minor = models.PositiveBigIntegerField(default=0)
     seller_share_minor = models.PositiveBigIntegerField()
     holds_listing = models.BooleanField(default=True, editable=False)
+    refund = models.ForeignKey(
+        "OrderRefund",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="items",
+        help_text="The refund that gave this piece's money back (build E33).",
+    )
+    relist_after_refund = models.BooleanField(
+        default=False, help_text="Put the piece back on sale once the refund is sent."
+    )
+    relisted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "order_items"
@@ -225,3 +242,48 @@ class Shipment(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.carrier} {self.tracking_number}".strip()
+
+
+class OrderRefund(BaseModel):
+    """Money given back on an order from the admin (build E33).
+
+    One row per refund staff make: the whole order, chosen pieces (``OrderItem.refund``
+    points here) or an amount. The money itself is a ``payments.Refund``; its status
+    (pending until Stripe confirms, decision D1) says whether the money has gone.
+    ``tax_minor`` is the part of ``amount_minor`` that was sales tax, for the books.
+    """
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="refunds")
+    money_back = models.OneToOneField(
+        "payments.Refund", on_delete=models.PROTECT, related_name="order_refund"
+    )
+    scope = models.CharField(max_length=10, choices=RefundScope.choices)
+    amount_minor = models.PositiveBigIntegerField()
+    tax_minor = models.PositiveBigIntegerField(default=0)
+    reason = models.CharField(max_length=30, choices=RefundReason.choices)
+    note = models.TextField(blank=True, help_text="For staff only; the buyer never sees it.")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    notice_sent_at = models.DateTimeField(
+        null=True, blank=True, help_text='When the "refund sent" email went out.'
+    )
+
+    class Meta:
+        db_table = "order_refunds"
+        ordering = ("order", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(amount_minor__gt=0), name="order_refunds_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(tax_minor__lte=models.F("amount_minor")),
+                name="order_refunds_tax_within_amount",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.order.order_number} · refund {self.money(self.amount_minor)}"
+
+    def money(self, minor: int) -> Money:
+        return Money(minor, self.order.currency)

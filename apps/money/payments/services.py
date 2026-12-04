@@ -116,11 +116,24 @@ def cancel_payment(payment: Payment) -> ProviderPayment:
     return seen
 
 
-def refund(payment: Payment, *, reason: str, by: User | None = None) -> Refund:
-    """Give the whole payment back. Safe to repeat: the key is per payment and reason."""
-    amount = Money(payment.amount_minor, payment.currency)
+def refund(
+    payment: Payment,
+    *,
+    reason: str,
+    by: User | None = None,
+    amount_minor: int | None = None,
+    key: str = "",
+) -> Refund:
+    """Give money back: the whole payment, or ``amount_minor`` of it (build E33).
+
+    Safe to repeat: the same ``key`` (default: per payment and reason) never refunds
+    twice. The provider may answer "pending"; ``refund_changed`` follows it later.
+    """
+    amount = Money(payment.amount_minor if amount_minor is None else amount_minor, payment.currency)
     done = get_provider().refund_payment(
-        payment.provider_payment_id, amount, idempotency_key=f"refund-{payment.pk}-{reason}"
+        payment.provider_payment_id,
+        amount,
+        idempotency_key=key or f"refund-{payment.pk}-{reason}",
     )
     found, _ = Refund.objects.get_or_create(
         provider_refund_id=done.id,
@@ -130,11 +143,70 @@ def refund(payment: Payment, *, reason: str, by: User | None = None) -> Refund:
             "currency": done.amount.currency,
             "reason": reason,
             "status": done.status,
+            "failure_reason": done.failure_reason[:255],
             "created_by": by,
         },
     )
     logger.warning("refunded %s for %s (%s)", amount, payment.provider_payment_id, reason)
     return found
+
+
+# ---------- refunds after they start (build E33) ----------
+
+RefundListener = Callable[[Refund], None]
+_refund_listeners: list[RefundListener] = []
+
+# Stripe's refund statuses that can still change.
+REFUND_STILL_MOVING = ("pending", "requires_action")
+
+
+def listen_to_refunds(listener: RefundListener) -> None:
+    """Call ``listener`` whenever one of our refunds changes status."""
+    if listener not in _refund_listeners:
+        _refund_listeners.append(listener)
+
+
+@transaction.atomic
+def refund_changed(provider_refund_id: str, *, source: str) -> Refund | None:
+    """Read the refund's current state from the provider and, if it moved, tell the
+    listeners. As with payments, the provider's answer decides, not the event."""
+    found = (
+        Refund.objects.select_for_update(of=("self",))
+        .filter(provider_refund_id=provider_refund_id)
+        .first()
+    )
+    if found is None:
+        return None
+    seen = get_provider().get_refund(provider_refund_id)
+    if seen.status == found.status:
+        return found
+    found.status = seen.status
+    found.failure_reason = seen.failure_reason[:255]
+    found.save(update_fields=["status", "failure_reason", "updated_at"])
+    logger.info("refund %s is %s (%s)", provider_refund_id, seen.status, source)
+    for listener in _refund_listeners:
+        listener(found)
+    return found
+
+
+def check_waiting_refunds(until: float) -> dict[str, int]:
+    """Ask the provider about refunds still on their way: catches a missed notice.
+    A job (every 5 minutes); a refund it cannot read now is tried on the next run."""
+    import time
+
+    checked = 0
+    waiting = Refund.objects.filter(status__in=REFUND_STILL_MOVING).order_by("id")
+    for row in waiting.values_list("provider_refund_id", flat=True)[:200]:
+        if time.monotonic() >= until:
+            break
+        try:
+            refund_changed(row, source="job")
+        except Exception:
+            logger.exception("refund %s: could not read it now", row)
+            continue
+        checked += 1
+    left = Refund.objects.filter(status__in=REFUND_STILL_MOVING).count()
+    return {"checked": checked, "left": left}
 
 
 def _without_secrets(data: Any) -> Any:
@@ -172,6 +244,11 @@ def handle_stripe_event(stored: StripeEvent) -> None:
         with transaction.atomic():
             if stored.type.startswith("payment_intent."):
                 payment_changed(
+                    stored.payload["data"]["object"]["id"], source=f"webhook {stored.id}"
+                )
+            elif stored.type.startswith(("refund.", "charge.refund.")):
+                # Build E33: a refund moved (refund.updated, refund.failed, ...).
+                refund_changed(
                     stored.payload["data"]["object"]["id"], source=f"webhook {stored.id}"
                 )
             stored.processed_at = timezone.now()

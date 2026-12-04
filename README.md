@@ -1167,7 +1167,16 @@ A person's own delivery addresses. Login is required; each person sees only thei
 - At most 20 addresses per account: the 21st is 422 `address_limit_reached`.
 - Bad fields are 400 `validation_error` naming each field.
 
-Changing and deleting addresses are not in the contract yet.
+Changing and removing an address (build E33):
+
+- `PATCH /api/v1/me/addresses/{id}/`: send only what changes; answers the address.
+  `"is_default": true` makes it the default instead of the old one;
+  `"is_default": false` on the default is 422 `default_address_needed` (choose
+  another address as the default instead).
+- `DELETE /api/v1/me/addresses/{id}/`: 204. If it was the default, her newest other
+  address becomes the default.
+- Someone else's address is 404. Orders keep their own copy of the address, so past
+  orders never change.
 
 ### Encrypted columns
 
@@ -1502,6 +1511,49 @@ Stripe and act on it inside the webhook request. If acting fails, the event keep
 the error (`last_error`, `attempts`) and the webhook answers 500, so Stripe sends
 it again. `client_secret` values are removed before events are stored.
 
+
+### Refunds from the admin (build E33)
+
+Finance staff (the `finance` role, permission `refund_order`) and superusers refund a
+paid or shipped order from the order list: tick it, choose **Refund…**.
+
+- **What:** the whole order (what is left of it), chosen pieces (each with its share
+  of the sales tax; the last pieces take whatever is left, so no cent is stranded),
+  or a typed amount such as a goodwill gesture (`$80`, `1,250.50`). A reason is
+  required (changed her mind, not as described, damaged, we could not supply it,
+  a goodwill gesture, other with a note). The note is for staff only.
+- **The pieces afterwards:** for each refunded piece, tick **Put back on sale once
+  refunded** to relist it at its last price (a new listing, live if nothing is
+  missing, else a draft), or leave it unticked to keep it off the shop. Only a piece
+  still in the vault can go back on sale.
+- **Pending until Stripe confirms** (decision D1): Stripe may answer "pending".
+  Then nothing else changes until it confirms, through the webhook (`refund.updated`,
+  `refund.failed`) or the 5-minute job `check_waiting_refunds`. When it does: the
+  pieces are let go (and relisted if ticked), the order becomes `refunded` once every
+  cent is back, and the buyer gets "You've been refunded $X" (Figma Email 06, button
+  **Back to My Vault**, setting `DJANGO_MY_VAULT_URL`; the job
+  `send_waiting_refund_emails` retries after a mail outage). A failed refund is logged
+  and shown on the order (**Refunds**: "Failed (reason)"); its pieces are free to
+  refund again.
+- **Safe to retry:** the refund's key is the order, its count and the amount, so a
+  repeat after a lost answer never refunds twice. If Stripe can't be reached nothing
+  is recorded and nothing is sent.
+- **Stripe dashboard:** add `refund.updated` and `refund.failed` to the webhook's
+  events. Until then the 5-minute job picks the change up.
+- **API:** the buyer's order answer has `refunds` (`amount`, `status` `pending`,
+  `sent` or `failed`, `reason`, `reason_label`, `listing_ids`, `created_at`) and
+  `refunded` (what has reached her). A part refund leaves the order `paid` or
+  `shipped`; the timeline gets `refunded` only when the whole order is.
+
+### My pieces (build E33)
+
+`GET /api/v1/me/pieces/` lists the pieces she bought and still has, newest first, for
+My Vault: `piece` (as in the shop, with `vault_location`), `order_id`,
+`order_number`, `listing_id`, `price`, `bought_at`, `where` (`in_vault`,
+`with_courier`, `delivered`), `where_label` ("In Vault 1 · shelf 14-B, kept for
+you") and `next_step` (`book_courier` until she books her courier, then
+`courier_booked`). Unpaid, cancelled and refunded pieces are not listed.
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -1530,7 +1582,10 @@ with the owner onboarding builds.
   `check_reference` (such as "E-48213"), both null until the piece is verified or
   when the piece's **Checked with** box is empty, and `custody_place` ("Illinois,
   USA", from the `DJANGO_VAULT_PLACE` setting) while the piece is in the vault, else
-  null. A drop's featured lot is its featured listing: show "Featured · 4 of 8" from
+  null. `vault_location` (build E33) is "Vault 1 · shelf 14-B" (the
+  `DJANGO_VAULT_NAME` setting and the shelf intake staff type in the piece's **Staff
+  only** box), "Vault 1" before a shelf is typed, and null outside the vault; the
+  shelf is cleared when the piece leaves. A drop's featured lot is its featured listing: show "Featured · 4 of 8" from
   its `lot_number` and the drop's `lot_count`.
 
   An unknown slug gives an empty list; a bad value (`?condition_min=mint`,
@@ -2029,6 +2084,10 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_SUPPORT_EMAIL` | optional | Where buyers' replies to order emails go, such as `care@samwabluxury.com`. Empty: no reply address |
 | `DJANGO_RETURNS_PAGE_URL` | optional | The "Returns" link in every email's footer, such as `https://samwabluxury.com/returns`. Empty: the link is left out |
 | `DJANGO_CONCIERGE_WHATSAPP_URL` | optional | The "Concierge on WhatsApp" link in every email's footer, such as `https://wa.me/<number>`. Empty: the link is left out |
+| `DJANGO_MY_VAULT_URL` | optional | The "refund sent" email's button. Default: `<DJANGO_FRONTEND_URL>/my-vault` |
+| `DJANGO_VAULT_NAME` | optional | The vault's name in "Vault 1 · shelf 14-B". Default: `Vault 1` |
+| `DJANGO_TRUSTED_PROXY_COUNT` | optional | Hops of `X-Forwarded-For` our own proxies write. Default 0 locally, 1 on the live site (Render) |
+| `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
 | `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | not used on Render | SMTP details, only for a host that allows SMTP. Render's free plan blocks SMTP ports, so the live site uses `RESEND_API_KEY` |
 | `RENDER_EXTERNAL_HOSTNAME`, `PORT`, `WEB_CONCURRENCY` | Render | Set by Render (the last by you): the public host name, the port Gunicorn listens on, the number of workers |
@@ -2041,7 +2100,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E32c, the admin's sign-in pages in the Figma design.
+Last build: E33, everything left before the owners' answers: refunds, addresses, My pieces, shelves, visitor addresses.
 
 ## Build history
 
@@ -2102,6 +2161,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E32a | 4 Dec 2026 | Account emails in Samwab's own words and look: the sign-up code, password reset code, "no account for this email" and "already have an account" emails get our subjects, wording and an HTML version in the Figma colours; links and the address shown come from `DJANGO_FRONTEND_URL` (samwabluxury.com), never the Render address the sign-in library printed; subject prefix removed |
 | E32b | 4 Dec 2026 | Every email in one design, from Figma "11 · Emails + WhatsApp": logo, the piece's photo, gold label, serif heading, dark button, label and value rows, sand footer and an inbox preview line, shared by order confirmed (now "Book your courier"), on its way, the mailing list confirmation, the drop announcement (with when list members and everyone else can buy) and the account emails; list emails get one-click unsubscribe headers and `POST /api/v1/mailing-list/one-click/<token>/`; new optional settings `DJANGO_RETURNS_PAGE_URL` and `DJANGO_CONCIERGE_WHATSAPP_URL` |
 | E32c | 4 Dec 2026 | The admin's sign-in pages in the Figma design, desktop and mobile (photo, S logo, cream card, the emails' colours): sign in with the shop's wording and an eye button, five wrong passwords lock an email for 15 minutes, forgot password in three steps through the main site's reset (same code email, same rules), the two-step pages with code boxes and a recovery-code switch, and a signed-out page |
+| E33 | 4 Dec 2026 | Everything left before the owners' answers. **Refunds from the admin** for finance staff and superusers: whole order, chosen pieces (with their tax share) or an amount; reason required; each piece back on sale or kept off; pending until Stripe confirms (webhook `refund.*`, job `check_waiting_refunds`); order `refunded` when every cent is back; "You've been refunded" email (job `send_waiting_refund_emails`); `refunds` and `refunded` on the order answer. **Addresses:** `PATCH` and `DELETE /api/v1/me/addresses/{id}/`. **My pieces:** `GET /api/v1/me/pieces/` for My Vault. **Vault shelf:** `vault_shelf` on pieces, `vault_location` ("Vault 1 · shelf 14-B") in the API. **Visitor addresses** behind Cloudflare and Render (`DJANGO_TRUSTED_PROXY_COUNT`, `DJANGO_PROXY_SECRET`), used by the audit log, legal acceptances and allauth's rate limits |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

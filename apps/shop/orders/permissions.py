@@ -10,7 +10,8 @@ from apps.users.accounts import roles
 from apps.users.accounts.permissions import Grants
 
 ROLE_PERMISSIONS: Grants = {
-    roles.SUPPORT: {"order": ("view",), "shipment": ("view",)},
-    roles.FINANCE: {"order": ("view",), "shipment": ("view",)},
+    roles.SUPPORT: {"order": ("view",), "shipment": ("view",), "orderrefund": ("view",)},
+    # Build E33: finance (and superusers) refund orders from the admin.
+    roles.FINANCE: {"order": ("view", "refund"), "shipment": ("view",), "orderrefund": ("view",)},
     roles.INTAKE_STAFF: {"order": ("view", "hand_over"), "shipment": ("view",)},
 }

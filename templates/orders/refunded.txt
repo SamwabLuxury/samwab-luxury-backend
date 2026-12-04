@@ -1,0 +1,6 @@
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, we{% else %}We{% endif %}’ve refunded {{ amount }} to {% if paid_with %}your {{ paid_with }}{% else %}the card you paid with{% endif %} for order {{ order.order_number }}.{% if titles %}
+{% for title in titles %}- {{ title }}
+{% endfor %}{% endif %}
+Banks usually show it within 5 to 10 working days.
+
+Questions? {% if support_email %}Reply to this email{% else %}Contact us from your account{% endif %} and quote {{ order.order_number }}.{% endblock %}

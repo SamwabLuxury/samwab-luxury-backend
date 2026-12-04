@@ -12,6 +12,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Max
 
+from apps.inventory.pieces.enums import CustodyStatus
 from apps.inventory.pieces.models import Media, Piece
 from apps.inventory.pieces.photos import PreparedPhoto
 from apps.inventory.pieces.state import CUSTODY, VERIFICATION
@@ -78,8 +79,14 @@ def _move(
 
 @transaction.atomic
 def move_custody(piece: Piece, *, to: str, by: User) -> Piece:
-    """Move a piece to its next custody status, such as from ``at_intake`` to ``in_vault``."""
-    return _move(piece, "custody_status", CUSTODY, to, verb="custody_moved", by=by)
+    """Move a piece to its next custody status, such as from ``at_intake`` to ``in_vault``.
+    A piece leaving the vault no longer has a shelf there (build E33)."""
+    moved = _move(piece, "custody_status", CUSTODY, to, verb="custody_moved", by=by)
+    if to != CustodyStatus.IN_VAULT and moved.vault_shelf:
+        moved.vault_shelf = ""
+        moved.save(update_fields=["vault_shelf", "updated_at"])
+        piece.vault_shelf = ""
+    return moved
 
 
 @transaction.atomic

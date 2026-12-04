@@ -17,13 +17,14 @@ from apps.shop.listings.models import Listing
 from apps.shop.orders import courier, selectors, services
 from apps.shop.orders.api.serializers import (
     CourierBookingSerializer,
+    MyPieceSerializer,
     OrderCreateSerializer,
     OrderSerializer,
     PaymentStepSerializer,
 )
 from apps.shop.orders.enums import OrderStatus
 from apps.shop.orders.exceptions import ReservationNotAvailableError
-from apps.shop.orders.models import Order
+from apps.shop.orders.models import Order, OrderItem
 from apps.users.accounts.models import User
 
 
@@ -164,3 +165,24 @@ class OrderCourierView(APIView):
         courier.book(order, by=user, **body.validated_data)
         fresh = selectors.order_for(user, id)
         return Response(OrderSerializer(fresh, context={"user": user, "request": request}).data)
+
+
+class MyPiecesView(ListAPIView):  # type: ignore[type-arg]
+    """The pieces she bought and still has, for My Vault (build E33)."""
+
+    serializer_class = MyPieceSerializer
+
+    def get_queryset(self) -> QuerySet[OrderItem]:
+        return selectors.my_pieces(_user(self.request))
+
+    @extend_schema(
+        summary="My pieces",
+        description="The pieces she bought and still has, newest first: where each one "
+        "is (`in_vault`, `with_courier`, `delivered`) and her next step "
+        "(`book_courier` while she has not booked her courier). A refunded piece is "
+        "not listed. Login required; anyone else's pieces are never shown.",
+        operation_id="me_pieces_list",
+        tags=["Orders"],
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

@@ -176,7 +176,7 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
         ),
         (
             "Staff only",
-            {"fields": ("serial_or_date_code", "hs_code", "storage_free_until")},
+            {"fields": ("vault_shelf", "serial_or_date_code", "hs_code", "storage_free_until")},
         ),
         (
             "Status",

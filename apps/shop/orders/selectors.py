@@ -3,7 +3,7 @@ from uuid import UUID
 from django.db.models import Prefetch, Q, QuerySet
 
 from apps.inventory.pieces.models import Media
-from apps.shop.orders.models import Order, OrderItem
+from apps.shop.orders.models import Order, OrderItem, OrderRefund
 from apps.users.accounts.models import User
 
 
@@ -33,5 +33,36 @@ def _with_details(orders: QuerySet[Order]) -> QuerySet[Order]:
         Prefetch("piece__photos", queryset=Media.objects.order_by("sort_order", "id"))
     )
     return orders.prefetch_related(
-        Prefetch("items", queryset=items.order_by("position")), "payments__refunds", "shipments"
+        Prefetch("items", queryset=items.order_by("position")),
+        "payments__refunds",
+        "shipments",
+        Prefetch(
+            "refunds",
+            queryset=OrderRefund.objects.select_related("money_back").prefetch_related("items"),
+        ),
+    )
+
+
+# Orders whose pieces are hers (paid for and not given back): build E33, My Vault.
+OWNED_STATUSES = ("paid", "shipped", "delivered", "buyer_confirming", "completed", "stored")
+
+
+def my_pieces(user: User) -> QuerySet[OrderItem]:
+    """The pieces she bought and still has, newest first (build E33). A refunded piece
+    drops out; one whose refund failed stays hers."""
+    refunded = Q(refund__isnull=False) & ~Q(refund__money_back__status__in=("failed", "canceled"))
+    return (
+        OrderItem.objects.filter(order__buyer=user, order__status__in=OWNED_STATUSES)
+        .exclude(refunded)
+        .select_related(
+            "order",
+            "piece__brand",
+            "piece__category",
+            "piece__product_model",
+            "piece__passport",
+        )
+        .prefetch_related(
+            Prefetch("piece__photos", queryset=Media.objects.order_by("sort_order", "id")),
+            Prefetch("order__shipments"),
+        )
     )

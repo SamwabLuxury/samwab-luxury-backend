@@ -32,6 +32,8 @@ class FakeProvider:
         self.refunds: dict[str, ProviderRefund] = {}
         self._by_key: dict[str, str] = {}
         self.fail_next = False
+        # What a new refund says first (build E33): Stripe often answers "pending".
+        self.refund_status_next = "succeeded"
         # Sales tax (E22): rates in basis points by "US-IL" (country and state) or
         # "NG" (country); anywhere else 0, as Stripe Tax answers where there is no
         # registration. Tests set ``tax_location_invalid_next`` to act as an address
@@ -147,9 +149,22 @@ class FakeProvider:
         self, payment_id: str, amount: Money, *, idempotency_key: str
     ) -> ProviderRefund:
         self._maybe_fail()
-        refund = ProviderRefund(id=f"re_fake_{idempotency_key}", status="succeeded", amount=amount)
+        refund_id = f"re_fake_{idempotency_key}"
+        if refund_id in self.refunds:  # as Stripe: the same key gives the same refund
+            return self.refunds[refund_id]
+        refund = ProviderRefund(id=refund_id, status=self.refund_status_next, amount=amount)
         self.refunds[refund.id] = refund
         return refund
+
+    def get_refund(self, refund_id: str) -> ProviderRefund:
+        self._maybe_fail()
+        return self.refunds[refund_id]
+
+    def set_refund_status(self, refund_id: str, status: str, failure_reason: str = "") -> None:
+        """Act as Stripe changing a refund (tests): such as ``pending`` to ``succeeded``."""
+        self.refunds[refund_id] = replace(
+            self.refunds[refund_id], status=status, failure_reason=failure_reason
+        )
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         data = json.loads(body)
