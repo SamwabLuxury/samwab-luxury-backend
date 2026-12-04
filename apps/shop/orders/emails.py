@@ -14,11 +14,12 @@ from typing import Any
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.template.loader import render_to_string
 from django.utils import timezone
 
+from apps.platform.core import emails as core_emails
 from apps.shop.orders.enums import OrderStatus
 from apps.shop.orders.models import Order, Shipment
+from apps.shop.orders.tax_places import place_name
 
 logger = logging.getLogger(__name__)
 
@@ -29,30 +30,40 @@ def deliver(message: EmailMultiAlternatives) -> None:
 
 
 def render_confirmation(order: Order) -> tuple[str, str, str]:
-    """Subject, plain text and HTML of an order's confirmation."""
+    """Subject, plain text and HTML of an order's confirmation (Figma Email 01)."""
     payment = order.payments.filter(status="succeeded").exclude(paid_with="").first()
+    items = list(order.items.select_related("piece").order_by("position"))
+    rows = [{"label": item.piece.title, "value": order.money(item.price_minor)} for item in items]
+    if order.tax_minor:
+        where = f" · {place_name(order.tax_region)}" if order.tax_region else ""
+        rows.append({"label": f"Sales tax{where}", "value": order.money(order.tax_minor)})
+    paid_with = payment.paid_with if payment else ""
+    rows.append(
+        {
+            "label": f"Paid today · {paid_with}" if paid_with else "Paid today",
+            "value": order.money(order.total_minor),
+        }
+    )
     context: dict[str, Any] = {
         "order": order,
-        "lines": [
-            {"title": item.piece.title, "price": order.money(item.price_minor)}
-            for item in order.items.select_related("piece").order_by("position")
-        ],
-        "paid_with": payment.paid_with if payment else "",
+        "pieces": len(items),
         "first_name": order.buyer.first_name,
-        "tax": order.money(order.tax_minor) if order.tax_minor else None,
-        "total": order.money(order.total_minor),
-        "order_url": settings.ORDER_PAGE_URL.format(
-            order_id=order.pk, order_number=order.order_number
-        ),
-        "company": settings.COMPANY_LEGAL_NAME,
-        "support_email": settings.SUPPORT_EMAIL,
+        "preheader": f"Order {order.order_number} · paid. Book your courier on your order page.",
+        "eyebrow": f"Order {order.order_number}",
+        "heading": "Your order is confirmed.",
+        "hero_url": core_emails.photo_url(items[0].piece) if items else "",
+        "hero_alt": items[0].piece.title if items else "",
+        "button_url": _order_url(order),
+        "button_label": "Book your courier",
+        "rows": rows,
     }
     subject = f"Your Samwab order {order.order_number} is confirmed"
-    return (
-        subject,
-        render_to_string("orders/confirmation.txt", context),
-        render_to_string("orders/confirmation.html", context),
-    )
+    text, html = core_emails.render("orders/confirmation", context)
+    return subject, text, html
+
+
+def _order_url(order: Order) -> str:
+    return str(settings.ORDER_PAGE_URL.format(order_id=order.pk, order_number=order.order_number))
 
 
 def send_confirmation(order_id: Any) -> bool:
@@ -110,27 +121,32 @@ def unsent_confirmations() -> Any:
 
 
 def render_shipped(shipment: Shipment) -> tuple[str, str, str]:
-    """Subject, plain text and HTML of the "on its way" email."""
+    """Subject, plain text and HTML of the "on its way" email (Figma Email 02's frame)."""
     order = shipment.order
+    items = list(order.items.select_related("piece").order_by("position"))
     context: dict[str, Any] = {
         "order": order,
         "shipment": shipment,
-        "titles": [
-            item.piece.title for item in order.items.select_related("piece").order_by("position")
-        ],
         "first_name": order.buyer.first_name,
-        "order_url": settings.ORDER_PAGE_URL.format(
-            order_id=order.pk, order_number=order.order_number
-        ),
-        "company": settings.COMPANY_LEGAL_NAME,
-        "support_email": settings.SUPPORT_EMAIL,
+        "titles": [item.piece.title for item in items],
+        "preheader": f"Order {order.order_number} was handed to your courier today.",
+        "eyebrow": f"Order {order.order_number}",
+        "heading": "Your order is on its way.",
+        "hero_url": core_emails.photo_url(items[0].piece) if items else "",
+        "hero_alt": items[0].piece.title if items else "",
+        "button_url": _order_url(order),
+        "button_label": "Track the order",
+        "rows": [
+            {"label": "Courier", "value": shipment.carrier},
+            {"label": "Tracking number", "value": shipment.tracking_number},
+            {"label": "Collected by", "value": shipment.collected_by_name},
+            {"label": "Seal number", "value": shipment.seal_number},
+            {"label": "Hand-over", "value": "Filmed"},
+        ],
     }
     subject = f"Your Samwab order {order.order_number} is on its way"
-    return (
-        subject,
-        render_to_string("orders/shipped.txt", context),
-        render_to_string("orders/shipped.html", context),
-    )
+    text, html = core_emails.render("orders/shipped", context)
+    return subject, text, html
 
 
 def send_shipped_notice(shipment_id: Any) -> bool:

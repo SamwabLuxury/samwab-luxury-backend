@@ -195,6 +195,12 @@ HEADLESS_FRONTEND_URLS = {
 # sends the token to POST /api/v1/mailing-list/confirm/ or .../unsubscribe/.
 MAILING_LIST_CONFIRM_URL = f"{FRONTEND_URL}/mailing-list/confirm/{{token}}"
 MAILING_LIST_UNSUBSCRIBE_URL = f"{FRONTEND_URL}/mailing-list/unsubscribe/{{token}}"
+# One-click unsubscribe (RFC 8058) for list emails, build E32b: mail apps POST to it, so
+# it is the API's own address through the site's forwarding (not a web page).
+MAILING_LIST_ONE_CLICK_URL = f"{FRONTEND_URL}/api/v1/mailing-list/one-click/{{token}}/"
+# Footer links in every email (build E32b): shown only once the page exists.
+RETURNS_PAGE_URL = env("DJANGO_RETURNS_PAGE_URL", default="")
+CONCIERGE_WHATSAPP_URL = env("DJANGO_CONCIERGE_WHATSAPP_URL", default="")
 # The order confirmation email (E21): its "Track your order" link (the web app's order
 # page; {order_id} and {order_number} are filled in) and the company's legal name
 # (the lead, 26 Nov: "SAMWAB Luxury, LLC", Illinois).

@@ -407,14 +407,15 @@ def test_an_email_that_fails_is_counted_and_the_others_still_go(
     drop = make_drop("upcoming")
     member("ada@example.com")
     member("bisi@example.com")
-    real_send = mail.send_mail
+    real_send = mail.EmailMultiAlternatives.send
 
-    def bisi_bounces(subject: str, body: str, sender: str, to: list[str], **kw: Any) -> int:
-        if to == ["bisi@example.com"]:
+    def bisi_bounces(message: Any, fail_silently: bool = False) -> int:
+        if message.to == ["bisi@example.com"]:
             raise OSError("mailbox unavailable")
-        return real_send(subject, body, sender, to, **kw)
+        return int(real_send(message, fail_silently))
 
-    monkeypatch.setattr("apps.users.mailing_list.services.send_mail", bisi_bounces)
+    # E32b: list emails are sent as designed emails, so the bounce is at the send itself.
+    monkeypatch.setattr("django.core.mail.EmailMultiAlternatives.send", bisi_bounces)
 
     sent, failed = services.announce_drop(drop, by=make_admin())
 

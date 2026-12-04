@@ -1,6 +1,7 @@
 {% extends "account/email/base_message.html" %}
+{% block preheader %}Here is your code to finish creating your Samwab account. It works for 15 minutes.{% endblock %}
 {% block title %}Your Samwab sign-up code{% endblock %}
-{% block heading %}Your sign-up code{% endblock %}
+{% block heading %}Your sign-up code.{% endblock %}
 {% block content %}
 Here is your code to finish creating your Samwab account:
 {% include "account/email/code_block.html" %}

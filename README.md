@@ -990,6 +990,22 @@ never use allauth's `current_site`, which through the site's forwarding is the R
 address. `ACCOUNT_EMAIL_SUBJECT_PREFIX` is empty: each subject is written in full. A
 test fails if a server address ever appears in an account email.
 
+**Every email in one design (build E32b)**, from Figma "11 · Emails + WhatsApp": the
+S monogram and SAMWAB wordmark, the piece's photo (when it has a Cloudinary link), a
+small gold label, a serif heading, a line or two, a dark button, label and value rows,
+and a sand footer with the logo, "Track an order" (plus "Returns" and "Concierge on
+WhatsApp" once `DJANGO_RETURNS_PAGE_URL` and `DJANGO_CONCIERGE_WHATSAPP_URL` are set)
+and "Passports only open on samwabluxury.com…". Each email also has an inbox preview
+line. The frame is `templates/emails/base.html` and `base.txt`; the helpers are in
+`apps/platform/core/emails.py` (`site_context`, `photo_url`, `render`, `compose`).
+It is used by: order confirmed ("Book your courier"), on its way, the mailing list
+confirmation, the drop announcement, and the account emails above. List emails also
+carry `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
+headers (Gmail and Yahoo require them of bulk senders); the mail app POSTs to
+`/api/v1/mailing-list/one-click/<token>/`, which unsubscribes without a sign-in and
+is left out of the API schema. Figma's emails for "buyer to verify", "return
+started", "claim received" and "refund sent" come with the builds that send them.
+
 **Two-step login** (allauth.mfa, build 06): an authenticator app's 6-digit code, or
 one of 10 one-time 8-digit recovery codes, after the password. Passkeys are off.
 Anyone may turn it on; staff must (the admin asks for it, see Try it).
@@ -1984,6 +2000,8 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_ORDER_PAGE_URL` | optional | The "Track your order" link in order emails; `{order_id}` and `{order_number}` are filled in. Default `<DJANGO_FRONTEND_URL>/account/orders/{order_id}` |
 | `DJANGO_COMPANY_LEGAL_NAME` | optional | The company's legal name, at the foot of order emails. Default `SAMWAB Luxury, LLC` |
 | `DJANGO_SUPPORT_EMAIL` | optional | Where buyers' replies to order emails go, such as `care@samwabluxury.com`. Empty: no reply address |
+| `DJANGO_RETURNS_PAGE_URL` | optional | The "Returns" link in every email's footer, such as `https://samwabluxury.com/returns`. Empty: the link is left out |
+| `DJANGO_CONCIERGE_WHATSAPP_URL` | optional | The "Concierge on WhatsApp" link in every email's footer, such as `https://wa.me/<number>`. Empty: the link is left out |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
 | `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | not used on Render | SMTP details, only for a host that allows SMTP. Render's free plan blocks SMTP ports, so the live site uses `RESEND_API_KEY` |
 | `RENDER_EXTERNAL_HOSTNAME`, `PORT`, `WEB_CONCURRENCY` | Render | Set by Render (the last by you): the public host name, the port Gunicorn listens on, the number of workers |
@@ -1996,7 +2014,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E32a, account emails in Samwab's own words and look.
+Last build: E32b, every email in one design (Figma 11).
 
 ## Build history
 
@@ -2055,6 +2073,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E30 | 3 Dec 2026 | Jobs that run every 5 minutes: a secret address `GET /api/v1/jobs/run/<secret>/` (setting `DJANGO_JOBS_SECRET`, check `core.E002`; not in the API schema) called by a free UptimeRobot monitor runs every registered job within `DJANGO_JOBS_SECONDS`: delete old request keys, check waiting payments with Stripe, free expired checkout holds, send held-back confirmation emails; each says what it did |
 | E31 | 3 Dec 2026 | After payment: the buyer's courier booking (`PUT /api/v1/orders/{id}/courier/`, the contract's `CourierBooking`) and the staff hand-over in the admin ("Hand to the courier…": agent checked against the booking, seal number, tracking, note, video link), which moves every piece out of the vault and the order to `shipped`, with an "on its way" email (retried by the jobs); new `shipments` table (migration `orders.0009`), `courier` on the order answer, `orders.hand_over_order` for intake staff |
 | E32a | 4 Dec 2026 | Account emails in Samwab's own words and look: the sign-up code, password reset code, "no account for this email" and "already have an account" emails get our subjects, wording and an HTML version in the Figma colours; links and the address shown come from `DJANGO_FRONTEND_URL` (samwabluxury.com), never the Render address the sign-in library printed; subject prefix removed |
+| E32b | 4 Dec 2026 | Every email in one design, from Figma "11 · Emails + WhatsApp": logo, the piece's photo, gold label, serif heading, dark button, label and value rows, sand footer and an inbox preview line, shared by order confirmed (now "Book your courier"), on its way, the mailing list confirmation, the drop announcement (with when list members and everyone else can buy) and the account emails; list emails get one-click unsubscribe headers and `POST /api/v1/mailing-list/one-click/<token>/`; new optional settings `DJANGO_RETURNS_PAGE_URL` and `DJANGO_CONCIERGE_WHATSAPP_URL` |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

@@ -1,0 +1,19 @@
+{% autoescape off %}{% block eyebrow %}{% if eyebrow %}{{ eyebrow }}
+{% endif %}{% endblock %}{% block heading %}{{ heading }}{% endblock %}
+
+{% block content %}{% endblock %}
+{% if button_url %}
+{{ button_label }}: {{ button_url }}
+{% endif %}{% if rows %}
+{% for row in rows %}{{ row.label }}: {{ row.value }}
+{% endfor %}{% endif %}
+Track an order: {{ orders_url }}{% if returns_url %}
+Returns: {{ returns_url }}{% endif %}{% if concierge_url %}
+Concierge on WhatsApp: {{ concierge_url }}{% endif %}
+
+Samwab
+{{ company }} · {{ site_name }}
+Passports only open on {{ site_name }}. Samwab Luxury is not affiliated with any house whose pieces we sell.{% if unsubscribe_url %}
+
+You get this because you joined the Samwab list. Unsubscribe: {{ unsubscribe_url }}{% endif %}
+{% endautoescape %}

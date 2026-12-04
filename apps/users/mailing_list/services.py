@@ -4,11 +4,10 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
-from django.template.loader import render_to_string
 from django.utils import timezone
 
+from apps.platform.core import emails
 from apps.users.mailing_list import tokens
 from apps.users.mailing_list.exceptions import InvalidLinkError
 from apps.users.mailing_list.models import ListMember, MemberStatus
@@ -42,20 +41,23 @@ def join(email: str, *, source: str = "") -> None:
 
 
 def _send_confirmation(email: str) -> bool:
-    links = {
+    """The "confirm you want the list" email, in the shared frame (build E32b)."""
+    days = settings.MAILING_LIST_CONFIRM_DAYS
+    context = {
         "confirm_url": settings.MAILING_LIST_CONFIRM_URL.format(token=tokens.confirm_token(email)),
         "unsubscribe_url": settings.MAILING_LIST_UNSUBSCRIBE_URL.format(
             token=tokens.unsubscribe_token(email)
         ),
-        "days": settings.MAILING_LIST_CONFIRM_DAYS,
+        "days": days,
+        "preheader": "List members see every drop 24 hours before everyone else.",
+        "eyebrow": "The Samwab list",
+        "heading": "Confirm you want the list.",
     }
+    context["button_url"], context["button_label"] = context["confirm_url"], "Confirm"
     try:
-        send_mail(
-            "Confirm you want the Samwab list",
-            render_to_string("mailing_list/confirm.txt", links),
-            settings.DEFAULT_FROM_EMAIL,
-            [email],
-        )
+        emails.compose(
+            "Confirm you want the Samwab list", "mailing_list/confirm", context, [email]
+        ).send()
     except Exception:  # a mail outage must not break the form; it is logged loudly
         logger.exception("mailing list: could not send the confirmation email")
         return False
@@ -96,22 +98,35 @@ def unsubscribe(token: str) -> ListMember:
     return member
 
 
-def email_members(subject: str, template: str, context: dict[str, object]) -> tuple[int, int]:
-    """One email to each confirmed member, each with its own unsubscribe link.
-
-    Returns (sent, failed). A failure is logged and the others still go.
+def email_members(
+    subject: str, template_prefix: str, context: dict[str, object]
+) -> tuple[int, int]:
+    """One email to each confirmed member, each with its own unsubscribe link and the
+    one-click unsubscribe headers mail apps look for (RFC 8058; Google requires them
+    for list mail). Returns (sent, failed). A failure is logged and the others still go.
     """
     sent = failed = 0
-    emails = ListMember.objects.filter(status=MemberStatus.CONFIRMED).values_list(
+    emails_to = ListMember.objects.filter(status=MemberStatus.CONFIRMED).values_list(
         "email", flat=True
     )
-    for email in emails.iterator():
-        unsubscribe_url = settings.MAILING_LIST_UNSUBSCRIBE_URL.format(
-            token=tokens.unsubscribe_token(email)
+    for email in emails_to.iterator():
+        token = tokens.unsubscribe_token(email)
+        one_click = settings.MAILING_LIST_ONE_CLICK_URL.format(token=token)
+        message = emails.compose(
+            subject,
+            template_prefix,
+            {
+                **context,
+                "unsubscribe_url": settings.MAILING_LIST_UNSUBSCRIBE_URL.format(token=token),
+            },
+            [email],
+            headers={
+                "List-Unsubscribe": f"<{one_click}>",
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            },
         )
-        body = render_to_string(template, {**context, "unsubscribe_url": unsubscribe_url})
         try:
-            send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [email])
+            message.send()
         except Exception:
             logger.exception("mailing list: could not send %r", subject)
             failed += 1
