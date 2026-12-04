@@ -74,3 +74,15 @@ class UnsubscribeView(PublicView):
         data = TokenSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         return Response(MemberSerializer(services.unsubscribe(data.validated_data["token"])).data)
+
+
+class OneClickUnsubscribeView(PublicView):
+    """One-click unsubscribe (RFC 8058), build E32b: the address in a list email's
+    ``List-Unsubscribe`` header. A mail app POSTs ``List-Unsubscribe=One-Click`` to it
+    with no cookies, so there is no sign-in and no CSRF check (the signed token in the
+    address is the proof). GET does nothing: mail scanners open links."""
+
+    @extend_schema(exclude=True)
+    def post(self, request: Request, token: str) -> Response:
+        services.unsubscribe(token)
+        return Response({"status": "unsubscribed"})

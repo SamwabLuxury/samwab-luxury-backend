@@ -231,7 +231,8 @@ def test_if_the_email_cannot_be_sent_the_join_still_answers_and_it_is_logged(
     def broken(*args: Any, **kwargs: Any) -> int:
         raise OSError("mail server down")
 
-    monkeypatch.setattr("apps.users.mailing_list.services.send_mail", broken)
+    # E32b: list emails are sent as designed emails, so the outage is at the send itself.
+    monkeypatch.setattr("django.core.mail.EmailMultiAlternatives.send", broken)
 
     response = join(client, "ada@example.com")
 

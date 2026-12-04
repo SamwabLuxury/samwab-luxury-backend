@@ -1,6 +1,7 @@
 {% extends "account/email/base_message.html" %}
+{% block preheader %}Someone tried to create a Samwab account with this email, but you already have one.{% endblock %}
 {% block title %}You already have a Samwab account{% endblock %}
-{% block heading %}You already have an account{% endblock %}
+{% block heading %}You already have an account.{% endblock %}
 {% block content %}
 Someone tried to create a Samwab account with <strong style="color:#2b1712;">{{ email }}</strong>, but this email already has one.<br><br>
 If it was you: open <a href="{{ site_url }}" style="color:#8a6a34;">{{ site_name }}</a>, choose <strong style="color:#2b1712;">Sign in</strong> and Sign in with your password. If you don't remember it, choose <strong style="color:#2b1712;">Forgot password</strong> and we'll email you a code.<br><br>

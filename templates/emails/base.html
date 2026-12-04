@@ -1,0 +1,37 @@
+{% comment %}
+The frame of every customer email (build E32b), from Figma "11 · Emails + WhatsApp":
+monogram and wordmark, the piece's photo, gold label, serif heading, message, dark
+button, rows, sand footer. Context: apps/platform/core/emails.py. Email clients need
+tables and inline styles; no web fonts (Georgia and Arial stand in for the design's).
+{% endcomment %}<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}{{ heading|default:"Samwab" }}{% endblock %}</title></head>
+<body style="margin:0;padding:0;background:#f7f2ea;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f7f2ea;">{% block preheader %}{{ preheader }}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f2ea;">
+  <tr><td align="center" style="padding:32px 16px;">
+    <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:1px solid #d9d0c1;">
+      <tr><td align="center" style="padding:28px 32px;">{% include "emails/logo.html" %}</td></tr>
+      {% if hero_url %}<tr><td style="padding:0;"><img src="{{ hero_url }}" alt="{{ hero_alt }}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>{% endif %}
+      <tr><td align="center" style="padding:32px 40px 0;font-family:'Courier New',Courier,monospace;font-size:13px;letter-spacing:0.05em;color:#8a6a34;">{% block eyebrow %}{{ eyebrow }}{% endblock %}</td></tr>
+      <tr><td align="center" style="padding:12px 40px 0;font-family:Georgia,'Times New Roman',serif;font-size:34px;line-height:1.2;color:#2b1712;">{% block heading %}{{ heading }}{% endblock %}</td></tr>
+      <tr><td align="center" style="padding:16px 48px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#4f4e49;">{% block content %}{% endblock %}</td></tr>
+      {% block button %}{% if button_url %}<tr><td align="center" style="padding:28px 40px 0;"><a href="{{ button_url }}" style="display:inline-block;background:#2b1712;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;text-decoration:none;padding:14px 28px;">{{ button_label }}</a></td></tr>{% endif %}{% endblock %}
+      {% if rows %}<tr><td style="padding:32px 64px 0;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#4f4e49;">
+          {% for row in rows %}<tr><td style="padding:12px 0;border-bottom:1px solid #d9d0c1;">{{ row.label }}</td><td align="right" style="padding:12px 0;border-bottom:1px solid #d9d0c1;font-family:'Courier New',Courier,monospace;color:#2b1712;">{{ row.value }}</td></tr>{% endfor %}
+        </table>
+      </td></tr>{% endif %}
+      {% block after %}{% endblock %}
+      <tr><td style="padding:40px 0 0;"></td></tr>
+      <tr><td align="center" style="background:#e8e0d2;padding:32px 40px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#4f4e49;">
+        {% include "emails/logo.html" %}<br><br>
+        <a href="{{ orders_url }}" style="color:#2b1712;text-decoration:none;">Track an order</a>{% if returns_url %} &nbsp;·&nbsp; <a href="{{ returns_url }}" style="color:#2b1712;text-decoration:none;">Returns</a>{% endif %}{% if concierge_url %} &nbsp;·&nbsp; <a href="{{ concierge_url }}" style="color:#2b1712;text-decoration:none;">Concierge on WhatsApp</a>{% endif %}<br>
+        <span style="font-size:12px;color:#8c857a;">Passports only open on {{ site_name }}. Samwab Luxury is not affiliated with any house whose pieces we sell.<br>{{ company }} · <a href="{{ site_url }}" style="color:#8c857a;">{{ site_name }}</a></span>
+        {% if unsubscribe_url %}<br><span style="font-size:12px;color:#8c857a;">You get this because you joined the Samwab list. <a href="{{ unsubscribe_url }}" style="color:#8c857a;">Unsubscribe</a></span>{% endif %}
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

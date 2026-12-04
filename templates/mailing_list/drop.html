@@ -1,0 +1,2 @@
+{% extends "emails/base.html" %}
+{% block content %}As a list member you can see and buy its pieces {{ early_hours }} hours before everyone else. Sign in with this email address.{% if drop.description %}<br><br>{{ drop.description|linebreaksbr }}{% endif %}{% endblock %}

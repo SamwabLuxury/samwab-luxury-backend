@@ -228,7 +228,7 @@ def test_the_confirmation_email_lists_every_piece_once(
     assert KELLY in message.body and ROLEX in message.body
     assert "$14,200" in message.body and "$8,900" in message.body
     assert "Paid today · Apple Pay: $23,100" in message.body
-    assert "collect your pieces" in message.body
+    assert "Your pieces are waiting in the vault" in message.body  # wording since E32b
     assert isinstance(message, EmailMultiAlternatives)
     html = str(message.alternatives[0][0])
     assert KELLY in html and ROLEX in html and "Paid today · Apple Pay" in html
@@ -240,7 +240,7 @@ def test_a_one_piece_order_still_reads_naturally(django_capture_on_commit_callba
     with django_capture_on_commit_callbacks(execute=True):
         stripe_says(order, "succeeded")
 
-    assert "collect your piece." in mail.outbox[0].body
+    assert "Your piece is waiting in the vault" in mail.outbox[0].body  # wording since E32b
     assert "Paid today · Visa" in mail.outbox[0].body
 
 

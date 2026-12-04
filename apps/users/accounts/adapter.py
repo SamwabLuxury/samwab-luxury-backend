@@ -1,8 +1,6 @@
 from typing import Any, ClassVar
-from urllib.parse import urlsplit
 
 from allauth.account.adapter import DefaultAccountAdapter
-from django.conf import settings
 from django.http import HttpRequest
 
 from apps.users.accounts.managers import normalise_email
@@ -92,16 +90,12 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]  # allauth ha
 
         Through the site's forwarding the API sees the Render address, and allauth's
         own templates printed it ("...an account on samwab-luxury-backnd.onrender.com").
-        Our templates in ``templates/account/email/`` use only these values.
+        Our templates in ``templates/account/email/`` use only these values, in the
+        frame every customer email shares (``apps/platform/core/emails.py``, E32b).
         """
-        site_url = settings.FRONTEND_URL.rstrip("/")
-        context = {
-            **context,
-            "site_url": site_url,
-            "site_name": urlsplit(site_url).netloc or site_url,
-            "company": settings.COMPANY_LEGAL_NAME,
-            "support_email": settings.SUPPORT_EMAIL,
-        }
+        from apps.platform.core.emails import site_context
+
+        context = {**site_context(), **context}
         super().send_mail(template_prefix, email, context)
 
     def clean_email(self, email: str) -> str:
