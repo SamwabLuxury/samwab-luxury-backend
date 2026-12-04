@@ -1,0 +1,5 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Someone tried to create a Samwab account with {{ email }}, but this email already has one.
+
+If it was you: open {{ site_url }}, choose "Sign in" and Sign in with your password. If you don't remember it, choose "Forgot password" and we'll email you a code.
+
+If it wasn't you, you can ignore this email: your account hasn't changed.{% endblock content %}

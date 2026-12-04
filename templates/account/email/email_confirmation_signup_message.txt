@@ -1,0 +1,7 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Here is your code to finish creating your Samwab account:
+
+{{ code }}
+
+Type it on the "Check your email" screen. It works for 15 minutes; asking for a new code stops this one working.
+
+If you didn't try to create a Samwab account, you can ignore this email: nothing happens without the code.{% endblock content %}

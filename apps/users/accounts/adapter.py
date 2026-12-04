@@ -1,6 +1,8 @@
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 from allauth.account.adapter import DefaultAccountAdapter
+from django.conf import settings
 from django.http import HttpRequest
 
 from apps.users.accounts.managers import normalise_email
@@ -84,6 +86,23 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]  # allauth ha
             email_codes.send(emailconfirmation.email_address.user, request)
         except AppError:
             return
+
+    def send_mail(self, template_prefix: str, email: str, context: dict[str, Any]) -> None:
+        """Every account email gets the site's own address and our name (build E32a).
+
+        Through the site's forwarding the API sees the Render address, and allauth's
+        own templates printed it ("...an account on samwab-luxury-backnd.onrender.com").
+        Our templates in ``templates/account/email/`` use only these values.
+        """
+        site_url = settings.FRONTEND_URL.rstrip("/")
+        context = {
+            **context,
+            "site_url": site_url,
+            "site_name": urlsplit(site_url).netloc or site_url,
+            "company": settings.COMPANY_LEGAL_NAME,
+            "support_email": settings.SUPPORT_EMAIL,
+        }
+        super().send_mail(template_prefix, email, context)
 
     def clean_email(self, email: str) -> str:
         """Store every email in lowercase, as the users table requires."""

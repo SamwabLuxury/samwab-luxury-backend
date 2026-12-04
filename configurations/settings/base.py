@@ -171,7 +171,9 @@ ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
 ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT = 600
 ACCOUNT_LOGIN_ON_PASSWORD_RESET = True
 
-ACCOUNT_EMAIL_SUBJECT_PREFIX = "Samwab: "
+# Account emails write their own full subjects ("Your Samwab sign-up code"), build E32a.
+# An empty prefix (not None, which would add the server's address) adds nothing.
+ACCOUNT_EMAIL_SUBJECT_PREFIX = ""
 
 # ---------- Two-step login (allauth.mfa, build 06) ----------
 # An authenticator app's 6-digit code (TOTP) or one of 10 one-time recovery codes,

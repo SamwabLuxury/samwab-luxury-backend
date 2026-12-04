@@ -57,7 +57,7 @@ def ada(client: Client) -> Client:
 def test_sign_up_emails_a_six_digit_code_not_a_link(ada: Client) -> None:
     [email] = mail.outbox
     assert email.to == ["ada@example.com"]
-    assert email.subject.startswith("Samwab: ")
+    assert email.subject == "Your Samwab sign-up code"  # our own subject since E32a
     assert len(last_code()) == 6
     assert "http" not in email.body
 
@@ -248,7 +248,7 @@ def test_verify_later_from_my_vault_after_signing_in_again(ada: Client) -> None:
 
 
 def test_the_code_email_uses_the_house_wording(ada: Client) -> None:
-    assert "Samwab Luxury" in mail.outbox[0].body
+    assert "SAMWAB Luxury, LLC" in mail.outbox[0].body  # the legal name since E32a
 
 
 def test_an_account_without_an_email_row_gets_one_when_it_verifies() -> None:
