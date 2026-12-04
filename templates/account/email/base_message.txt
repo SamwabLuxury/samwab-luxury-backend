@@ -1,6 +1,5 @@
-{% autoescape off %}Hello from Samwab Luxury.
+{% autoescape off %}{% block content %}{% endblock content %}
 
-{% block content %}{% endblock content %}
-
-Samwab Luxury
+Samwab
+{{ company }} · {{ site_name }}
 {% endautoescape %}

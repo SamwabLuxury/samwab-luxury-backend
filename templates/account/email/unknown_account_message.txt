@@ -1,0 +1,5 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Someone asked to reset the password for {{ email }}, but there's no Samwab account with this email.
+
+If it was you, maybe you signed up with another email. Or open {{ site_url }} and choose "Create an account" to join with this one.
+
+If it wasn't you, you can ignore this email.{% endblock content %}

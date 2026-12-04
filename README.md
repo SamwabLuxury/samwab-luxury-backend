@@ -978,6 +978,18 @@ password; build E26):
 7. While a code is waiting, allauth's `GET /_allauth/browser/v1/account/email` may
    list the address twice; use `email_verified` on `/me` instead.
 
+**Account emails (build E32a)** are ours, not the sign-in library's: plain text and
+HTML in the order emails' colours, in `templates/account/email/` (`base_message.txt`,
+`base_message.html`, `code_block.html`, then one `_subject.txt`, `_message.txt` and
+`_message.html` per email). Those that can go out: the sign-up code ("Your Samwab
+sign-up code"), the password reset code ("Your Samwab password reset code"), "No
+Samwab account for this email" (a reset for an unknown address) and "You already have
+a Samwab account". `AccountAdapter.send_mail` gives every one `site_url` and
+`site_name` (from `DJANGO_FRONTEND_URL`), `company` and `support_email`; the templates
+never use allauth's `current_site`, which through the site's forwarding is the Render
+address. `ACCOUNT_EMAIL_SUBJECT_PREFIX` is empty: each subject is written in full. A
+test fails if a server address ever appears in an account email.
+
 **Two-step login** (allauth.mfa, build 06): an authenticator app's 6-digit code, or
 one of 10 one-time 8-digit recovery codes, after the password. Passkeys are off.
 Anyone may turn it on; staff must (the admin asks for it, see Try it).
@@ -1984,7 +1996,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E31, after payment: the buyer's courier and the hand-over.
+Last build: E32a, account emails in Samwab's own words and look.
 
 ## Build history
 
@@ -2042,6 +2054,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E29 | 2 Dec 2026 | The Order confirmed page, as on Figma: the buyer's order answer gains `delivering_to` (the address as it was when she ordered, no phone; new orders keep the encrypted copy as JSON, older ones answer null) and `tax_details` (region, place in words, rate) read from Stripe Tax's `tax_breakdown` and kept on the order (`tax_region`, `tax_rate`, migration `orders.0008`); the admin order page shows "Sales tax charged in" |
 | E30 | 3 Dec 2026 | Jobs that run every 5 minutes: a secret address `GET /api/v1/jobs/run/<secret>/` (setting `DJANGO_JOBS_SECRET`, check `core.E002`; not in the API schema) called by a free UptimeRobot monitor runs every registered job within `DJANGO_JOBS_SECONDS`: delete old request keys, check waiting payments with Stripe, free expired checkout holds, send held-back confirmation emails; each says what it did |
 | E31 | 3 Dec 2026 | After payment: the buyer's courier booking (`PUT /api/v1/orders/{id}/courier/`, the contract's `CourierBooking`) and the staff hand-over in the admin ("Hand to the courier…": agent checked against the booking, seal number, tracking, note, video link), which moves every piece out of the vault and the order to `shipped`, with an "on its way" email (retried by the jobs); new `shipments` table (migration `orders.0009`), `courier` on the order answer, `orders.hand_over_order` for intake staff |
+| E32a | 4 Dec 2026 | Account emails in Samwab's own words and look: the sign-up code, password reset code, "no account for this email" and "already have an account" emails get our subjects, wording and an HTML version in the Figma colours; links and the address shown come from `DJANGO_FRONTEND_URL` (samwabluxury.com), never the Render address the sign-in library printed; subject prefix removed |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

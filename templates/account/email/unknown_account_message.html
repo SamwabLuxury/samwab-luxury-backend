@@ -1,0 +1,8 @@
+{% extends "account/email/base_message.html" %}
+{% block title %}No Samwab account for this email{% endblock %}
+{% block heading %}No account for this email{% endblock %}
+{% block content %}
+Someone asked to reset the password for <strong style="color:#2b1712;">{{ email }}</strong>, but there's no Samwab account with this email.<br><br>
+If it was you, maybe you signed up with another email. Or open <a href="{{ site_url }}" style="color:#8a6a34;">{{ site_name }}</a> and choose <strong style="color:#2b1712;">Create an account</strong> to join with this one.<br><br>
+If it wasn't you, you can ignore this email.
+{% endblock %}
