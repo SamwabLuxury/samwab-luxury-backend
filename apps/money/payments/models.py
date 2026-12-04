@@ -87,6 +87,9 @@ class Refund(BaseModel):
     reason = models.CharField(max_length=30)
     reverse_transfer = models.BooleanField(default=False)
     status = models.CharField(max_length=20)
+    failure_reason = models.CharField(
+        max_length=255, blank=True, help_text="Why the provider could not send it (build E33)."
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

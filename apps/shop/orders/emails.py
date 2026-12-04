@@ -1,4 +1,5 @@
-"""Order emails: the confirmation (build E21) and "on its way" (build E31).
+"""Order emails: the confirmation (build E21), "on its way" (build E31) and "refund
+sent" (build E33, Figma Email 06).
 
 Sent once per order, after the payment that makes it ``paid`` is saved
 (``transaction.on_commit``), so an email never goes out for a change that was rolled
@@ -18,7 +19,7 @@ from django.utils import timezone
 
 from apps.platform.core import emails as core_emails
 from apps.shop.orders.enums import OrderStatus
-from apps.shop.orders.models import Order, Shipment
+from apps.shop.orders.models import Order, OrderRefund, Shipment
 from apps.shop.orders.tax_places import place_name
 
 logger = logging.getLogger(__name__)
@@ -195,3 +196,88 @@ def unsent_shipped_notices() -> Any:
     return Shipment.objects.filter(shipped_at__isnull=False, notice_sent_at__isnull=True).order_by(
         "shipped_at", "id"
     )
+
+
+# ---------- "Refund sent" (build E33, Figma Email 06) ----------
+
+
+def render_refund(made: OrderRefund) -> tuple[str, str, str]:
+    """Subject, plain text and HTML of the "refund sent" email."""
+    order = made.order
+    amount = str(made.money(made.amount_minor))
+    pieces = [item.piece for item in made.items.select_related("piece").order_by("position")]
+    paid_with = made.money_back.payment.paid_with or "the card you paid with"
+    rows: list[dict[str, str]] = [{"label": "Piece", "value": piece.title} for piece in pieces]
+    rows += [
+        {"label": "Refunded", "value": amount},
+        {"label": "To", "value": paid_with},
+        {"label": "When it shows on your card", "value": "Usually 5 to 10 working days"},
+    ]
+    context: dict[str, Any] = {
+        "order": order,
+        "made": made,
+        "amount": amount,
+        "titles": [piece.title for piece in pieces],
+        "paid_with": made.money_back.payment.paid_with,
+        "first_name": order.buyer.first_name,
+        "preheader": f"We\u2019ve refunded {amount} for order {order.order_number}.",
+        "eyebrow": f"Refund \u00b7 order {order.order_number}",
+        "heading": "You\u2019ve been refunded.",
+        "hero_url": core_emails.photo_url(pieces[0]) if pieces else "",
+        "hero_alt": pieces[0].title if pieces else "",
+        "button_url": settings.MY_VAULT_URL,
+        "button_label": "Back to My Vault",
+        "rows": rows,
+    }
+    subject = f"You\u2019ve been refunded {amount}"
+    text, html = core_emails.render("orders/refunded", context)
+    return subject, text, html
+
+
+def send_refund_notice(refund_id: Any) -> bool:
+    """Send "refund sent" once the money has gone (Stripe said "succeeded"): claimed
+    first, released if the send fails (the jobs then retry). True when this call sent it."""
+    claimed = OrderRefund.objects.filter(
+        pk=refund_id, money_back__status="succeeded", notice_sent_at__isnull=True
+    ).update(notice_sent_at=timezone.now())
+    if not claimed:
+        return False
+    made = OrderRefund.objects.select_related("order__buyer", "money_back__payment").get(
+        pk=refund_id
+    )
+    subject, text, html = render_refund(made)
+    message = EmailMultiAlternatives(
+        subject,
+        text,
+        settings.DEFAULT_FROM_EMAIL,
+        [made.order.buyer.email],
+        reply_to=[settings.SUPPORT_EMAIL] if settings.SUPPORT_EMAIL else None,
+    )
+    message.attach_alternative(html, "text/html")
+    try:
+        deliver(message)
+    except Exception:  # a mail outage never undoes a refund; the jobs retry it
+        logger.exception(
+            "order %s: could not send the refund email; the jobs will try again",
+            made.order.order_number,
+        )
+        OrderRefund.objects.filter(pk=refund_id).update(notice_sent_at=None)
+        return False
+    return True
+
+
+def send_waiting_refund_notices(until: float | None = None) -> tuple[int, int]:
+    """Send every "refund sent" email a mail outage held back."""
+    sent = 0
+    for pk in list(unsent_refund_notices().values_list("pk", flat=True)):
+        if until is not None and time.monotonic() >= until:
+            break
+        sent += send_refund_notice(pk)
+    return sent, unsent_refund_notices().count()
+
+
+def unsent_refund_notices() -> Any:
+    """Refunds Stripe has sent whose email has not gone (oldest first)."""
+    return OrderRefund.objects.filter(
+        money_back__status="succeeded", notice_sent_at__isnull=True
+    ).order_by("id")

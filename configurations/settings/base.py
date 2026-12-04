@@ -66,10 +66,17 @@ LOCAL_APPS = [
 ]
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
+# Who the caller is behind the proxies (build E33, apps/platform/core/client_ip.py).
+# Hops of X-Forwarded-For written by our own proxies (1 on Render); 0 trusts none.
+TRUSTED_PROXY_COUNT = env.int("DJANGO_TRUSTED_PROXY_COUNT", default=0)
+# Shared with the shop's Cloudflare Worker, which then sends the visitor's address.
+PROXY_SECRET = env("DJANGO_PROXY_SECRET", default="")
+
 MIDDLEWARE = [
     # First in the list, so the request ID exists before anything else runs.
     "apps.platform.core.request_id.RequestIdMiddleware",
-    # The caller's IP address, for the audit log.
+    # The caller's IP address (behind Cloudflare and Render: build E33), before
+    # anything reads REMOTE_ADDR.
     "apps.platform.core.client_ip.ClientIpMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Serves the admin's CSS and JavaScript on the live site (WhiteNoise docs: right here).
@@ -199,6 +206,8 @@ MAILING_LIST_UNSUBSCRIBE_URL = f"{FRONTEND_URL}/mailing-list/unsubscribe/{{token
 # it is the API's own address through the site's forwarding (not a web page).
 MAILING_LIST_ONE_CLICK_URL = f"{FRONTEND_URL}/api/v1/mailing-list/one-click/{{token}}/"
 # Footer links in every email (build E32b): shown only once the page exists.
+# The buyer's My Vault page: the "refund sent" email's button (build E33).
+MY_VAULT_URL = env("DJANGO_MY_VAULT_URL", default=f"{FRONTEND_URL}/my-vault")
 RETURNS_PAGE_URL = env("DJANGO_RETURNS_PAGE_URL", default="")
 CONCIERGE_WHATSAPP_URL = env("DJANGO_CONCIERGE_WHATSAPP_URL", default="")
 # The order confirmation email (E21): its "Track your order" link (the web app's order
@@ -312,6 +321,8 @@ JOBS_SECONDS = env.float("DJANGO_JOBS_SECONDS", default=20.0)
 # Where the vault is, as the shop card says it: "Custody · Illinois, USA" (E28, the
 # lead on 2 Dec). Shown for pieces in the vault only.
 VAULT_PLACE = env("DJANGO_VAULT_PLACE", default="Illinois, USA")
+# The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
+VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 
 # Legal texts (apps/users/legal, build 11). A text asks for nothing until staff publish
 # it in the admin. Sign-up's "I agree" box accepts the first list, and ``next_steps``

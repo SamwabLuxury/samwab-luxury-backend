@@ -74,6 +74,14 @@ class MediaSerializer(serializers.ModelSerializer[Media]):
         return f"{media.piece.title}, {media.get_kind_display().lower()} {media.sort_order}"
 
 
+def vault_location(piece: Piece) -> str | None:
+    """ "Vault 1 · shelf 14-B" for a piece in the vault; None anywhere else."""
+    if piece.custody_status != CustodyStatus.IN_VAULT:
+        return None
+    vault = str(settings.VAULT_NAME)
+    return f"{vault} \u00b7 shelf {piece.vault_shelf}" if piece.vault_shelf else vault
+
+
 class PublicPieceSerializer(serializers.ModelSerializer[Piece]):
     brand = BrandSerializer()
     category = CategorySerializer()
@@ -103,6 +111,10 @@ class PublicPieceSerializer(serializers.ModelSerializer[Piece]):
     custody_place = serializers.SerializerMethodField(
         help_text='Where it is kept, for "Custody: Illinois, USA"; null unless it is in the vault.'
     )
+    vault_location = serializers.SerializerMethodField(
+        help_text='The vault and shelf, such as "Vault 1 \u00b7 shelf 14-B" (or "Vault 1" '
+        "before a shelf is typed); null unless it is in the vault (build E33)."
+    )
 
     class Meta:
         model = Piece
@@ -129,6 +141,7 @@ class PublicPieceSerializer(serializers.ModelSerializer[Piece]):
             "checked_with",
             "check_reference",
             "custody_place",
+            "vault_location",
         )
 
     @extend_schema_field(serializers.CharField(allow_null=True))
@@ -154,6 +167,10 @@ class PublicPieceSerializer(serializers.ModelSerializer[Piece]):
         if piece.custody_status != CustodyStatus.IN_VAULT:
             return None
         return str(settings.VAULT_PLACE) or None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_vault_location(self, piece: Piece) -> str | None:
+        return vault_location(piece)
 
     @extend_schema_field(LotRecordRowSerializer(many=True))
     def get_lot_record(self, piece: Piece) -> list[Row]:

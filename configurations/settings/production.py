@@ -25,6 +25,9 @@ if not FIELD_ENCRYPTION_KEYS or LOCAL_ONLY_ENCRYPTION_KEY in FIELD_ENCRYPTION_KE
     )
 
 # ---------- Payments ----------
+# Render's proxy writes the caller into X-Forwarded-For: believe that one hop (E33).
+TRUSTED_PROXY_COUNT = env.int("DJANGO_TRUSTED_PROXY_COUNT", default=1)
+
 # The live site always uses Stripe, with keys from Render's environment.
 PAYMENT_PROVIDER = "stripe"
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")

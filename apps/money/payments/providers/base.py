@@ -27,9 +27,13 @@ class ProviderPayment:
 
 @dataclass(frozen=True)
 class ProviderRefund:
+    """A refund as the provider sees it. Stripe's statuses: ``pending``,
+    ``requires_action``, ``succeeded``, ``failed`` or ``canceled`` (build E33)."""
+
     id: str
     status: str
     amount: Money
+    failure_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -110,6 +114,10 @@ class PaymentProvider(Protocol):
     def refund_payment(
         self, payment_id: str, amount: Money, *, idempotency_key: str
     ) -> ProviderRefund: ...
+
+    def get_refund(self, refund_id: str) -> ProviderRefund:
+        """The refund's current state (build E33)."""
+        ...
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         """Check the signature on the raw body and return the event, or raise

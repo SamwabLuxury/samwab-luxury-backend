@@ -1,9 +1,10 @@
 from typing import Any
 
+from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.inventory.pieces.api.serializers import PublicPieceSerializer
+from apps.inventory.pieces.api.serializers import PublicPieceSerializer, vault_location
 from apps.platform.core import policy
 from apps.platform.core.api.money import MoneySerializer
 from apps.shop.orders import address_copy
@@ -12,10 +13,11 @@ from apps.shop.orders.enums import (
     DeliveryChoice,
     OrderKind,
     OrderStatus,
+    RefundReason,
     ShipmentDirection,
     ShipmentStatus,
 )
-from apps.shop.orders.models import Order, OrderItem, Shipment
+from apps.shop.orders.models import Order, OrderItem, OrderRefund, Shipment
 from apps.shop.orders.tax_places import place_name
 from apps.users.addresses.models import Address
 
@@ -183,6 +185,41 @@ class OrderItemSerializer(serializers.ModelSerializer[OrderItem]):
         return data
 
 
+class OrderRefundSerializer(serializers.Serializer[OrderRefund]):
+    """Money given back on her order (build E33). ``status``: ``pending`` (Stripe is
+    sending it), ``sent`` or ``failed`` (staff will try again)."""
+
+    id = serializers.UUIDField()
+    amount = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    reason = serializers.ChoiceField(choices=RefundReason.choices)
+    reason_label = serializers.CharField(source="get_reason_display")
+    listing_ids = serializers.SerializerMethodField(
+        help_text="The pieces it was for; empty for an amount such as a goodwill gesture."
+    )
+    created_at = serializers.DateTimeField()
+
+    @extend_schema_field(MoneySerializer)
+    def get_amount(self, made: OrderRefund) -> dict[str, Any]:
+        return dict(MoneySerializer(made.money(made.amount_minor)).data)
+
+    @extend_schema_field(serializers.ChoiceField(choices=["pending", "sent", "failed"]))
+    def get_status(self, made: OrderRefund) -> str:
+        return refund_status(made.money_back.status)
+
+    @extend_schema_field(serializers.ListField(child=serializers.UUIDField()))
+    def get_listing_ids(self, made: OrderRefund) -> list[str]:
+        return [str(item.listing_id) for item in made.items.all()]
+
+
+def refund_status(provider_status: str) -> str:
+    if provider_status == "succeeded":
+        return "sent"
+    if provider_status in ("failed", "canceled"):
+        return "failed"
+    return "pending"
+
+
 class OrderSerializer(serializers.ModelSerializer[Order]):
     """One order for the pieces in her bag, paid once (build E27). The buyer sees
     ``tax`` and ``amount_due``; a seller sees only her own pieces, with her share."""
@@ -215,6 +252,12 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     return_window_ends_at = serializers.SerializerMethodField()
     buyer_confirmation_required = serializers.SerializerMethodField()
     timeline = serializers.SerializerMethodField()
+    refunds = serializers.SerializerMethodField(
+        help_text="Money given back on this order, oldest first (build E33); empty if none."
+    )
+    refunded = serializers.SerializerMethodField(
+        help_text="How much has reached her so far (refunds with status sent)."
+    )
 
     class Meta:
         model = Order
@@ -242,6 +285,8 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "return_window_ends_at",
             "buyer_confirmation_required",
             "cancel_reason",
+            "refunds",
+            "refunded",
             "timeline",
             "created_at",
         )
@@ -348,17 +393,32 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
                 steps.append((OrderStatus.SHIPPED, shipment.shipped_at))
         if order.cancelled_at:
             steps.append((OrderStatus.CANCELLED, order.cancelled_at))
-        for payment in order.payments.all():
-            steps += [(OrderStatus.REFUNDED, refund.created_at) for refund in payment.refunds.all()]
+        if order.status == OrderStatus.REFUNDED:
+            # One "refunded" step, when the last money went back (a part refund from the
+            # admin is listed in ``refunds``, not as a step: the order is still hers).
+            backs = [refund for payment in order.payments.all() for refund in payment.refunds.all()]
+            if backs:
+                steps.append((OrderStatus.REFUNDED, max(refund.updated_at for refund in backs)))
         when = serializers.DateTimeField()
         return [{"status": str(s), "at": when.to_representation(at)} for s, at in steps]
+
+    @extend_schema_field(OrderRefundSerializer(many=True))
+    def get_refunds(self, order: Order) -> list[dict[str, Any]]:
+        return [dict(OrderRefundSerializer(made).data) for made in order.refunds.all()]
+
+    @extend_schema_field(MoneySerializer)
+    def get_refunded(self, order: Order) -> dict[str, Any]:
+        sent = sum(
+            m.amount_minor for m in order.refunds.all() if m.money_back.status == "succeeded"
+        )
+        return self._money(order, sent)
 
     def to_representation(self, order: Order) -> dict[str, Any]:
         data: dict[str, Any] = super().to_representation(order)
         if not self._is_buyer(order):
             # A seller sees her pieces, not the buyer's tax, total or answers.
             buyer_only = ("subtotal", "tax", "tax_details", "total", "amount_due", "paid_with")
-            for name in (*buyer_only, "delivering_to", "courier"):
+            for name in (*buyer_only, "delivering_to", "courier", "refunds", "refunded"):
                 data.pop(name)
             data.pop("acquisition_source")
         return data
@@ -376,3 +436,56 @@ class PaymentStepSerializer(serializers.Serializer[dict[str, Any]]):
 
     order = OrderSerializer()
     payment = PaymentSerializer()
+
+
+class MyPieceSerializer(serializers.Serializer[OrderItem]):
+    """A piece she bought and still has (build E33), for My Vault.
+
+    ``where``: ``in_vault`` (paid; kept for her until her courier collects it),
+    ``with_courier`` (handed to her courier) or ``delivered``. ``next_step``:
+    ``book_courier`` (she has not booked one), ``courier_booked`` or ``none``."""
+
+    piece = PublicPieceSerializer()
+    order_id = serializers.UUIDField()
+    order_number = serializers.CharField(source="order.order_number")
+    listing_id = serializers.UUIDField()
+    price = serializers.SerializerMethodField(help_text="What she paid for it, before tax.")
+    bought_at = serializers.DateTimeField(source="order.paid_at")
+    where = serializers.SerializerMethodField()
+    where_label = serializers.SerializerMethodField(
+        help_text='In words, such as "In Vault 1 \u00b7 shelf 14-B, kept for you".'
+    )
+    next_step = serializers.SerializerMethodField()
+
+    @extend_schema_field(MoneySerializer)
+    def get_price(self, item: OrderItem) -> dict[str, Any]:
+        return dict(MoneySerializer(item.order.money(item.price_minor)).data)
+
+    @extend_schema_field(serializers.ChoiceField(choices=["in_vault", "with_courier", "delivered"]))
+    def get_where(self, item: OrderItem) -> str:
+        status = item.order.status
+        if status == OrderStatus.PAID:
+            return "in_vault"
+        if status == OrderStatus.SHIPPED:
+            return "with_courier"
+        return "delivered"
+
+    def get_where_label(self, item: OrderItem) -> str:
+        where = self.get_where(item)
+        if where == "in_vault":
+            place = vault_location(item.piece) or str(settings.VAULT_NAME)
+            return f"In {place}, kept for you"
+        if where == "with_courier":
+            return "With your courier"
+        return "Delivered"
+
+    @extend_schema_field(
+        serializers.ChoiceField(choices=["book_courier", "courier_booked", "none"])
+    )
+    def get_next_step(self, item: OrderItem) -> str:
+        if item.order.status != OrderStatus.PAID:
+            return "none"
+        booked = any(
+            s.direction == ShipmentDirection.VAULT_TO_BUYER for s in item.order.shipments.all()
+        )
+        return "courier_booked" if booked else "book_courier"
