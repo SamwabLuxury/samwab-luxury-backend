@@ -71,7 +71,8 @@ def verify(request: HttpRequest) -> HttpResponse:
         except two_step.TooManyWrongCodesError:
             form.add_error("code", TOO_MANY)
             status = 429
-    return _page(request, "admin/two_step/verify.html", "Two-step login", {"form": form}, status)
+    context = {"form": form, "recovery": request.GET.get("recovery") == "1"}
+    return _page(request, "admin/two_step/verify.html", "Two-step login", context, status)
 
 
 @never_cache
@@ -137,5 +138,7 @@ def _go(request: HttpRequest, page: str) -> HttpResponse:
 def _page(
     request: HttpRequest, template: str, title: str, context: dict[str, Any], status: int = 200
 ) -> HttpResponse:
-    full = {**admin.site.each_context(request), "title": title, **context}
+    from apps.users.accounts.admin_sign_in import brand
+
+    full = {**admin.site.each_context(request), "title": title, "brand": brand(), **context}
     return render(request, template, full, status=status)

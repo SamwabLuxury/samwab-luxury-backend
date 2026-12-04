@@ -1,0 +1,8 @@
+{# One labelled field. With eye=True the password can be shown; with boxes=N the code is typed in N boxes (sign-in.js). #}
+<div class="sa-field{% if field.errors %} sa-field-error{% endif %}">
+  <label class="sa-label" for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>
+  {% if boxes %}<div class="sa-code" data-code-boxes data-length="{{ boxes }}">{{ field }}</div>
+  {% elif eye %}<div class="sa-eye-wrap">{{ field }}<button type="button" class="sa-eye" data-eye aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button></div>
+  {% else %}{{ field }}{% endif %}
+  {% for error in field.errors %}<p class="sa-error" id="{{ field.id_for_label }}-error">{{ error }}</p>{% endfor %}
+</div>

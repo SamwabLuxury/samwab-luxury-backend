@@ -5,9 +5,15 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import URLPattern, URLResolver, include, path
 
+from apps.users.accounts import admin_sign_in
+
 urlpatterns: list[URLPattern | URLResolver] = [
     # The admin's second step (two-step login), before the admin so it is found first.
     path("admin/two-step/", include("apps.users.accounts.two_step_urls")),
+    # The admin's sign-in and sign-out in the Figma design, and forgot password (E32c).
+    path("admin/login/", admin_sign_in.sign_in, name="admin_sign_in"),
+    path("admin/logout/", admin_sign_in.sign_out, name="admin_sign_out"),
+    path("admin/reset-password/", include("apps.users.accounts.admin_sign_in_urls")),
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.platform.core.api.urls")),
     path("api/v1/", include("apps.users.accounts.api.urls")),
