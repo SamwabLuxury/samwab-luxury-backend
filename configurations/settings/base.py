@@ -310,6 +310,22 @@ COMPARABLE_SALES_SHOWN = 10
 # For now only the buyer's own courier; add "keep_in_vault" here to switch it on.
 DELIVERY_CHOICES_OFFERED = ["buyer_courier"]
 
+# The vault's address (build E34): shown to a buyer collecting in person once she has
+# paid, and used for her sales tax. Collecting in person is offered only when the
+# street, city and ZIP are all set (the owners: the vault is in Illinois).
+VAULT_ADDRESS = {
+    "line1": env("DJANGO_VAULT_ADDRESS_LINE1", default=""),
+    "line2": env("DJANGO_VAULT_ADDRESS_LINE2", default=""),
+    "city": env("DJANGO_VAULT_ADDRESS_CITY", default=""),
+    "region": env("DJANGO_VAULT_ADDRESS_STATE", default="IL"),
+    "postal_code": env("DJANGO_VAULT_ADDRESS_ZIP", default=""),
+    "country": "US",
+}
+# Opening hours shown with the address, such as "Mon to Fri, 10:00 to 17:00".
+VAULT_HOURS = env("DJANGO_VAULT_HOURS", default="")
+if VAULT_ADDRESS["line1"] and VAULT_ADDRESS["city"] and VAULT_ADDRESS["postal_code"]:
+    DELIVERY_CHOICES_OFFERED.append("collect_in_person")
+
 # Jobs that run every few minutes (apps/platform/core/jobs.py, build E30). Render's
 # free plan has no scheduler, so a monitor calls GET /api/v1/jobs/run/<JOBS_SECRET>/
 # every 5 minutes. Empty (the default) switches the address off. The secret must be
@@ -371,6 +387,9 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
         # Legal texts and consents (build 11): "kind" is also a photo's and a payment's field.
         "LegalDocumentKindEnum": "apps.users.legal.enums.DocumentKind",
         "ConsentKindEnum": "apps.users.legal.enums.ConsentKind",
+        # Build E34: a return's reason, beside a refund's and a cancellation's.
+        "ReturnReasonEnum": "apps.shop.orders.enums.ReturnReason",
+        "ReasonEnum": "apps.shop.orders.enums.RefundReason",  # E33 name, kept
     },
     "SERVE_INCLUDE_SCHEMA": False,
     # Anyone can read the API description for now. Reviewed in the security build.

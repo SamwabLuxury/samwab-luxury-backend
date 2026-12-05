@@ -54,7 +54,16 @@ from apps.users.accounts.models import User
 
 logger = logging.getLogger(__name__)
 
-REFUNDABLE = (OrderStatus.PAID, OrderStatus.SHIPPED)
+# Build E34 adds delivery and returns: a returned order is refunded here, and a
+# delivered or completed one can still get a goodwill refund.
+REFUNDABLE = (
+    OrderStatus.PAID,
+    OrderStatus.SHIPPED,
+    OrderStatus.DELIVERED,
+    OrderStatus.RETURN_REQUESTED,
+    OrderStatus.RETURNED,
+    OrderStatus.COMPLETED,
+)
 # Stripe's refund statuses that mean the money did not go (it can be tried again).
 NOT_SENT = ("failed", "canceled")
 SENT = "succeeded"
@@ -149,7 +158,10 @@ def _tax_share(order: Order, item: OrderItem) -> int:
 
 def can_relist(order: Order, item: OrderItem) -> bool:
     """A refunded piece can go back on sale only while it is still in the vault."""
-    return order.status == OrderStatus.PAID and item.piece.custody_status == CustodyStatus.IN_VAULT
+    return (
+        order.status in (OrderStatus.PAID, OrderStatus.RETURNED)
+        and item.piece.custody_status == CustodyStatus.IN_VAULT
+    )
 
 
 def refund_order(

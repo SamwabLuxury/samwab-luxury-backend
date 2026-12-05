@@ -14,10 +14,12 @@ from apps.shop.orders.enums import (
     OrderKind,
     OrderStatus,
     RefundReason,
+    ReturnReason,
+    ReturnStatus,
     ShipmentDirection,
     ShipmentStatus,
 )
-from apps.shop.orders.models import Order, OrderItem, OrderRefund, Shipment
+from apps.shop.orders.models import Order, OrderItem, OrderRefund, OrderReturn, Shipment
 from apps.shop.orders.tax_places import place_name
 from apps.users.addresses.models import Address
 
@@ -62,7 +64,133 @@ class OrderCreateSerializer(serializers.Serializer[None]):
             raise serializers.ValidationError(
                 {"shipping_address_id": "Choose one of your addresses for the courier."}
             )
+        if data["delivery_choice"] == DeliveryChoice.COLLECT_IN_PERSON:
+            data.pop("shipping_address", None)  # she collects it: taxed at the vault (E34)
         return data
+
+
+class CollectionBookingSerializer(serializers.Serializer[dict[str, Any]]):
+    """When she will come to the vault, and who will collect (build E34)."""
+
+    collection_at = serializers.DateTimeField(help_text="When she (or someone) will come.")
+    collector_name = serializers.CharField(
+        max_length=160, help_text="As on their photo ID: staff check it at the hand-over."
+    )
+
+
+class ReturnAskSerializer(serializers.Serializer[dict[str, Any]]):
+    """``POST /api/v1/orders/{id}/returns/`` (build E34, Figma "10 · Returns")."""
+
+    reason = serializers.ChoiceField(choices=ReturnReason.choices)
+    note = serializers.CharField(
+        max_length=2000,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="Needed for not_as_described: what is different, in a sentence or two.",
+    )
+    not_worn = serializers.BooleanField(required=False, default=False)
+    tag_attached = serializers.BooleanField(required=False, default=False)
+    all_included = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="For changed_mind all three must be true: unworn, tag on, everything back.",
+    )
+
+
+class ReturnRequestSerializer(serializers.Serializer[OrderReturn]):
+    """Her return (build E34)."""
+
+    reference = serializers.CharField(help_text="Write it on the parcel she sends back.")
+    reason = serializers.ChoiceField(choices=ReturnReason.choices)
+    reason_label = serializers.CharField()
+    status = serializers.ChoiceField(
+        choices=["started", "claim_sent", "declined", "checked"],
+        help_text="started: send it back; claim_sent: a person is looking; declined: the "
+        "sale stands; checked: back at the vault, the refund follows.",
+    )
+    note = serializers.CharField(allow_null=True, help_text="What she wrote.")
+    message = serializers.CharField(allow_null=True, help_text="Our answer to her claim.")
+    send_to = serializers.ListField(
+        child=serializers.CharField(),
+        allow_null=True,
+        help_text="The vault's address lines, while she should send it back.",
+    )
+    requested_at = serializers.DateTimeField()
+    decided_at = serializers.DateTimeField(allow_null=True)
+    checked_at = serializers.DateTimeField(allow_null=True)
+
+    def to_representation(self, made: OrderReturn) -> dict[str, Any]:
+        when = serializers.DateTimeField()
+        steps = {
+            "started": "started",
+            "claim_sent": "claim_sent",
+            "declined": "declined",
+            "checked": "checked",
+        }
+        address = None
+        if made.status == ReturnStatus.STARTED:
+            from apps.shop.orders.emails import vault_address_lines
+
+            address = vault_address_lines() or None
+
+        def at(value: Any) -> Any:
+            return when.to_representation(value) if value else None
+
+        return {
+            "reference": made.reference,
+            "reason": made.reason,
+            "reason_label": made.get_reason_display(),
+            "status": steps[made.status],
+            "note": made.note or None,
+            "message": made.message or None,
+            "send_to": address,
+            "requested_at": at(made.created_at),
+            "decided_at": at(made.decided_at),
+            "checked_at": at(made.checked_at),
+        }
+
+
+class CollectionSerializer(serializers.Serializer[Order]):
+    """Collecting in person at the vault (build E34)."""
+
+    vault = serializers.CharField()
+    address = serializers.ListField(
+        child=serializers.CharField(), allow_null=True, help_text="Shown once she has paid."
+    )
+    hours = serializers.CharField(allow_null=True)
+    status = serializers.ChoiceField(choices=["not_booked", "booked", "collected"])
+    collection_at = serializers.DateTimeField(allow_null=True)
+    collector_name = serializers.CharField(allow_null=True)
+    collected_at = serializers.DateTimeField(allow_null=True)
+
+    def to_representation(self, order: Order) -> dict[str, Any]:
+        from apps.shop.orders.emails import vault_address_lines
+
+        when = serializers.DateTimeField()
+        shipment = next(
+            (s for s in order.shipments.all() if s.direction == ShipmentDirection.VAULT_TO_BUYER),
+            None,
+        )
+        paid = order.status != OrderStatus.PENDING_PAYMENT and order.paid_at is not None
+        status = "not_booked"
+        if shipment is not None:
+            status = "collected" if shipment.collected_at else "booked"
+        return {
+            "vault": str(settings.VAULT_NAME),
+            "address": (vault_address_lines() or None) if paid else None,
+            "hours": settings.VAULT_HOURS or None,
+            "status": status,
+            "collection_at": (
+                when.to_representation(shipment.booked_collection_at) if shipment else None
+            ),
+            "collector_name": (shipment.booked_agent_name or None) if shipment else None,
+            "collected_at": (
+                when.to_representation(shipment.collected_at)
+                if shipment and shipment.collected_at
+                else None
+            ),
+        }
 
 
 class TimelineStepSerializer(serializers.Serializer[dict[str, Any]]):
@@ -249,7 +377,21 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     )
     reserved_until = serializers.SerializerMethodField()
     bring_in_deadline = serializers.SerializerMethodField()
-    return_window_ends_at = serializers.SerializerMethodField()
+    return_window_ends_at = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+        help_text="Until then she may ask to return it: 12 hours from delivery (E34).",
+    )
+    delivered_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    completed_at = serializers.DateTimeField(
+        read_only=True, allow_null=True, help_text="When the sale became final."
+    )
+    collection = serializers.SerializerMethodField(
+        help_text="Collecting in person at the vault; null for other delivery choices (E34)."
+    )
+    return_request = serializers.SerializerMethodField(
+        help_text="Her return, once she asks for one; null before (E34)."
+    )
     buyer_confirmation_required = serializers.SerializerMethodField()
     timeline = serializers.SerializerMethodField()
     refunds = serializers.SerializerMethodField(
@@ -283,6 +425,10 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "acquisition_source",
             "bring_in_deadline",
             "return_window_ends_at",
+            "delivered_at",
+            "completed_at",
+            "collection",
+            "return_request",
             "buyer_confirmation_required",
             "cancel_reason",
             "refunds",
@@ -335,6 +481,8 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
 
     @extend_schema_field(CourierSerializer(allow_null=True))
     def get_courier(self, order: Order) -> dict[str, Any] | None:
+        if order.delivery_choice != DeliveryChoice.BUYER_COURIER:
+            return None
         for shipment in order.shipments.all():  # prefetched
             if shipment.direction == ShipmentDirection.VAULT_TO_BUYER:
                 return CourierSerializer(shipment).data
@@ -376,9 +524,16 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     def get_bring_in_deadline(self, order: Order) -> None:
         return None  # house stock is already in the vault
 
-    @extend_schema_field(serializers.DateTimeField(allow_null=True))
-    def get_return_window_ends_at(self, order: Order) -> None:
-        return None  # starts at delivery (later build)
+    @extend_schema_field(CollectionSerializer(allow_null=True))
+    def get_collection(self, order: Order) -> dict[str, Any] | None:
+        if order.delivery_choice != DeliveryChoice.COLLECT_IN_PERSON:
+            return None
+        return dict(CollectionSerializer(order).data)
+
+    @extend_schema_field(ReturnRequestSerializer(allow_null=True))
+    def get_return_request(self, order: Order) -> dict[str, Any] | None:
+        made = getattr(order, "sent_back", None)
+        return dict(ReturnRequestSerializer(made).data) if made is not None else None
 
     def get_buyer_confirmation_required(self, order: Order) -> bool:
         return False
@@ -391,6 +546,15 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         for shipment in order.shipments.all():
             if shipment.shipped_at and shipment.direction == ShipmentDirection.VAULT_TO_BUYER:
                 steps.append((OrderStatus.SHIPPED, shipment.shipped_at))
+        if order.delivered_at:
+            steps.append((OrderStatus.DELIVERED, order.delivered_at))
+        made = getattr(order, "sent_back", None)
+        if made is not None:
+            steps.append((OrderStatus.RETURN_REQUESTED, made.created_at))
+            if made.checked_at:
+                steps.append((OrderStatus.RETURNED, made.checked_at))
+        if order.completed_at:
+            steps.append((OrderStatus.COMPLETED, order.completed_at))
         if order.cancelled_at:
             steps.append((OrderStatus.CANCELLED, order.cancelled_at))
         if order.status == OrderStatus.REFUNDED:
@@ -418,7 +582,15 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         if not self._is_buyer(order):
             # A seller sees her pieces, not the buyer's tax, total or answers.
             buyer_only = ("subtotal", "tax", "tax_details", "total", "amount_due", "paid_with")
-            for name in (*buyer_only, "delivering_to", "courier", "refunds", "refunded"):
+            hers = (
+                "delivering_to",
+                "courier",
+                "collection",
+                "return_request",
+                "refunds",
+                "refunded",
+            )
+            for name in (*buyer_only, *hers):
                 data.pop(name)
             data.pop("acquisition_source")
         return data
@@ -468,7 +640,7 @@ class MyPieceSerializer(serializers.Serializer[OrderItem]):
             return "in_vault"
         if status == OrderStatus.SHIPPED:
             return "with_courier"
-        return "delivered"
+        return "delivered"  # delivered, returning, or final
 
     def get_where_label(self, item: OrderItem) -> str:
         where = self.get_where(item)
@@ -480,11 +652,24 @@ class MyPieceSerializer(serializers.Serializer[OrderItem]):
         return "Delivered"
 
     @extend_schema_field(
-        serializers.ChoiceField(choices=["book_courier", "courier_booked", "none"])
+        serializers.ChoiceField(
+            choices=[
+                "book_courier",
+                "courier_booked",
+                "book_collection",
+                "collection_booked",
+                "none",
+            ]
+        )
     )
     def get_next_step(self, item: OrderItem) -> str:
         if item.order.status != OrderStatus.PAID:
             return "none"
+        if item.order.delivery_choice == DeliveryChoice.COLLECT_IN_PERSON:  # build E34
+            booked = any(
+                s.direction == ShipmentDirection.VAULT_TO_BUYER for s in item.order.shipments.all()
+            )
+            return "collection_booked" if booked else "book_collection"
         booked = any(
             s.direction == ShipmentDirection.VAULT_TO_BUYER for s in item.order.shipments.all()
         )

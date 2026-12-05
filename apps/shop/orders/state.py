@@ -13,8 +13,13 @@ ORDER = StateMachine(
     "order",
     {
         S.PENDING_PAYMENT: {S.PAID, S.CANCELLED},
-        S.PAID: {S.SHIPPED, S.REFUNDED},
-        S.SHIPPED: {S.REFUNDED},
+        S.PAID: {S.SHIPPED, S.DELIVERED, S.REFUNDED},  # delivered: collected in person (E34)
+        S.SHIPPED: {S.DELIVERED, S.REFUNDED},
+        # Build E34: 12 hours from delivery to ask for a return, then completed.
+        S.DELIVERED: {S.COMPLETED, S.RETURN_REQUESTED, S.REFUNDED},
+        S.RETURN_REQUESTED: {S.COMPLETED, S.RETURNED, S.REFUNDED},  # declined, or back
+        S.RETURNED: {S.REFUNDED},
+        S.COMPLETED: {S.REFUNDED},  # a goodwill refund later
         S.CANCELLED: {S.REFUNDED},
     },
 )

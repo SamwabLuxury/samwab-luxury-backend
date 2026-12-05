@@ -26,6 +26,8 @@ class OrdersConfig(AppConfig):
         jobs.register("send_waiting_confirmations", order_jobs.send_waiting_confirmations)
         jobs.register("send_waiting_shipped_emails", order_jobs.send_waiting_shipped_emails)
         jobs.register("send_waiting_refund_emails", order_jobs.send_waiting_refund_emails)
+        jobs.register("complete_after_return_window", order_jobs.complete_after_return_window)
+        jobs.register("send_waiting_return_emails", order_jobs.send_waiting_return_emails)
 
         from apps.shop.orders.permissions import ROLE_PERMISSIONS
         from apps.users.accounts.permissions import connect_role_permissions

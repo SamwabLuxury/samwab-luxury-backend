@@ -37,6 +37,8 @@ class Channel(models.TextChoices):
 class DeliveryChoice(models.TextChoices):
     BUYER_COURIER = "buyer_courier", "The buyer's courier collects it"
     KEEP_IN_VAULT = "keep_in_vault", "Keep it in the vault"
+    # Build E34 (the owners, 5 Dec): she comes to the Illinois vault herself.
+    COLLECT_IN_PERSON = "collect_in_person", "She collects it at the vault in person"
 
 
 class CancelReason(models.TextChoices):
@@ -97,3 +99,20 @@ class RefundReason(models.TextChoices):
     CANNOT_SUPPLY = "cannot_supply", "We could not supply it"
     GOODWILL = "goodwill", "A goodwill gesture"
     OTHER = "other", "Other"
+
+
+class ReturnReason(models.TextChoices):
+    """Why she sends it back (build E34, Figma "10 · Returns")."""
+
+    CHANGED_MIND = "changed_mind", "I\u2019ve changed my mind"
+    NOT_AS_DESCRIBED = "not_as_described", "It isn\u2019t as described"
+
+
+class ReturnStatus(models.TextChoices):
+    """Where a return is (build E34). A change of mind starts at once; a claim that it
+    isn't as described waits for a person to decide."""
+
+    STARTED = "started", "Return started: she sends it back"
+    CLAIM_SENT = "claim_sent", "Claim sent: a person is reading it"
+    DECLINED = "declined", "Claim declined: the piece stays hers"
+    CHECKED = "checked", "Back and checked at the vault: refund it"

@@ -98,6 +98,10 @@ def hand_over(
         raise AlreadyHandedOverError()
     if order.status != OrderStatus.PAID:
         raise CourierNotNeededYetError()
+    if order.delivery_choice == DeliveryChoice.COLLECT_IN_PERSON:  # build E34
+        raise CourierNotNeededYetError(
+            "She is collecting in person: use \u201cHand over in person\u2026\u201d."
+        )
     if shipment is None:
         raise NoCourierBookedError()
     agent, seal = " ".join(agent_name.split()), seal_number.strip()

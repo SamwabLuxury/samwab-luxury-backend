@@ -14,13 +14,15 @@ from apps.platform.core.exceptions import NotFoundError
 from apps.platform.core.money import Money
 from apps.platform.idempotency.api import idempotent
 from apps.shop.listings.models import Listing
-from apps.shop.orders import courier, selectors, services
+from apps.shop.orders import courier, delivery, returns, selectors, services
 from apps.shop.orders.api.serializers import (
+    CollectionBookingSerializer,
     CourierBookingSerializer,
     MyPieceSerializer,
     OrderCreateSerializer,
     OrderSerializer,
     PaymentStepSerializer,
+    ReturnAskSerializer,
 )
 from apps.shop.orders.enums import OrderStatus
 from apps.shop.orders.exceptions import ReservationNotAvailableError
@@ -165,6 +167,93 @@ class OrderCourierView(APIView):
         courier.book(order, by=user, **body.validated_data)
         fresh = selectors.order_for(user, id)
         return Response(OrderSerializer(fresh, context={"user": user, "request": request}).data)
+
+
+class OrderCollectionView(APIView):
+    @extend_schema(
+        summary="Book collecting in person",
+        description="When she will come to the vault and who will collect (build E34), for "
+        "an order with `delivery_choice` `collect_in_person` that is paid. Send it again to "
+        "change it until the hand-over. Errors: 409 `not_collecting_in_person`, 409 "
+        "`already_delivered`, 422 `collection_time_past`, 422 `collector_name_required`. "
+        "Staff check the collector's photo ID against the name at the hand-over; the order is "
+        "then `delivered` and the 12 hours to ask for a return start.",
+        operation_id="orders_collection",
+        tags=["Orders"],
+        request=CollectionBookingSerializer,
+        responses=OrderSerializer,
+    )
+    def put(self, request: Request, id: str) -> Response:
+        user = _user(request)
+        order = _her_order(user, id)
+        body = CollectionBookingSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        delivery.book_collection(order, by=user, **body.validated_data)
+        return _answer(user, id, request)
+
+
+class OrderConfirmDeliveryView(APIView):
+    @extend_schema(
+        summary="She says it arrived",
+        description="Her courier delivered the order (build E34): the order becomes "
+        "`delivered` and she has 12 hours (`return_window_ends_at`) to ask for a return; "
+        "after that the sale is final (`completed`). If she never presses it, staff record "
+        "the delivery from the courier's tracking. Errors: 409 `not_on_its_way` (not handed "
+        "to her courier yet), 409 `already_delivered`.",
+        operation_id="orders_confirm_delivery",
+        tags=["Orders"],
+        request=None,
+        responses=OrderSerializer,
+    )
+    def post(self, request: Request, id: str) -> Response:
+        user = _user(request)
+        delivery.confirm_delivery(_her_order(user, id), by=user)
+        return _answer(user, id, request)
+
+
+class OrderReturnView(APIView):
+    @extend_schema(
+        summary="Ask to return the order",
+        description='Within 12 hours of delivery (build E34, Figma "10 \u00b7 Returns"). '
+        "`changed_mind`: `not_worn`, `tag_attached` and `all_included` must all be true; "
+        "the return starts at once and she sends it back with her courier (the address "
+        "and the reference come in `return_request.send_to` and by email). "
+        "`not_as_described`: `note` says what is different; a person decides, and she is "
+        "emailed. Errors: 409 `not_delivered_yet`, 409 `return_window_closed`, 409 "
+        "`return_already_requested`, 422 `return_checks_required`, 422 "
+        "`return_note_required`. 201 with the order.",
+        operation_id="orders_return",
+        tags=["Orders"],
+        request=ReturnAskSerializer,
+        responses={201: OrderSerializer},
+    )
+    def post(self, request: Request, id: str) -> Response:
+        user = _user(request)
+        order = _her_order(user, id)
+        body = ReturnAskSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        returns.ask(
+            order,
+            by=user,
+            reason=data["reason"],
+            note=data["note"],
+            answers={name: data[name] for name in returns.CHECKS},
+        )
+        return _answer(user, id, request, status_code=201)
+
+
+def _her_order(user: User, id: str) -> Order:
+    order = selectors.order_for(user, id)
+    if order is None or order.buyer_id != user.pk:
+        raise NotFoundError()
+    return order
+
+
+def _answer(user: User, id: str, request: Request, status_code: int = 200) -> Response:
+    fresh = selectors.order_for(user, id)
+    data = OrderSerializer(fresh, context={"user": user, "request": request}).data
+    return Response(data, status=status_code)
 
 
 class MyPiecesView(ListAPIView):  # type: ignore[type-arg]

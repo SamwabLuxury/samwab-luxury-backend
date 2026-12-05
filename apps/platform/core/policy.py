@@ -14,8 +14,9 @@ from typing import Final
 # How long a reservation deposit holds a piece before the rest must be paid.
 RESERVATION_WINDOW: Final = timedelta(minutes=60)
 
-# How long a buyer has to ask for a return, counted from when she confirms receipt.
-RETURN_WINDOW: Final = timedelta(hours=24)
+# How long a buyer has to ask for a return, counted from delivery (the owners, 5 Dec
+# 2026: 12 hours from when the piece is delivered; build E34).
+RETURN_WINDOW: Final = timedelta(hours=12)
 
 # How long the money from a vault trade is held before the seller is paid.
 VAULT_TRADE_HOLDING_PERIOD: Final = timedelta(days=7)

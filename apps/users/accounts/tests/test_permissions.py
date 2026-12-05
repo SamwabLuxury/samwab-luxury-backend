@@ -126,11 +126,21 @@ def test_each_staff_role_holds_exactly_what_the_grant_files_say() -> None:
 
 
 def test_support_and_finance_only_look() -> None:
-    """Except one thing: finance refund orders from the admin (build E33)."""
+    """Except one thing each: finance refund orders (build E33); support decide a
+    "not as described" claim (build E34)."""
     for role in (roles.SUPPORT, roles.FINANCE):
-        allowed = {"view", "refund"} if role == roles.FINANCE else {"view"}
+        allowed = {"view", "refund"} if role == roles.FINANCE else {"view", "decide"}
         assert {code.split("_", 1)[0] for code in codes(role)} == allowed, role
     assert {c for c in codes(roles.FINANCE) if c.startswith("refund")} == {"refund_order"}
+    assert {c for c in codes(roles.SUPPORT) if c.startswith("decide")} == {"decide_return_order"}
+
+
+def test_intake_hand_over_deliver_and_check_returns_in() -> None:
+    """Build E34: the vault team record deliveries and take returns back in."""
+    mine = codes(roles.INTAKE_STAFF, "orders")
+    assert {"hand_over_order", "mark_delivered_order", "receive_return_order"} <= mine
+    assert "decide_return_order" not in mine
+    assert "refund_order" not in mine
 
 
 def test_nobody_but_a_superuser_reads_the_audit_log_yet() -> None:
