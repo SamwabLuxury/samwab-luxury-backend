@@ -60,6 +60,8 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "send_waiting_confirmations",
         "send_waiting_shipped_emails",  # build E31
         "send_waiting_refund_emails",  # build E33
+        "complete_after_return_window",  # build E34
+        "send_waiting_return_emails",  # build E34
     ]
 
 
@@ -109,6 +111,16 @@ def test_one_call_does_them_all(
                 "status": "done",
                 "counts": {"sent": 0, "left": 0},
             },
+            {
+                "job": "complete_after_return_window",
+                "status": "done",
+                "counts": {"completed": 0, "left": 0},
+            },
+            {
+                "job": "send_waiting_return_emails",
+                "status": "done",
+                "counts": {"sent": 0, "left": 0},
+            },
         ]
     }
     stale.refresh_from_db()
@@ -129,6 +141,8 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"freed": 0, "left": 0},
         {"sent": 0, "left": 0},
         {"sent": 0, "left": 0},
+        {"sent": 0, "left": 0},
+        {"completed": 0, "left": 0},
         {"sent": 0, "left": 0},
     ]
 

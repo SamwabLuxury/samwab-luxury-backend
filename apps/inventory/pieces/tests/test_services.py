@@ -100,12 +100,15 @@ def test_update_saves_changes_but_keeps_the_statuses(staff: User) -> None:
 
 
 def test_the_custody_path_from_the_data_model() -> None:
-    """with_owner, in_transit, at_intake, in_vault, in_transit, with_buyer."""
+    """with_owner, in_transit, at_intake, in_vault, then out to her and maybe back (E34).
+
+    in_vault -> with_buyer is collecting in person; with_buyer -> at_intake is a return.
+    """
     assert CUSTODY.next_states("with_owner") == ["in_transit"]
     assert CUSTODY.next_states("in_transit") == ["at_intake", "with_buyer"]
     assert CUSTODY.next_states("at_intake") == ["in_vault"]
-    assert CUSTODY.next_states("in_vault") == ["in_transit"]
-    assert CUSTODY.is_final("with_buyer")
+    assert CUSTODY.next_states("in_vault") == ["in_transit", "with_buyer"]
+    assert CUSTODY.next_states("with_buyer") == ["at_intake"]
 
 
 def test_verification_ends_verified_or_not_authentic() -> None:
@@ -126,7 +129,7 @@ def test_a_piece_walks_the_whole_custody_path(staff: User) -> None:
 
 @pytest.mark.parametrize(
     ("start", "target"),
-    [("with_owner", "in_vault"), ("in_vault", "with_buyer"), ("with_buyer", "in_transit")],
+    [("with_owner", "in_vault"), ("in_vault", "at_intake"), ("with_buyer", "in_transit")],
 )
 def test_a_piece_cannot_skip_a_step(staff: User, start: str, target: str) -> None:
     piece = make_piece()

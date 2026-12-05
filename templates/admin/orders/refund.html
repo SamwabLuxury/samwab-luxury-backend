@@ -17,7 +17,7 @@ apps/shop/orders/admin.py; the rules are in apps/shop/orders/refunds.py.
   {% endcomponent %}
   {% if not refundable %}
     {% component "unfold/components/card.html" with title="Nothing to refund" %}
-      <p class="samwab-import-hint">Only a paid or shipped order with money left on it can be refunded.</p>
+      <p class="samwab-import-hint">Only a paid order with money left on it can be refunded.</p>
       <a href="" class="samwab-import-hint">Back to the orders</a>
     {% endcomponent %}
   {% else %}

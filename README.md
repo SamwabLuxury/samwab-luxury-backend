@@ -1545,6 +1545,49 @@ paid or shipped order from the order list: tick it, choose **Refund…**.
   `refunded` (what has reached her). A part refund leaves the order `paid` or
   `shipped`; the timeline gets `refunded` only when the whole order is.
 
+### Delivery, the 12-hour return window and returns (build E34)
+
+The owners' answers of 5 December 2026 (decision D90): the 12 hours start when the
+pieces are **delivered**; everything is in Illinois and in US dollars; collecting from
+the vault is for someone who comes in person.
+
+- **Delivered:** she taps **It arrived** (`POST /api/v1/orders/{id}/confirm-delivery/`),
+  or intake staff choose **Mark delivered…** in the order list and type the time from
+  the courier's tracking (empty means now; not in the future, not before the
+  hand-over). Either way the order becomes `delivered`, its pieces `with_buyer`, and
+  `return_window_ends_at` is 12 hours later.
+- **The sale becomes final:** the 5-minute job `complete_after_return_window` moves
+  delivered orders whose 12 hours passed to `completed` (`completed_at`).
+- **Asking for a return** (Figma "10 · Returns"),
+  `POST /api/v1/orders/{id}/returns/`, within the 12 hours:
+  - `changed_mind`: `not_worn`, `tag_attached` and `all_included` must all be true.
+    The return starts at once: "Your return has started" gives the vault's address
+    and the reference `R-<order number>` to write on the parcel.
+  - `not_as_described`: `note` says what is different. "We have your claim" goes out;
+    support staff choose **Decide the return claim…**: accept (she is sent the
+    address) or decline with a message (the sale stands, the order is `completed`).
+  - Who pays return shipping is not settled yet: the emails say "To be confirmed".
+- **Back at the vault:** intake staff open the parcel on camera, check it against its
+  passport and photographs, and choose **Return checked at the vault…**. The pieces
+  are back `in_vault`, the order is `returned`, and finance refund it with
+  **Refund…** (E33), ticking **Put back on sale** where wanted.
+- **Collecting in person** (`delivery_choice` `collect_in_person`): offered only when
+  the vault's address is set (`DJANGO_VAULT_ADDRESS_LINE1`, `..._CITY`, `..._ZIP`).
+  No delivery address is needed at checkout; sales tax is worked out at the vault's
+  address. Once paid, she books a time and who will collect
+  (`PUT /api/v1/orders/{id}/collection/`); she sees the address and opening hours in
+  the order's `collection`. Intake staff choose **Hand over in person…**, check the
+  collector's photo ID against the booked name, and tick the box: the order is
+  `delivered` and the 12 hours start.
+- **API:** the buyer's order answer gains `delivered_at`, `return_window_ends_at`,
+  `completed_at`, `collection` and `return_request`, and timeline steps `delivered`,
+  `return_requested`, `returned` and `completed`. `courier` is null for orders not
+  using her courier. My pieces' `next_step` can be `book_collection` or
+  `collection_booked`. Sellers never see her return or collection.
+- **Who can do what:** intake staff mark delivered, hand over in person and check
+  returns in (`mark_delivered_order`, `hand_over_order`, `receive_return_order`);
+  support staff decide claims (`decide_return_order`); finance refund.
+
 ### My pieces (build E33)
 
 `GET /api/v1/me/pieces/` lists the pieces she bought and still has, newest first, for
@@ -2025,6 +2068,11 @@ address every 5 minutes, and each call runs these jobs once (in
 | `check_waiting_payments` | Asks Stripe about orders still waiting, so a missed "paid" notice is caught | `python manage.py reconcile_payments` |
 | `free_expired_holds` | Closes unpaid orders past their 15-minute hold; the pieces are on sale again | `python manage.py expire_orders` |
 | `send_waiting_confirmations` | Sends confirmation emails a mail outage held back | `python manage.py send_order_confirmations` |
+| `send_waiting_shipped_emails` | Sends "on its way" emails a mail outage held back (E31) | the next call |
+| `check_waiting_refunds` | Asks Stripe about refunds still pending (E33) | the next call |
+| `send_waiting_refund_emails` | Sends "You've been refunded" emails a mail outage held back (E33) | the next call |
+| `complete_after_return_window` | Makes the sale final for delivered orders whose 12 hours passed with no return asked (E34) | the next call |
+| `send_waiting_return_emails` | Sends return emails a mail outage held back (E34) | the next call |
 
 Every job is safe to run twice. A call stops starting new work after
 `DJANGO_JOBS_SECONDS` (20) seconds, under Render's 30-second limit per request; what
@@ -2086,6 +2134,8 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_CONCIERGE_WHATSAPP_URL` | optional | The "Concierge on WhatsApp" link in every email's footer, such as `https://wa.me/<number>`. Empty: the link is left out |
 | `DJANGO_MY_VAULT_URL` | optional | The "refund sent" email's button. Default: `<DJANGO_FRONTEND_URL>/my-vault` |
 | `DJANGO_VAULT_NAME` | optional | The vault's name in "Vault 1 · shelf 14-B". Default: `Vault 1` |
+| `DJANGO_VAULT_ADDRESS_LINE1`, `DJANGO_VAULT_ADDRESS_LINE2`, `DJANGO_VAULT_ADDRESS_CITY`, `DJANGO_VAULT_ADDRESS_STATE`, `DJANGO_VAULT_ADDRESS_ZIP` | for collecting in person | The vault's street address (build E34), for returns, collecting in person and its sales tax. State defaults to `IL`. Collecting in person is offered only when line 1, city and ZIP are set |
+| `DJANGO_VAULT_HOURS` | optional | Opening hours shown with the address, such as `Mon to Fri, 10:00 to 17:00` |
 | `DJANGO_TRUSTED_PROXY_COUNT` | optional | Hops of `X-Forwarded-For` our own proxies write. Default 0 locally, 1 on the live site (Render) |
 | `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
@@ -2100,7 +2150,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E33, everything left before the owners' answers: refunds, addresses, My pieces, shelves, visitor addresses.
+Last build: E34, delivery, the 12-hour return window, returns and collecting in person at the vault.
 
 ## Build history
 
@@ -2162,6 +2212,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E32b | 4 Dec 2026 | Every email in one design, from Figma "11 · Emails + WhatsApp": logo, the piece's photo, gold label, serif heading, dark button, label and value rows, sand footer and an inbox preview line, shared by order confirmed (now "Book your courier"), on its way, the mailing list confirmation, the drop announcement (with when list members and everyone else can buy) and the account emails; list emails get one-click unsubscribe headers and `POST /api/v1/mailing-list/one-click/<token>/`; new optional settings `DJANGO_RETURNS_PAGE_URL` and `DJANGO_CONCIERGE_WHATSAPP_URL` |
 | E32c | 4 Dec 2026 | The admin's sign-in pages in the Figma design, desktop and mobile (photo, S logo, cream card, the emails' colours): sign in with the shop's wording and an eye button, five wrong passwords lock an email for 15 minutes, forgot password in three steps through the main site's reset (same code email, same rules), the two-step pages with code boxes and a recovery-code switch, and a signed-out page |
 | E33 | 4 Dec 2026 | Everything left before the owners' answers. **Refunds from the admin** for finance staff and superusers: whole order, chosen pieces (with their tax share) or an amount; reason required; each piece back on sale or kept off; pending until Stripe confirms (webhook `refund.*`, job `check_waiting_refunds`); order `refunded` when every cent is back; "You've been refunded" email (job `send_waiting_refund_emails`); `refunds` and `refunded` on the order answer. **Addresses:** `PATCH` and `DELETE /api/v1/me/addresses/{id}/`. **My pieces:** `GET /api/v1/me/pieces/` for My Vault. **Vault shelf:** `vault_shelf` on pieces, `vault_location` ("Vault 1 · shelf 14-B") in the API. **Visitor addresses** behind Cloudflare and Render (`DJANGO_TRUSTED_PROXY_COUNT`, `DJANGO_PROXY_SECRET`), used by the audit log, legal acceptances and allauth's rate limits |
+| E34 | 5 Dec 2026 | The owners' answers (D90). **Delivery:** her tap (`POST /orders/{id}/confirm-delivery/`) or staff **Mark delivered…**; the 12-hour return window starts then; job `complete_after_return_window` makes the sale final. **Returns** (Figma "10 · Returns", `POST /orders/{id}/returns/`): change of mind with three checks starts at once; not as described is a claim support accept or decline; staff **Return checked at the vault…** puts the pieces back and the order `returned` for finance to refund; emails "Your return has started", "We have your claim", "About your claim" (job `send_waiting_return_emails`). **Collecting in person** at the Illinois vault (`collect_in_person`, `PUT /orders/{id}/collection/`, **Hand over in person…** with a photo ID check), taxed at the vault, offered once `DJANGO_VAULT_ADDRESS_*` is set |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

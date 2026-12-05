@@ -10,8 +10,24 @@ from apps.users.accounts import roles
 from apps.users.accounts.permissions import Grants
 
 ROLE_PERMISSIONS: Grants = {
-    roles.SUPPORT: {"order": ("view",), "shipment": ("view",), "orderrefund": ("view",)},
+    # Build E34: support decide not-as-described claims.
+    roles.SUPPORT: {
+        "order": ("view", "decide_return"),
+        "shipment": ("view",),
+        "orderrefund": ("view",),
+        "orderreturn": ("view",),
+    },
     # Build E33: finance (and superusers) refund orders from the admin.
-    roles.FINANCE: {"order": ("view", "refund"), "shipment": ("view",), "orderrefund": ("view",)},
-    roles.INTAKE_STAFF: {"order": ("view", "hand_over"), "shipment": ("view",)},
+    roles.FINANCE: {
+        "order": ("view", "refund"),
+        "shipment": ("view",),
+        "orderrefund": ("view",),
+        "orderreturn": ("view",),
+    },
+    # Build E34: intake record deliveries, in-person hand-overs and returns checked in.
+    roles.INTAKE_STAFF: {
+        "order": ("view", "hand_over", "mark_delivered", "receive_return"),
+        "shipment": ("view",),
+        "orderreturn": ("view",),
+    },
 }

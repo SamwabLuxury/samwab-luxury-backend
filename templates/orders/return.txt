@@ -1,0 +1,14 @@
+{% extends "emails/base.txt" %}{% block content %}{% if kind == "claim" %}A person is reading it now, beside our own photographs of {{ titles }}. We’ll write back with what happens next.{% elif kind == "declined" %}We’ve read your claim about {{ titles }}, and the sale stands.{% if made.message %}
+
+{{ made.message }}{% endif %}{% else %}{% if kind == "accepted" %}We’ve read your claim and agree.{% if made.message %} {{ made.message }}{% endif %}
+
+{% endif %}Send {{ titles }} back to the vault with your courier, as it arrived, and quote {{ made.reference }}.
+{% if address %}
+{{ vault }}
+{% for line in address %}{{ line }}
+{% endfor %}{% else %}
+We’ll send you the vault’s address for your courier.
+{% endif %}
+Once it’s opened on camera and checked against its passport, we refund {{ total }} the way you paid.{% endif %}
+
+Questions? {% if support_email %}Reply to this email{% else %}Contact us from your account{% endif %} and quote {{ made.reference }}.{% endblock %}

@@ -14,8 +14,9 @@ def test_reservation_window_is_60_minutes() -> None:
     assert timedelta(minutes=60) == policy.RESERVATION_WINDOW
 
 
-def test_return_window_is_24_hours() -> None:
-    assert timedelta(hours=24) == policy.RETURN_WINDOW
+def test_return_window_is_12_hours() -> None:
+    """The owners, 5 Dec 2026: 12 hours from delivery (D90)."""
+    assert timedelta(hours=12) == policy.RETURN_WINDOW
 
 
 def test_vault_trade_holding_period_is_7_days() -> None:

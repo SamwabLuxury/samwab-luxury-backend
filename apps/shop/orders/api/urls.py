@@ -3,9 +3,12 @@ from django.urls import path
 from apps.shop.orders.api.views import (
     MyPiecesView,
     OrderCancelView,
+    OrderCollectionView,
+    OrderConfirmDeliveryView,
     OrderCourierView,
     OrderDetailView,
     OrderListView,
+    OrderReturnView,
 )
 
 app_name = "orders"
@@ -15,6 +18,14 @@ urlpatterns = [
     path("orders/<uuid:id>/", OrderDetailView.as_view(), name="detail"),
     path("orders/<uuid:id>/cancel/", OrderCancelView.as_view(), name="cancel"),
     path("orders/<uuid:id>/courier/", OrderCourierView.as_view(), name="courier"),
+    # Build E34: collecting in person, delivery and returns.
+    path("orders/<uuid:id>/collection/", OrderCollectionView.as_view(), name="collection"),
+    path(
+        "orders/<uuid:id>/confirm-delivery/",
+        OrderConfirmDeliveryView.as_view(),
+        name="confirm_delivery",
+    ),
+    path("orders/<uuid:id>/returns/", OrderReturnView.as_view(), name="returns"),
     # My Vault (build E33): the pieces she bought and still has.
     path("me/pieces/", MyPiecesView.as_view(), name="my_pieces"),
 ]

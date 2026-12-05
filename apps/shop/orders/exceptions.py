@@ -133,7 +133,7 @@ class VideoLinkInvalidError(AppError):
 
 class OrderNotRefundableError(ConflictError):
     code = "order_not_refundable"
-    message = "Only a paid or shipped order can be refunded."
+    message = "This order can't be refunded: it isn't paid, or it was already closed."
 
 
 class AlreadyRefundedError(ConflictError):
@@ -169,3 +169,73 @@ class CannotRelistError(AppError):
 class NoPaymentToRefundError(ConflictError):
     code = "no_payment_to_refund"
     message = "This order has no completed payment to refund."
+
+
+# ---------- delivery, the return window and returns (build E34) ----------
+
+
+class NotOnItsWayError(ConflictError):
+    code = "not_on_its_way"
+    message = "This order hasn't been handed to your courier yet."
+
+
+class AlreadyDeliveredError(ConflictError):
+    code = "already_delivered"
+    message = "This order is already marked delivered."
+
+
+class DeliveryTimeInvalidError(AppError):
+    code = "delivery_time_invalid"
+    message = "The delivery time must be after the hand-over and not in the future."
+
+
+class NotCollectingInPersonError(ConflictError):
+    code = "not_collecting_in_person"
+    message = "This order isn't being collected in person."
+
+
+class CollectorNameRequiredError(AppError):
+    code = "collector_name_required"
+    message = "Type the name of the person collecting it, as on their photo ID."
+
+
+class CollectorMismatchError(AppError):
+    code = "collector_mismatch"
+    message = "That name isn't the one booked to collect this order. Check their photo ID."
+
+
+class IdNotCheckedError(AppError):
+    code = "id_not_checked"
+    message = "Check the collector's photo ID before handing the order over."
+
+
+class ReturnWindowClosedError(ConflictError):
+    code = "return_window_closed"
+    message = "The 12 hours to ask for a return have passed."
+
+
+class NotDeliveredYetError(ConflictError):
+    code = "not_delivered_yet"
+    message = "You can ask for a return once the order has been delivered."
+
+
+class ReturnAlreadyAskedError(ConflictError):
+    code = "return_already_requested"
+    message = "You've already asked to return this order."
+
+
+class ReturnChecksError(AppError):
+    code = "return_checks_required"
+    message = (
+        "A change-of-mind return must be unworn, with its tag, and with everything it came with."
+    )
+
+
+class ReturnNoteRequiredError(AppError):
+    code = "return_note_required"
+    message = "Tell us in a sentence or two what is different."
+
+
+class ReturnNotWaitingError(ConflictError):
+    code = "return_not_waiting"
+    message = "This return isn't waiting for that step."

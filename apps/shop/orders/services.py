@@ -29,7 +29,7 @@ from apps.shop.listings import services as listings
 from apps.shop.listings.enums import ListingStatus
 from apps.shop.listings.models import Listing
 from apps.shop.orders import address_copy, emails
-from apps.shop.orders.enums import CancelReason, Channel, OrderKind, OrderStatus
+from apps.shop.orders.enums import CancelReason, Channel, DeliveryChoice, OrderKind, OrderStatus
 from apps.shop.orders.exceptions import (
     BagNotValidError,
     CannotBuyOwnListingError,
@@ -63,6 +63,19 @@ def _tax_address(address: Address) -> TaxAddress:
     )
 
 
+def _vault_tax_address() -> TaxAddress:
+    """Where a piece collected in person is handed over: the vault (build E34)."""
+    a = settings.VAULT_ADDRESS
+    return TaxAddress(
+        line1=a["line1"],
+        line2=a["line2"],
+        city=a["city"],
+        state=a["region"],
+        postal_code=a["postal_code"],
+        country=a["country"],
+    )
+
+
 def _add_sales_tax(order: Order, address: Address | None) -> None:
     """Tax on the pieces' prices, the calculation it came from (build E22), and where
     and at what rate it was charged (E29), set on the unsaved order.
@@ -72,11 +85,15 @@ def _add_sales_tax(order: Order, address: Address | None) -> None:
     whole bag, so the buyer sees one sales tax line (E27)."""
     if not settings.SALES_TAX_ENABLED:
         return
-    if address is None:
+    if order.delivery_choice == DeliveryChoice.COLLECT_IN_PERSON:
+        where = _vault_tax_address()  # she takes it at the vault (E34)
+    elif address is None:
         raise TaxAddressError()
+    else:
+        where = _tax_address(address)
     quote = payments.quote_tax(
         order.money(order.subtotal_minor),
-        address=_tax_address(address),
+        address=where,
         reference=order.order_number,
         key=f"order-{order.pk}-tax",
     )
