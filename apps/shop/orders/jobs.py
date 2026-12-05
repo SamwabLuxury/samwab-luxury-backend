@@ -36,3 +36,16 @@ def send_waiting_refund_emails(until: float) -> Counts:
     """Send "refund sent" emails that a mail outage held back (build E33)."""
     sent, left = emails.send_waiting_refund_notices(until=until)
     return {"sent": sent, "left": left}
+
+
+def complete_after_return_window(until: float) -> Counts:
+    """Make final the delivered orders whose 12 hours passed (build E34)."""
+    from apps.shop.orders import delivery
+
+    return delivery.complete_finished(until=until)
+
+
+def send_waiting_return_emails(until: float) -> Counts:
+    """Send return emails a mail outage held back (build E34)."""
+    sent, left = emails.send_waiting_return_notices(until=until)
+    return {"sent": sent, "left": left}

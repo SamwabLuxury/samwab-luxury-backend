@@ -25,6 +25,8 @@ from apps.shop.orders.enums import (
     OrderStatus,
     RefundReason,
     RefundScope,
+    ReturnReason,
+    ReturnStatus,
     ShipmentDirection,
     ShipmentStatus,
 )
@@ -82,6 +84,18 @@ class Order(BaseModel):
     )
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=40, choices=CancelReason.choices, blank=True)
+    # Build E34: delivery and the return window (12 hours from delivery, the owners).
+    delivered_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the pieces reached her (her tap, staff, or in person).",
+    )
+    return_window_ends_at = models.DateTimeField(
+        null=True, blank=True, help_text="Until then she may ask to return it."
+    )
+    completed_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the sale became final (no return asked in time)."
+    )
 
     class Meta:
         db_table = "orders"
@@ -98,6 +112,9 @@ class Order(BaseModel):
         permissions = (
             ("hand_over_order", "Can hand an order to the buyer's courier"),
             ("refund_order", "Can refund an order, in whole or in part"),
+            ("mark_delivered_order", "Can mark an order delivered"),
+            ("decide_return_order", "Can accept or decline a return claim"),
+            ("receive_return_order", "Can check a returned piece back into the vault"),
         )
 
     def __str__(self) -> str:
@@ -287,3 +304,57 @@ class OrderRefund(BaseModel):
 
     def money(self, minor: int) -> Money:
         return Money(minor, self.order.currency)
+
+
+class OrderReturn(BaseModel):
+    """She sends pieces back within the return window (build E34, Figma "10 · Returns").
+
+    A change of mind starts at once (``started``): she sends it back with her own
+    courier. A claim that it isn't as described (``claim_sent``) waits for a person:
+    declined, the sale stands; accepted, she sends it back. Once the pieces are back
+    and checked at the vault (``checked``), the order is ``returned`` and finance
+    refund it with "Refund…" (build E33). One return per order.
+    """
+
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="sent_back")
+    reason = models.CharField(max_length=30, choices=ReturnReason.choices)
+    status = models.CharField(max_length=20, choices=ReturnStatus.choices)
+    note = models.TextField(blank=True, help_text="Her words: what is different, or anything else.")
+    answers = models.JSONField(
+        default=dict, blank=True, help_text="Her answers to the change-of-mind checks."
+    )
+    reference = models.CharField(
+        max_length=20,
+        unique=True,
+        help_text="Quoted on the parcel coming back, such as R-2612-0042.",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    claim_accepted = models.BooleanField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    message = models.TextField(blank=True, help_text="What staff tell her about the decision.")
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    checked_at = models.DateTimeField(null=True, blank=True)
+    check_note = models.TextField(blank=True, help_text="For staff: how it came back.")
+    notice_sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "order_returns"
+        ordering = ("-id",)
+
+    def __str__(self) -> str:
+        return f"{self.order.order_number} \u00b7 return {self.reference}"

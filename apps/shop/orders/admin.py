@@ -4,6 +4,7 @@ the payment provider, and two staff steps: handing the order to the buyer's cour
 refunding it in whole or in part (build E33, "Refund…", for finance staff and
 superusers, ``refund_order``)."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 from django.contrib import admin, messages
@@ -16,9 +17,9 @@ from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_dollars import dollars_column
 from apps.platform.core.admin_look import ModelAdmin, StackedInline, TabularInline
 from apps.platform.core.exceptions import AppError
-from apps.shop.orders import courier, refunds
-from apps.shop.orders.enums import RefundReason, RefundScope
-from apps.shop.orders.models import Order, OrderItem, OrderRefund, Shipment
+from apps.shop.orders import courier, delivery, refunds, returns
+from apps.shop.orders.enums import DeliveryChoice, RefundReason, RefundScope, ReturnStatus
+from apps.shop.orders.models import Order, OrderItem, OrderRefund, OrderReturn, Shipment
 from apps.shop.orders.tax_places import place_name
 
 MONEY_LABELS = (
@@ -123,11 +124,350 @@ class RefundInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
         return words
 
 
+class ReturnInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
+    """Her return (build E34): why, where it is, who decided and checked it."""
+
+    model = OrderReturn
+    verbose_name = "Return"
+    verbose_name_plural = "Return"
+    fields = (
+        "reference",
+        "reason",
+        "status",
+        "note",
+        "created_at",
+        "decided_by",
+        "message",
+        "checked_by",
+        "checked_at",
+        "check_note",
+    )
+    readonly_fields = fields
+    extra = 0
+
+
 HAND_OVER_FIELDS = ("agent_name", "seal_number", "tracking_number", "note", "video_url")
 
 
+# ---------- Delivery and returns (build E34) ----------
+
+
+def _one_order(admin_view: Any, request: HttpRequest, queryset: QuerySet[Order]) -> Order | None:
+    orders = list(queryset[:2])
+    if len(orders) != 1:
+        admin_view.message_user(request, "Choose one order at a time.", messages.WARNING)
+        return None
+    return orders[0]
+
+
+def _step_page(
+    admin_view: Any, request: HttpRequest, order: Order, **context: Any
+) -> TemplateResponse:
+    full = {
+        **admin_view.admin_site.each_context(request),
+        "opts": admin_view.model._meta,
+        "order": order,
+        **context,
+    }
+    return TemplateResponse(request, "admin/orders/step.html", full)
+
+
+def _pieces_line(order: Order) -> str:
+    titles = ", ".join(item.piece.title for item in order.items.select_related("piece"))
+    return f"Pieces: {titles}"
+
+
+def _when(typed: str) -> datetime | None:
+    """A time typed as 2026-12-05T14:30 (the browser's picker), read as UTC."""
+    if not typed:
+        return None
+    try:
+        parsed = datetime.fromisoformat(typed)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+class _DeliverySteps:
+    """Mixed into OrderAdmin below: the four E34 steps."""
+
+    def has_mark_delivered_permission(self, request: HttpRequest) -> bool:
+        return bool(request.user.has_perm("orders.mark_delivered_order"))
+
+    def has_decide_return_permission(self, request: HttpRequest) -> bool:
+        return bool(request.user.has_perm("orders.decide_return_order"))
+
+    def has_return_checked_permission(self, request: HttpRequest) -> bool:
+        return bool(request.user.has_perm("orders.receive_return_order"))
+
+    @admin.action(description="Mark delivered\u2026", permissions=["mark_delivered"])
+    def mark_delivered(self, request: HttpRequest, queryset: QuerySet[Order]) -> Any:
+        order = _one_order(self, request, queryset)
+        if order is None:
+            return None
+        typed = request.POST.get("delivered_at", "")
+        error = ""
+        if request.POST.get("run") == "yes":
+            at = _when(typed)
+            if typed and at is None:
+                error = "Type the time as on the courier's tracking, such as 2026-12-05 14:30."
+            else:
+                try:
+                    delivery.mark_delivered(order, by=request.user, at=at)  # type: ignore[arg-type]
+                except AppError as refused:
+                    error = refused.message
+                else:
+                    self.message_user(  # type: ignore[attr-defined]
+                        request,
+                        f"{order.order_number}: delivered. She has 12 hours from then to ask "
+                        "for a return; then the sale is final.",
+                    )
+                    return None
+        shipment = courier.outbound(order)
+        lines = [_pieces_line(order), f"Status: {order.get_status_display()}"]
+        if shipment is not None:
+            lines.append(f"Courier: {shipment.carrier}, tracking {shipment.tracking_number}")
+        return _step_page(
+            self,
+            request,
+            order,
+            title=f"Mark order {order.order_number} delivered",
+            heading="Delivered",
+            action="mark_delivered",
+            lines=lines,
+            fields=[
+                {
+                    "name": "delivered_at",
+                    "label": "Delivered at, UTC (empty: now)",
+                    "type": "datetime-local",
+                    "value": typed,
+                    "help": "From the courier's tracking. The 12 hours to ask for a return "
+                    "count from this time.",
+                }
+            ],
+            button="Mark delivered",
+            error=error,
+        )
+
+    @admin.action(description="Hand over in person\u2026", permissions=["hand_over"])
+    def hand_over_in_person(self, request: HttpRequest, queryset: QuerySet[Order]) -> Any:
+        order = _one_order(self, request, queryset)
+        if order is None:
+            return None
+        if order.delivery_choice != DeliveryChoice.COLLECT_IN_PERSON:
+            self.message_user(  # type: ignore[attr-defined]
+                request,
+                f"{order.order_number} isn't being collected in person: use "
+                "\u201cHand to the courier\u2026\u201d.",
+                messages.WARNING,
+            )
+            return None
+        shipment = courier.outbound(order)
+        typed = {
+            "collector_name": request.POST.get(
+                "collector_name", shipment.booked_agent_name if shipment else ""
+            ),
+            "id_checked": request.POST.get("id_checked") == "yes",
+            "note": request.POST.get("note", ""),
+        }
+        error = ""
+        if request.POST.get("run") == "yes":
+            try:
+                delivery.hand_over_in_person(
+                    order,
+                    by=request.user,  # type: ignore[arg-type]
+                    collector_name=str(typed["collector_name"]),
+                    id_checked=bool(typed["id_checked"]),
+                    note=str(typed["note"]),
+                )
+            except AppError as refused:
+                error = refused.message
+            else:
+                self.message_user(  # type: ignore[attr-defined]
+                    request,
+                    f"{order.order_number}: handed over in person. Delivered now; she has 12 "
+                    "hours to ask for a return.",
+                )
+                return None
+        lines = [_pieces_line(order)]
+        if shipment is not None and shipment.booked_collection_at:
+            lines.append(
+                f"Booked: {shipment.booked_agent_name or 'no name given'}, "
+                f"{shipment.booked_collection_at:%a %d %b %Y, %H:%M} UTC"
+            )
+        else:
+            lines.append("She has not booked a time yet.")
+        return _step_page(
+            self,
+            request,
+            order,
+            title=f"Hand order {order.order_number} over in person",
+            heading="Hand over in person",
+            action="hand_over_in_person",
+            lines=lines,
+            fields=[
+                {
+                    "name": "collector_name",
+                    "label": "Collector's name, as on their photo ID",
+                    "value": typed["collector_name"],
+                },
+                {
+                    "name": "id_checked",
+                    "label": "I checked their photo ID and it matches",
+                    "type": "checkbox",
+                    "value": typed["id_checked"],
+                },
+                {
+                    "name": "note",
+                    "label": "Note (optional)",
+                    "type": "textarea",
+                    "value": typed["note"],
+                },
+            ],
+            warning="Film the hand-over as for a courier. The pieces leave the vault now.",
+            button="Hand over",
+            error=error,
+        )
+
+    @admin.action(description="Decide the return claim\u2026", permissions=["decide_return"])
+    def decide_return(self, request: HttpRequest, queryset: QuerySet[Order]) -> Any:
+        order = _one_order(self, request, queryset)
+        if order is None:
+            return None
+        made = OrderReturn.objects.filter(order=order).first()
+        if made is None or made.status != ReturnStatus.CLAIM_SENT:
+            self.message_user(  # type: ignore[attr-defined]
+                request, f"{order.order_number} has no claim waiting.", messages.WARNING
+            )
+            return None
+        typed = {
+            "decision": request.POST.get("decision", ""),
+            "message": request.POST.get("message", ""),
+        }
+        error = ""
+        if request.POST.get("run") == "yes":
+            if typed["decision"] not in ("accept", "decline"):
+                error = "Choose accept or decline."
+            else:
+                try:
+                    returns.decide(
+                        made,
+                        by=request.user,  # type: ignore[arg-type]
+                        accept=typed["decision"] == "accept",
+                        message=typed["message"],
+                    )
+                except AppError as refused:
+                    error = refused.message
+                else:
+                    word = "accepted" if typed["decision"] == "accept" else "declined"
+                    self.message_user(  # type: ignore[attr-defined]
+                        request, f"{order.order_number}: claim {word}. She has been emailed."
+                    )
+                    return None
+        return _step_page(
+            self,
+            request,
+            order,
+            title=f"Decide the claim on order {order.order_number}",
+            heading="Her claim",
+            action="decide_return",
+            lines=[
+                _pieces_line(order),
+                f"Reason: {made.get_reason_display()}",
+                f"Her words: {made.note}",
+                f"Asked: {made.created_at:%a %d %b %Y, %H:%M} UTC",
+            ],
+            fields=[
+                {
+                    "name": "decision",
+                    "label": "Decision",
+                    "type": "radio",
+                    "value": typed["decision"],
+                    "choices": [
+                        ("accept", "Accept: she sends it back, we refund once it's checked"),
+                        ("decline", "Decline: the sale stands"),
+                    ],
+                },
+                {
+                    "name": "message",
+                    "label": "Message to her (needed when declining)",
+                    "type": "textarea",
+                    "value": typed["message"],
+                },
+            ],
+            button="Send the decision",
+            error=error,
+        )
+
+    @admin.action(description="Return checked at the vault\u2026", permissions=["return_checked"])
+    def return_checked(self, request: HttpRequest, queryset: QuerySet[Order]) -> Any:
+        order = _one_order(self, request, queryset)
+        if order is None:
+            return None
+        made = OrderReturn.objects.filter(order=order).first()
+        if made is None or made.status != ReturnStatus.STARTED:
+            self.message_user(  # type: ignore[attr-defined]
+                request, f"{order.order_number} has no return on its way back.", messages.WARNING
+            )
+            return None
+        typed = {
+            "on_camera": request.POST.get("on_camera") == "yes",
+            "note": request.POST.get("note", ""),
+        }
+        error = ""
+        if request.POST.get("run") == "yes":
+            if not typed["on_camera"]:
+                error = "Open it on camera and check it against its passport first."
+            else:
+                try:
+                    returns.checked(
+                        made,
+                        by=request.user,  # type: ignore[arg-type]
+                        note=str(typed["note"]),
+                    )
+                except AppError as refused:
+                    error = refused.message
+                else:
+                    self.message_user(  # type: ignore[attr-defined]
+                        request,
+                        f"{order.order_number}: back in the vault. Finance can now refund it "
+                        "with \u201cRefund\u2026\u201d.",
+                    )
+                    return None
+        return _step_page(
+            self,
+            request,
+            order,
+            title=f"Check order {order.order_number} back in",
+            heading="Back at the vault",
+            action="return_checked",
+            lines=[
+                _pieces_line(order),
+                f"Return reference: {made.reference}",
+                f"Reason: {made.get_reason_display()}",
+            ],
+            fields=[
+                {
+                    "name": "on_camera",
+                    "label": "Opened on camera and checked against its passport and photos",
+                    "type": "checkbox",
+                    "value": typed["on_camera"],
+                },
+                {
+                    "name": "note",
+                    "label": "How it came back (for staff)",
+                    "type": "textarea",
+                    "value": typed["note"],
+                },
+            ],
+            warning="The pieces go back into the vault; the order becomes \u201creturned\u201d.",
+            button="Check it in",
+            error=error,
+        )
+
+
 @admin.register(Order)
-class OrderAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
+class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg]
     list_display = ("order_number", "state", "pieces", "buyer", "total", "created_at")
     list_filter = ("status",)
     list_select_related = ("buyer",)
@@ -217,8 +557,15 @@ class OrderAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
     tax = dollars_column("tax_minor", "Sales tax")
     total = dollars_column("total_minor", "Total paid")
     reservation_deposit = dollars_column("reservation_deposit_minor", "Reservation deposit")
-    inlines = (OrderItemInline, ShipmentInline, PaymentInline, RefundInline)
-    actions = ("hand_over", "refund")
+    inlines = (OrderItemInline, ShipmentInline, PaymentInline, RefundInline, ReturnInline)
+    actions = (
+        "hand_over",
+        "hand_over_in_person",
+        "mark_delivered",
+        "decide_return",
+        "return_checked",
+        "refund",
+    )
 
     # ---------- Hand to the courier (build E31) ----------
 

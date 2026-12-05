@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from apps.platform.core import emails as core_emails
 from apps.shop.orders.enums import OrderStatus
-from apps.shop.orders.models import Order, OrderRefund, Shipment
+from apps.shop.orders.models import Order, OrderRefund, OrderReturn, Shipment
 from apps.shop.orders.tax_places import place_name
 
 logger = logging.getLogger(__name__)
@@ -281,3 +281,105 @@ def unsent_refund_notices() -> Any:
     return OrderRefund.objects.filter(
         money_back__status="succeeded", notice_sent_at__isnull=True
     ).order_by("id")
+
+
+# ---------- Returns (build E34, Figma Emails 04 and 05) ----------
+
+
+def vault_address_lines() -> list[str]:
+    """The vault's address as lines, or [] while it is not set."""
+    a = settings.VAULT_ADDRESS
+    if not (a["line1"] and a["city"] and a["postal_code"]):
+        return []
+    lines = [a["line1"], a["line2"], f"{a['city']}, {a['region']} {a['postal_code']}"]
+    return [line for line in lines if line]
+
+
+def render_return(made: OrderReturn) -> tuple[str, str, str]:
+    """Subject, text and HTML of the email for the return's current step."""
+    order = made.order
+    pieces = [item.piece for item in order.items.select_related("piece").order_by("position")]
+    titles = ", ".join(piece.title for piece in pieces)
+    total = str(order.money(order.total_minor))
+    rows = [{"label": "Piece", "value": piece.title} for piece in pieces]
+    rows.append({"label": "Return reference", "value": made.reference})
+    address = vault_address_lines()
+    if made.status == "claim_sent":
+        kind, subject, heading = "claim", "We have your claim", "We have your claim."
+        preheader = "A person is reading it now. We\u2019ll write back with what happens next."
+        eyebrow = f"Claim \u00b7 order {order.order_number}"
+        button = "See your claim"
+    elif made.status == "declined":
+        kind, subject, heading = "declined", "About your claim", "About your claim."
+        preheader = f"We\u2019ve read your claim for order {order.order_number}."
+        eyebrow = f"Claim \u00b7 order {order.order_number}"
+        button = "See your order"
+    else:  # started: a change of mind, or an accepted claim
+        kind = "accepted" if made.claim_accepted else "started"
+        subject = "Your return has started"
+        heading = "Your return has started."
+        preheader = f"{titles} \u00b7 send it back with your courier."
+        eyebrow = f"Return \u00b7 order {order.order_number}"
+        button = "See your return"
+        rows.append({"label": "Refund", "value": f"{total}, once it\u2019s checked"})
+        rows.append({"label": "Return shipping", "value": "To be confirmed"})
+    context: dict[str, Any] = {
+        "order": order,
+        "made": made,
+        "kind": kind,
+        "titles": titles,
+        "total": total,
+        "address": address,
+        "vault": settings.VAULT_NAME,
+        "first_name": order.buyer.first_name,
+        "preheader": preheader,
+        "eyebrow": eyebrow,
+        "heading": heading,
+        "hero_url": core_emails.photo_url(pieces[0]) if pieces else "",
+        "hero_alt": pieces[0].title if pieces else "",
+        "button_url": _order_url(order),
+        "button_label": button,
+        "rows": rows,
+    }
+    text, html = core_emails.render("orders/return", context)
+    return subject, text, html
+
+
+def send_return_notice(return_id: Any) -> bool:
+    """Email her the return's current step, once (claimed first, released on failure)."""
+    claimed = OrderReturn.objects.filter(pk=return_id, notice_sent_at__isnull=True).update(
+        notice_sent_at=timezone.now()
+    )
+    if not claimed:
+        return False
+    made = OrderReturn.objects.select_related("order__buyer").get(pk=return_id)
+    subject, text, html = render_return(made)
+    message = EmailMultiAlternatives(
+        subject,
+        text,
+        settings.DEFAULT_FROM_EMAIL,
+        [made.order.buyer.email],
+        reply_to=[settings.SUPPORT_EMAIL] if settings.SUPPORT_EMAIL else None,
+    )
+    message.attach_alternative(html, "text/html")
+    try:
+        deliver(message)
+    except Exception:  # never undoes the return; the jobs retry it
+        logger.exception(
+            "order %s: could not send the return email; the jobs will try again",
+            made.order.order_number,
+        )
+        OrderReturn.objects.filter(pk=return_id).update(notice_sent_at=None)
+        return False
+    return True
+
+
+def send_waiting_return_notices(until: float | None = None) -> tuple[int, int]:
+    """Send return emails a mail outage held back."""
+    waiting = OrderReturn.objects.filter(notice_sent_at__isnull=True).order_by("id")
+    sent = 0
+    for pk in list(waiting.values_list("pk", flat=True)):
+        if until is not None and time.monotonic() >= until:
+            break
+        sent += send_return_notice(pk)
+    return sent, OrderReturn.objects.filter(notice_sent_at__isnull=True).count()

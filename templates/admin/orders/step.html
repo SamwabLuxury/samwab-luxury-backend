@@ -1,0 +1,42 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+One staff step on one order (build E34): mark delivered, hand over in person, decide a
+claim, check a return in. The actions are in apps/shop/orders/admin.py.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps">
+  {% if error %}<p class="samwab-import-error">{{ error }}</p>{% endif %}
+  {% component "unfold/components/card.html" with title="Order "|add:order.order_number %}
+    <ul class="samwab-steps-pieces">
+      {% for line in lines %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+  {% endcomponent %}
+  {% component "unfold/components/card.html" with title=heading %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ action }}">
+      <input type="hidden" name="run" value="yes">
+      <input type="hidden" name="_selected_action" value="{{ order.pk }}">
+      {% for field in fields %}
+        {% if field.type == "checkbox" %}
+          <p><label><input type="checkbox" name="{{ field.name }}" value="yes" {% if field.value %}checked{% endif %}> {{ field.label }}</label></p>
+        {% elif field.type == "radio" %}
+          <fieldset class="mb-3"><legend class="font-semibold mb-1">{{ field.label }}</legend>
+          {% for value, label in field.choices %}<p><label><input type="radio" name="{{ field.name }}" value="{{ value }}" {% if field.value == value %}checked{% endif %}> {{ label }}</label></p>{% endfor %}
+          </fieldset>
+        {% elif field.type == "textarea" %}
+          <p><label>{{ field.label }}<br><textarea name="{{ field.name }}" rows="3" class="border rounded px-2 py-1 w-96">{{ field.value }}</textarea></label></p>
+        {% else %}
+          <p><label>{{ field.label }}<br><input type="{{ field.type|default:'text' }}" name="{{ field.name }}" value="{{ field.value }}" class="border rounded px-2 py-1 w-96"></label></p>
+        {% endif %}
+        {% if field.help %}<p class="samwab-import-hint">{{ field.help }}</p>{% endif %}
+      {% endfor %}
+      {% if warning %}<p class="samwab-import-hint">{{ warning }}</p>{% endif %}
+      <button type="submit" class="samwab-import-go">{{ button }}</button>
+      <a href="" class="samwab-import-hint">Cancel</a>
+    </form>
+  {% endcomponent %}
+</div>
+{% endblock %}

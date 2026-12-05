@@ -32,7 +32,7 @@ def _with_details(orders: QuerySet[Order]) -> QuerySet[Order]:
     ).prefetch_related(
         Prefetch("piece__photos", queryset=Media.objects.order_by("sort_order", "id"))
     )
-    return orders.prefetch_related(
+    return orders.select_related("sent_back").prefetch_related(
         Prefetch("items", queryset=items.order_by("position")),
         "payments__refunds",
         "shipments",
@@ -44,7 +44,16 @@ def _with_details(orders: QuerySet[Order]) -> QuerySet[Order]:
 
 
 # Orders whose pieces are hers (paid for and not given back): build E33, My Vault.
-OWNED_STATUSES = ("paid", "shipped", "delivered", "buyer_confirming", "completed", "stored")
+# A piece on its way back (return_requested) is still hers until checked in (E34).
+OWNED_STATUSES = (
+    "paid",
+    "shipped",
+    "delivered",
+    "buyer_confirming",
+    "return_requested",
+    "completed",
+    "stored",
+)
 
 
 def my_pieces(user: User) -> QuerySet[OrderItem]:

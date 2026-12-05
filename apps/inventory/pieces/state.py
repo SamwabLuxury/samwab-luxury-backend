@@ -15,7 +15,9 @@ CUSTODY = StateMachine(
         C.WITH_OWNER: {C.IN_TRANSIT},  # the owner ships it with Samwab's prepaid label
         C.IN_TRANSIT: {C.AT_INTAKE, C.WITH_BUYER},  # reaches the vault, or reaches the buyer
         C.AT_INTAKE: {C.IN_VAULT},  # received and checked, then shelved
-        C.IN_VAULT: {C.IN_TRANSIT},  # the buyer's courier collects it
+        # The buyer's courier collects it, or she collects it in person (build E34).
+        C.IN_VAULT: {C.IN_TRANSIT, C.WITH_BUYER},
+        C.WITH_BUYER: {C.AT_INTAKE},  # a return arrives back at the vault (build E34)
     },
 )
 
