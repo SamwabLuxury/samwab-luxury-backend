@@ -454,6 +454,8 @@ UNFOLD = {
     "SITE_URL": None,
     "THEME": "light",
     "STYLES": [lambda request: static("samwab_admin/samwab.css")],
+    # Build A1: list rows readable on a phone (each cell gets its column's name).
+    "SCRIPTS": [lambda request: static("samwab_admin/admin.js")],
     "COLORS": {
         # Warm greys, from white through cream and sand to espresso.
         "base": {
@@ -462,7 +464,7 @@ UNFOLD = {
             "200": _SAND,
             "300": _LINE,
             "400": "#b3ab9e",
-            "500": "#8c857a",  # muted text
+            "500": "#6b615b",  # muted text (A1: was #8c857a, 3.3:1 on cream; now 5.4:1)
             "600": "#4f4e49",  # body text
             "700": "#3e3530",
             "800": "#33231d",

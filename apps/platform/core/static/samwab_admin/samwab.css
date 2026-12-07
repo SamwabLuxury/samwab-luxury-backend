@@ -134,3 +134,98 @@ fieldset legend {
 .samwab-refund-pieces th, .samwab-refund-pieces td { padding: 8px 16px 8px 0; text-align: left; vertical-align: middle; border-bottom: 1px solid #e8e0d2; }
 .samwab-refund-pieces th { font-weight: 600; font-size: 13px; }
 .samwab-refund-pieces label { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ---------- Build A1: accessibility and phones (admin-design-plan.md) ---------- */
+
+/* Keyboard focus is always visible; a mouse click shows none. */
+:focus-visible {
+  outline: 2px solid #2b1712;
+  outline-offset: 2px;
+}
+#nav-sidebar :focus-visible,
+.bg-primary-600 :focus-visible {
+  outline-color: #d9c4a0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Status labels in lists read as words, in sentence case ("Paid", not "PAID"). */
+#result_list td span.uppercase,
+#result_list th span.uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+
+/* Phones: one block per row, each value under its column's name (admin.js). */
+@media (max-width: 767px) {
+  #result_list,
+  #result_list tbody,
+  #result_list tr,
+  #result_list td,
+  #result_list th {
+    display: block;
+    width: 100%;
+  }
+  #result_list thead {
+    display: none;
+  }
+  #result_list tbody tr {
+    position: relative;
+    padding: 14px 16px 14px 52px;
+    border-bottom: 1px solid #d9d0c1;
+  }
+  #result_list tbody td,
+  #result_list tbody th {
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  #result_list tbody [data-label]:not(.action-checkbox)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: #6b615b;
+  }
+  /* The row's link (its name or number) leads, larger, without a label. */
+  #result_list tbody th[data-label]::before {
+    display: none;
+  }
+  #result_list tbody th {
+    font-size: 16px;
+    padding-bottom: 6px;
+  }
+  /* The tick box sits at the row's top left, with a finger-sized target. */
+  #result_list tbody td.action-checkbox {
+    position: absolute;
+    top: 8px;
+    left: 4px;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* Room for a phone: the scrolling box around the table is no longer needed. */
+  #changelist-form .overflow-x-auto {
+    overflow-x: visible;
+  }
+  /* Finger-sized buttons, inputs and selects. */
+  #content-main button,
+  #content-main input[type="submit"],
+  #content-main .button,
+  #changelist-actions select,
+  #content-main input[type="text"],
+  #content-main input[type="search"],
+  #content-main select {
+    min-height: 44px;
+  }
+}

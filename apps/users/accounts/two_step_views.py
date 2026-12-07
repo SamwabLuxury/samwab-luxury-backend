@@ -111,6 +111,10 @@ def setup(request: HttpRequest) -> HttpResponse:
         # Safe: the SVG is drawn by the qrcode package from our own link, never from input.
         "qr_svg": mark_safe(two_step.qr_svg(link)),  # noqa: S308
         "key_groups": [secret[i : i + 4] for i in range(0, len(secret), 4)],
+        # On a phone the QR code is on the same screen as the camera: this link adds
+        # the account to the phone's authenticator app in one tap (build A1).
+        "setup_link": link,
+        "key": secret,
     }
     return _page(request, "admin/two_step/setup.html", "Set up two-step login", context, status)
 

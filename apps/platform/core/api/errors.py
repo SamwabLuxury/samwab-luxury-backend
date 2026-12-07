@@ -24,6 +24,7 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.urls import NoReverseMatch, reverse
 from django.views import csrf, defaults
 from rest_framework import exceptions as drf_exceptions
 from rest_framework.response import Response
@@ -197,4 +198,32 @@ def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:
             instance=request.path,
         )
         return JsonResponse(body, status=403, content_type=PROBLEM_CONTENT_TYPE)
-    return csrf.csrf_failure(request, reason)
+    try:
+        return _expired_page(request)
+    except NoReverseMatch:  # a project (or test) without the admin: Django's own page
+        return csrf.csrf_failure(request, reason)
+
+
+def _expired_page(request: HttpRequest) -> HttpResponse:
+    """ "This page expired": the admin's own screen, not Django's bare 403 (build A1).
+
+    Seen on 7 Dec from a phone that sent the sign-in form from a long-open tab.
+    """
+    from django.contrib import admin
+    from django.shortcuts import render
+    from django.urls import NoReverseMatch
+
+    from apps.users.accounts.admin_sign_in import brand
+
+    try:
+        login = reverse("admin:login")
+    except NoReverseMatch:  # a project (or test) without the admin
+        login = "/admin/login/"
+    again = request.path if request.path.startswith("/admin/") else login
+    context = {
+        **admin.site.each_context(request),
+        "brand": brand(),
+        "again": again,
+        "login_url": login,
+    }
+    return render(request, "admin/sign_in/expired.html", context, status=403)

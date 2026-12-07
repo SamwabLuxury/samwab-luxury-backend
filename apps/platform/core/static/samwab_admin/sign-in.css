@@ -8,7 +8,7 @@
 :root {
   --espresso: #2b1712; --cream: #f7f2ea; --paper: #fbf8f3; --sand: #e8e0d2;
   --line: #d9d0c1; --gold: #b08a4e; --gold-text: #8a6a34; --body: #4f4e49;
-  --muted: #8c857a; --error: #9b2c2c; --error-bg: #f6e3df; --ok: #2f6b3a;
+  --muted: #6b615b; /* A1: was #8c857a, 3.3:1 on cream; now 5.4:1 */ --error: #9b2c2c; --error-bg: #f6e3df; --ok: #2f6b3a;
   --serif: "Cormorant Garamond", "Cormorant", Georgia, "Times New Roman", serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -128,3 +128,17 @@ a { color: inherit; }
 }
 @media (max-width: 380px) { .sa-code.sa-boxed { gap: 6px; } }
 @media (prefers-reduced-motion: no-preference) { .sa-button, .sa-field input { transition: background .15s, border-color .15s; } }
+
+/* ---------- Build A1: two-step setup on a phone, the expired-page screen ---------- */
+/* A phone cannot scan a QR code on its own screen: phones get the one-tap link,
+   computers the QR code (the key is offered to both). Touch screens or narrow ones. */
+.sa-on-phone { display: none; }
+@media (pointer: coarse), (max-width: 600px) {
+  .sa-on-phone { display: flex; align-items: center; justify-content: center; }
+  .sa-on-computer { display: none; }
+}
+.sa-button-quiet { background: transparent; color: var(--espresso); border: 1px solid var(--espresso);
+  text-decoration: none; margin: 10px 0 4px; }
+.sa-button-quiet:hover { background: var(--espresso); color: #fff; }
+[data-copy] { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; }
+.sa-button-link { display: flex; align-items: center; justify-content: center; text-decoration: none; color: #fff; }

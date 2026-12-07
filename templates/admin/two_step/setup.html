@@ -8,10 +8,13 @@
 <ol class="sa-steps">
   <li>Install an authenticator app on your phone (Google Authenticator, Microsoft
     Authenticator, 1Password or similar).</li>
-  <li>In the app, add an account and scan this code:
-    <div class="sa-qr">{{ qr_svg }}</div>
-    <span class="sa-small">Can’t scan? Type this key instead:</span>
+  <li>Add Samwab to the app.
+    <a class="sa-button sa-button-quiet sa-on-phone" href="{{ setup_link }}">Add to the authenticator app on this phone</a>
+    <span class="sa-small sa-on-computer">Scan this code with the app:</span>
+    <div class="sa-qr sa-on-computer">{{ qr_svg }}</div>
+    <span class="sa-small">Or type this key in the app:</span>
     <code class="sa-key">{% for group in key_groups %}{{ group }} {% endfor %}</code>
+    <button type="button" class="sa-text-button" data-copy="{{ key }}">Copy key</button>
   </li>
   <li>Type the 6-digit code the app now shows for Samwab.</li>
 </ol>

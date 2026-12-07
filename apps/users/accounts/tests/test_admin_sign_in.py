@@ -356,3 +356,16 @@ def test_the_sign_in_pages_need_no_second_step(client: Client, staff: User) -> N
     """A staff member half signed in (no second step yet) can still reset a password."""
     client.force_login(staff)
     assert client.get(RESET).status_code == 200
+
+
+def test_an_expired_admin_sign_in_says_what_to_do() -> None:
+    """Not Django's bare "403 Forbidden" (seen from a phone on 7 Dec): build A1."""
+    client = Client(enforce_csrf_checks=True)
+
+    response = client.post("/admin/login/", {"username": "a@example.com", "password": "x"})
+
+    page = response.content.decode()
+    assert response.status_code == 403
+    assert "This page expired." in page
+    assert 'href="/admin/login/"' in page  # "Open the page again"
+    assert "Forbidden" not in page
