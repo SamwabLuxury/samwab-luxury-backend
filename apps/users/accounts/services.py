@@ -8,15 +8,30 @@ from apps.platform.audit import services as audit
 from apps.users.accounts.models import User
 
 # The profile fields a user may change about herself.
-PROFILE_FIELDS = ("first_name", "last_name", "country", "locale", "timezone")
+PROFILE_FIELDS = (
+    "first_name",
+    "last_name",
+    "country",
+    "locale",
+    "timezone",
+    "whatsapp_number",
+    "receipt_name",
+    "billing_address",
+)
+# Not a column: the houses she follows, by brand slug (build E35).
+FOLLOWED_HOUSES = "followed_house_slugs"
 
 
 @transaction.atomic
 def update_profile(*, user: User, changes: dict[str, Any]) -> User:
     """Change the user's own profile. ``changes`` has already been validated."""
+    changes = dict(changes)
+    houses = changes.pop(FOLLOWED_HOUSES, None)
     unknown = set(changes) - set(PROFILE_FIELDS)
     if unknown:
         raise ValueError(f"Not profile fields: {sorted(unknown)}")
+    if houses is not None:
+        _set_followed_houses(user, houses)
     if not changes:
         return user
 
@@ -24,6 +39,19 @@ def update_profile(*, user: User, changes: dict[str, Any]) -> User:
         setattr(user, field, value)
     user.save(update_fields=[*changes, "updated_at"])
     return user
+
+
+def _set_followed_houses(user: User, slugs: list[str]) -> None:
+    """Make her followed houses exactly ``slugs`` (already checked to exist)."""
+    from apps.inventory.catalog.models import Brand
+    from apps.users.accounts.models import FollowedHouse
+
+    wanted = {brand.pk: brand for brand in Brand.objects.filter(slug__in=slugs)}
+    user.followed_houses.exclude(brand_id__in=wanted).delete()
+    have = set(user.followed_houses.values_list("brand_id", flat=True))
+    FollowedHouse.objects.bulk_create(
+        FollowedHouse(user=user, brand=brand) for pk, brand in wanted.items() if pk not in have
+    )
 
 
 # ---------- staff changes in the admin site ----------

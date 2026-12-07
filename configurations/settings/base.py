@@ -48,6 +48,7 @@ THIRD_PARTY_APPS = [
     "apps.users.accounts.allauth_config.EmailAddressesConfig",  # allauth.account, renamed
     "allauth.headless",
     "allauth.mfa",  # two-step login: authenticator app codes and recovery codes (build 06)
+    "allauth.usersessions",  # "Where you're signed in" and signing out other devices (E35)
 ]
 LOCAL_APPS = [
     "apps.platform.core",
@@ -189,6 +190,13 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = ""
 MFA_ADAPTER = "apps.users.accounts.mfa_adapter.MFAAdapter"  # stores app keys encrypted
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "Samwab"  # the name shown in the authenticator app
+
+# ---------- Signed-in devices (allauth.usersessions, build E35) ----------
+# GET /_allauth/browser/v1/auth/sessions lists them; DELETE signs chosen ones out
+# (Figma 07 "Where you're signed in", "Sign out of other devices").
+# Each device is recorded when it signs in (when, where, which browser). Tracking
+# "last seen" on every request is off: it costs a database write per page.
+USERSESSIONS_TRACK_ACTIVITY = False
 
 # Links inside allauth's emails point at these web-app pages.
 FRONTEND_URL = env("DJANGO_FRONTEND_URL", default="http://localhost:3000")

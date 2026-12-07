@@ -40,19 +40,13 @@ CODES_PER_HOUR = 5
 TEMPLATE = "account/email/email_confirmation_signup"  # our own wording and look (E32a)
 
 
-def _digest(user: User, code: str) -> str:
+def digest(user: User, code: str) -> str:
     message = f"{user.pk}:{code}".encode()
     return hmac.new(settings.SECRET_KEY.encode(), message, hashlib.sha256).hexdigest()
 
 
-def send(user: User, request: HttpRequest) -> str:
-    """Email her a new code and end any older one. Returns the code (for the caller's
-    tests only; it is never shown or logged)."""
-    from allauth.account.adapter import get_adapter
-    from allauth.core import context
-
-    if has_verified_email(user):
-        raise EmailAlreadyVerifiedError()
+def new_code(user: User, email: str) -> str:
+    """Store a new code for ``email`` and end her older ones, within the sending limits."""
     now = timezone.now()
     latest = EmailCode.objects.filter(user=user).order_by("-created_at").first()
     if latest:
@@ -70,14 +64,32 @@ def send(user: User, request: HttpRequest) -> str:
         )
         EmailCode.objects.create(
             user=user,
-            email=user.email,
-            code_hash=_digest(user, code),
+            email=email,
+            code_hash=digest(user, code),
             expires_at=now + CODE_LIFETIME,
         )
+    return code
+
+
+def send_mail(
+    request: HttpRequest | None, template: str, to: str, context: dict[str, object]
+) -> None:
+    from allauth.account.adapter import get_adapter
+    from allauth.core import context as allauth_context
+
     # allauth's mailer reads the request from its own context (set by its middleware
     # during a request); setting it here also covers calls from outside a request.
-    with context.request_context(request):
-        get_adapter(request).send_mail(TEMPLATE, user.email, {"code": code, "user": user})
+    with allauth_context.request_context(request):
+        get_adapter(request).send_mail(template, to, context)
+
+
+def send(user: User, request: HttpRequest) -> str:
+    """Email her a new code and end any older one. Returns the code (for the caller's
+    tests only; it is never shown or logged)."""
+    if has_verified_email(user):
+        raise EmailAlreadyVerifiedError()
+    code = new_code(user, user.email)
+    send_mail(request, TEMPLATE, user.email, {"code": code, "user": user})
     return code
 
 
@@ -99,9 +111,12 @@ def verify(user: User, code: str) -> None:
             .order_by("-created_at")
             .first()
         )
+        # A code sent to a new address (an email change, E35) cannot verify this one.
+        if current is not None and current.email != user.email:
+            current = None
         if current is None or current.expires_at <= now or current.attempts >= MAX_TRIES:
             outcome = "expired"
-        elif not hmac.compare_digest(current.code_hash, _digest(user, code)):
+        elif not hmac.compare_digest(current.code_hash, digest(user, code)):
             current.attempts += 1
             current.save(update_fields=["attempts", "updated_at"])
             outcome = "wrong"

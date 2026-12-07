@@ -27,7 +27,7 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     country = models.CharField(
         max_length=2,
         blank=True,
-        validators=[RegexValidator(r"^[A-Z]{2}$", "Use a two-letter country code, such as NG.")],
+        validators=[RegexValidator(r"^[A-Z]{2}$", "Use a two-letter country code, such as US.")],
         help_text="Two-letter country code (ISO 3166-1), such as NG or US.",
     )
     locale = models.CharField(max_length=10, default="en")
@@ -51,6 +51,28 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     )
     anonymised_at = models.DateTimeField(
         null=True, blank=True, help_text="Set when personal details were removed on request."
+    )
+    # Profile (build E35, Figma 06 "Profile + edit profile").
+    whatsapp_number = models.CharField(
+        max_length=16,
+        blank=True,
+        validators=[
+            RegexValidator(r"^\+[1-9]\d{6,14}$", "Use the international form, e.g. +13125550142.")
+        ],
+        help_text="For order updates on WhatsApp, in international form (+1…). Optional.",
+    )
+    receipt_name = models.CharField(
+        max_length=150,
+        blank=True,
+        help_text="The name printed on receipts, if not her own name (a business, say).",
+    )
+    billing_address = models.ForeignKey(
+        "addresses.Address",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="One of her saved addresses, printed on receipts.",
     )
 
     objects: ClassVar[UserManager] = UserManager()
@@ -76,6 +98,13 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     def __str__(self) -> str:
         return self.email
 
+    @property
+    def followed_house_slugs(self) -> list[str]:
+        """The houses she follows, by brand slug, A to Z (build E35)."""
+        return list(
+            self.followed_houses.order_by("brand__name").values_list("brand__slug", flat=True)
+        )
+
     def clean(self) -> None:
         """Runs whenever a user is checked before saving (forms, the admin, the manager)."""
         super().clean()
@@ -85,7 +114,7 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
 class EmailCode(BaseModel):
     """A 6-digit code emailed to verify her sign-in email (build E26).
 
-    Only a keyed hash of the code is kept (``email_codes._digest``). A code works for
+    Only a keyed hash of the code is kept (``email_codes.digest``). A code works for
     15 minutes and 3 tries; sending a new one marks the older ones used, so "the old
     code stops working" (Figma). Rows stay, so the hourly limit can count them.
     """
@@ -103,3 +132,23 @@ class EmailCode(BaseModel):
 
     def __str__(self) -> str:
         return f"Email code for {self.email}"
+
+
+class FollowedHouse(BaseModel):
+    """A house (brand) she follows: "We tell you when these come in" (build E35).
+
+    Only the choice is stored here; the alerts themselves wait for the owners' answer
+    on what is sent and when (open question 10, 7 Dec).
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="followed_houses")
+    brand = models.ForeignKey("catalog.Brand", on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        db_table = "followed_houses"
+        constraints = (
+            models.UniqueConstraint(fields=("user", "brand"), name="followed_houses_once_each"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.user_id} follows {self.brand_id}"

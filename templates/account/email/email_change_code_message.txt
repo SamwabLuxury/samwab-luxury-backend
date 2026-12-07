@@ -1,0 +1,7 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Here is your code to make this your Samwab sign-in email:
+
+{{ code }}
+
+Type it on the "Edit profile" screen. It works for 15 minutes; asking for a new code stops this one working.
+
+If you didn't ask to change your email, you can ignore this message: nothing changes without the code.{% endblock content %}

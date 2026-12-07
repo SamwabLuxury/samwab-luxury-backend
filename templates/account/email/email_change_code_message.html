@@ -1,0 +1,10 @@
+{% extends "account/email/base_message.html" %}
+{% block preheader %}Here is your code to make this your Samwab sign-in email. It works for 15 minutes.{% endblock %}
+{% block title %}Your code to change your Samwab email{% endblock %}
+{% block heading %}Confirm your new email.{% endblock %}
+{% block content %}
+Here is your code to make this your Samwab sign-in email:
+{% include "account/email/code_block.html" %}
+Type it on the <strong style="color:#2b1712;">Edit profile</strong> screen. It works for 15 minutes; asking for a new code stops this one working.<br><br>
+If you didn't ask to change your email, you can ignore this message: nothing changes without the code.
+{% endblock %}

@@ -64,6 +64,11 @@ def test_shows_exactly_the_contract_fields(ada_client: Client, ada: User) -> Non
         "verification_tier": 0,
         "mfa_enabled": False,
         "email_verified": False,  # build E26; this test's user has no verified email
+        # Build E35 (Figma 06 "Profile"): empty until she fills them in.
+        "whatsapp_number": "",
+        "receipt_name": "",
+        "billing_address": None,
+        "followed_houses": [],
     }
 
 

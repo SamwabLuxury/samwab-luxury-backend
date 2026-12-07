@@ -33,3 +33,17 @@ class TooManyCodesError(AppError):
 class EmailAlreadyVerifiedError(ConflictError):
     code = "email_already_verified"
     message = "Your email is already verified."
+
+
+class SameEmailError(AppError):
+    """Changing her email to the one she already has (build E35)."""
+
+    code = "same_email"
+    message = "That’s already your email address."
+
+
+class EmailTakenError(ConflictError):
+    """Another account already uses the new address (build E35)."""
+
+    code = "email_taken"
+    message = "There’s already a Samwab account with this email. Use a different one."
