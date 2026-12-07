@@ -4,10 +4,12 @@ from zoneinfo import available_timezones
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.inventory.catalog.models import Brand
 from apps.users.accounts import selectors
 from apps.users.accounts.enums import NextStep
 from apps.users.accounts.models import User
 from apps.users.accounts.roles import ALL_ROLES
+from apps.users.addresses.models import Address
 
 LOCALE_PATTERN = re.compile(r"^[a-z]{2}(-[A-Z]{2})?$")
 
@@ -15,8 +17,9 @@ LOCALE_PATTERN = re.compile(r"^[a-z]{2}(-[A-Z]{2})?$")
 class MeSerializer(serializers.ModelSerializer[User]):
     """The logged-in user, as ``GET`` and ``PATCH /api/v1/me/`` show her.
 
-    She can change her names, country, locale and timezone here. Her email is
-    changed through allauth's email endpoints, never here.
+    She can change her names, country, locale, timezone, WhatsApp number, name on
+    receipts, billing address and the houses she follows here (E35). Her email
+    changes with a code sent to the new address (``/api/v1/me/email/change/``).
     """
 
     roles = serializers.SerializerMethodField(
@@ -26,6 +29,21 @@ class MeSerializer(serializers.ModelSerializer[User]):
         help_text="What she still has to do for her onboarding; empty when nothing is waiting."
     )
     mfa_enabled = serializers.SerializerMethodField(help_text="Whether two-step login is on.")
+    billing_address = serializers.PrimaryKeyRelatedField(
+        queryset=Address.objects.all(),
+        allow_null=True,
+        error_messages={"does_not_exist": "Choose one of your saved addresses."},
+        required=False,
+        help_text="One of her saved addresses (its id), printed on receipts; null for none.",
+    )
+    followed_houses = serializers.ListField(
+        child=serializers.SlugField(),
+        source="followed_house_slugs",
+        required=False,
+        max_length=50,
+        help_text="The houses she follows, by brand slug (from /api/v1/brands/). "
+        "Sending the list replaces it.",
+    )
     email_verified = serializers.SerializerMethodField(
         help_text='Whether her email is verified (build E26). False: show "Your email isn\u2019t '
         'verified yet" and the code card; checkout waits for it.'
@@ -47,8 +65,28 @@ class MeSerializer(serializers.ModelSerializer[User]):
             "verification_tier",
             "mfa_enabled",
             "email_verified",
+            "whatsapp_number",
+            "receipt_name",
+            "billing_address",
+            "followed_houses",
         )
         read_only_fields = ("id", "email", "signup_intent", "verification_tier")
+
+    def validate_billing_address(self, address: Address | None) -> Address | None:
+        if address is not None and address.user_id != getattr(self.instance, "pk", None):
+            # Same words as an unknown id: never say whether someone else's address exists.
+            raise serializers.ValidationError(
+                "Choose one of your saved addresses.", code="does_not_exist"
+            )
+        return address
+
+    def validate_followed_houses(self, slugs: list[str]) -> list[str]:
+        unique = list(dict.fromkeys(slugs))
+        known = set(Brand.objects.filter(slug__in=unique).values_list("slug", flat=True))
+        unknown = [slug for slug in unique if slug not in known]
+        if unknown:
+            raise serializers.ValidationError(f"Unknown houses: {', '.join(unknown)}.")
+        return unique
 
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(ALL_ROLES)))
     def get_roles(self, user: User) -> list[str]:
@@ -86,3 +124,28 @@ class CodeSentSerializer(serializers.Serializer[dict[str, object]]):
     resend_after_seconds = serializers.IntegerField(
         help_text="How long before another code can be sent (the screen's countdown)."
     )
+
+
+class EmailChangeSerializer(serializers.Serializer[dict[str, str]]):
+    """The new sign-in email she wants (build E35)."""
+
+    email = serializers.EmailField(max_length=254, help_text="The new address. The code goes here.")
+
+
+class ActivitySerializer(serializers.Serializer[dict[str, object]]):
+    """One line of "Recent activity" (build E35)."""
+
+    kind = serializers.ChoiceField(
+        choices=[
+            "signed_in",
+            "password_set",
+            "password_changed",
+            "password_reset",
+            "two_step_on",
+            "two_step_off",
+            "recovery_codes_made",
+            "email_changed",
+        ]
+    )
+    at = serializers.DateTimeField()
+    device = serializers.CharField(help_text="The browser's user agent; empty when unknown.")

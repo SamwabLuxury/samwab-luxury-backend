@@ -83,6 +83,16 @@ def difference(before: Snapshot | None, after: Snapshot | None) -> dict[str, Any
     return changes
 
 
+def _unwrapped[T](value: T) -> T:
+    """``request.user`` is a lazy stand-in whose type is not the model's (build E35)."""
+    from django.utils.functional import SimpleLazyObject
+
+    if isinstance(value, SimpleLazyObject):
+        _ = value.pk  # loads it
+        return value._wrapped  # type: ignore[no-any-return]
+    return value
+
+
 def _label(model: type[models.Model]) -> str:
     return model._meta.label_lower
 
@@ -113,7 +123,8 @@ def record(
     verb: str, instance: models.Model, *, by: User | None, changes: dict[str, Any] | None = None
 ) -> AuditEvent:
     """Record ``verb`` (for example ``retired``) for a row."""
-    return _write(verb, type(instance), instance.pk, by=by, changes=changes or {})
+    instance = _unwrapped(instance)
+    return _write(verb, type(instance), instance.pk, by=_unwrapped(by), changes=changes or {})
 
 
 def record_saved(

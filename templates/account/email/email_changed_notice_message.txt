@@ -1,0 +1,5 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Your Samwab account now signs in with {{ new_email }}. This address will no longer receive receipts or account emails.
+
+If you made this change, there's nothing to do.
+
+If you didn't, contact our concierge on WhatsApp right away, so we can secure your account.{% endblock content %}

@@ -4,9 +4,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.users.accounts import email_codes, services
+from apps.users.accounts import activity, email_change, email_codes, services
 from apps.users.accounts.api.serializers import (
+    ActivitySerializer,
     CodeSentSerializer,
+    EmailChangeSerializer,
     EmailCodeSerializer,
     MeSerializer,
 )
@@ -70,3 +72,61 @@ class VerifyEmailCodeView(APIView):
         serializer.is_valid(raise_exception=True)
         email_codes.verify(user, serializer.validated_data["code"])
         return Response(MeSerializer(user).data)
+
+
+class EmailChangeView(APIView):
+    """Start changing her sign-in email: a code goes to the new address (build E35)."""
+
+    @extend_schema(
+        summary="Change email: send a code to the new address",
+        description="Nothing changes until she confirms with the code. 422 `same_email`; "
+        "409 `email_taken` (another account uses it); 429 `code_too_soon` / "
+        "`too_many_codes` (the same limits as the verification code).",
+        request=EmailChangeSerializer,
+        responses={202: CodeSentSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        user: User = request.user  # type: ignore[assignment]
+        serializer = EmailChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email_change.start(user, serializer.validated_data["email"], request._request)
+        body = {
+            "sent_to": serializer.validated_data["email"].lower(),
+            "resend_after_seconds": email_codes.RESEND_AFTER_SECONDS,
+        }
+        return Response(CodeSentSerializer(body).data, status=status.HTTP_202_ACCEPTED)
+
+
+class EmailChangeConfirmView(APIView):
+    """Finish changing her email with the code from the new address (build E35)."""
+
+    @extend_schema(
+        summary="Change email: confirm with the code",
+        description="On success the new address is her sign-in email (verified), and the "
+        "old address gets a notice. 422 `incorrect_code` (3 tries per code), 422 "
+        "`code_expired`, 409 `email_taken` (taken meanwhile).",
+        request=EmailCodeSerializer,
+        responses=MeSerializer,
+    )
+    def post(self, request: Request) -> Response:
+        user: User = request.user  # type: ignore[assignment]
+        serializer = EmailCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email_change.confirm(user, serializer.validated_data["code"], request._request)
+        return Response(MeSerializer(user).data)
+
+
+class ActivityView(APIView):
+    """Her account's recent activity, newest first (build E35, Figma 07)."""
+
+    @extend_schema(
+        summary="Recent account activity",
+        description="The last 20 sign-ins, password and two-step changes and email changes, "
+        "with the device (user agent). Signed-in devices themselves come from allauth: "
+        "`GET /_allauth/browser/v1/auth/sessions`.",
+        responses=ActivitySerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        user: User = request.user  # type: ignore[assignment]
+        events = activity.recent_for(user)
+        return Response(ActivitySerializer(events, many=True).data)  # type: ignore[arg-type]

@@ -1,0 +1,9 @@
+{% extends "account/email/base_message.html" %}
+{% block preheader %}Your Samwab account now signs in with {{ new_email }}.{% endblock %}
+{% block title %}Your Samwab email was changed{% endblock %}
+{% block heading %}Your email was changed.{% endblock %}
+{% block content %}
+Your Samwab account now signs in with <strong style="color:#2b1712;">{{ new_email }}</strong>. This address will no longer receive receipts or account emails.<br><br>
+If you made this change, there's nothing to do.<br><br>
+If you didn't, contact our concierge on WhatsApp right away, so we can secure your account.
+{% endblock %}
