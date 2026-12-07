@@ -206,6 +206,18 @@ def test_the_setup_page_shows_a_qr_code_and_the_key(client: Client, staff: User)
     assert client.session[two_step.SESSION_SECRET] == secret
 
 
+def test_on_a_phone_the_setup_page_adds_the_account_in_one_tap(client: Client, staff: User) -> None:
+    """A phone cannot scan a QR code on its own screen (seen on 6 Dec): build A1."""
+    client.force_login(staff)
+    page = client.get(SETUP).content.decode()
+    secret = client.session[two_step.SESSION_SECRET]
+
+    assert 'href="otpauth://totp/' in page
+    assert f"secret={secret}" in page
+    assert "Add to the authenticator app on this phone" in page
+    assert f'data-copy="{secret}"' in page  # "Copy key"
+
+
 def test_setting_it_up_shows_the_recovery_codes_once(client: Client, staff: User) -> None:
     client.force_login(staff)
     client.get(SETUP)

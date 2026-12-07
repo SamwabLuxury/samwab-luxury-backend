@@ -1,0 +1,10 @@
+{% extends "admin/sign_in/base.html" %}
+{# A form sent without its security cookie (build A1): the page sat open too long, or the
+   browser cleared its cookies. Shown instead of Django's bare "403 Forbidden". #}
+{% block title %}This page expired{% endblock %}
+{% block heading %}This page expired.{% endblock %}
+{% block lead %}<p class="sa-lead">It was open for too long, or your browser cleared its cookies. Nothing was saved. Open the page again and try once more.</p>{% endblock %}
+{% block card %}
+<a class="sa-button sa-button-link" href="{{ again }}">Open the page again</a>
+<p class="sa-links"><a class="sa-link" href="{{ login_url }}">Go to sign in</a></p>
+{% endblock %}
