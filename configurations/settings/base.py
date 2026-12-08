@@ -398,6 +398,8 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
         # Build E34: a return's reason, beside a refund's and a cancellation's.
         "ReturnReasonEnum": "apps.shop.orders.enums.ReturnReason",
         "ReasonEnum": "apps.shop.orders.enums.RefundReason",  # E33 name, kept
+        # Build E37: the delivery choices list names it as an order and checkout do.
+        "DeliveryChoiceEnum": "apps.shop.orders.enums.DeliveryChoice",
     },
     "SERVE_INCLUDE_SCHEMA": False,
     # Anyone can read the API description for now. Reviewed in the security build.

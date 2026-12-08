@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.platform.core.api.caching import PrivateCache, PublicCache
 from apps.platform.core.api.pagination import ordered_by
 from apps.shop.listings import selectors
 from apps.shop.listings.api.serializers import (
@@ -36,7 +37,7 @@ from apps.shop.listings.models import Listing
         parameters=[ListingFilterSerializer],
     )
 )
-class ListingListView(ListAPIView):  # type: ignore[type-arg]
+class ListingListView(PublicCache, ListAPIView):  # type: ignore[type-arg]
     authentication_classes = ()
     permission_classes = (AllowAny,)
     serializer_class = ListingSerializer
@@ -89,7 +90,7 @@ class ShopFacetsSerializer(serializers.Serializer[None]):
         responses=ShopFacetsSerializer,
     )
 )
-class ShopFacetsView(APIView):
+class ShopFacetsView(PublicCache, APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
 
@@ -111,7 +112,7 @@ class ShopFacetsView(APIView):
         auth=[],
     )
 )
-class ListingDetailView(RetrieveAPIView):  # type: ignore[type-arg]
+class ListingDetailView(PrivateCache, RetrieveAPIView):  # type: ignore[type-arg]
     # Logged in or not: a list member sees a drop's lots in its early hours.
     permission_classes = (AllowAny,)
     serializer_class = ListingDetailSerializer

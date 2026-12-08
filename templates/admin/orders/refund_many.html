@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+"Refund whole orders and put back on sale…" on the order list (build E37, decision
+D101). The action is refund_many in apps/shop/orders/admin.py; each order goes
+through refunds.refund_whole_and_relist, the same path as "Refund…".
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps">
+  {% if error %}<p class="samwab-import-error" role="alert">{{ error }}</p>{% endif %}
+  {% for row in rows %}
+    {% component "unfold/components/card.html" with title="Order "|add:row.order.order_number %}
+      {% if row.refused %}
+        <p class="samwab-bulk-skip"><strong>Skipped:</strong> {{ row.refused }}</p>
+        <p class="samwab-import-hint">Status: {{ row.order.get_status_display }}</p>
+      {% else %}
+        <p class="samwab-bulk-amount">Refund {{ row.amount }}</p>
+        <p class="samwab-import-hint">{{ row.order.get_status_display }} · {{ row.order.buyer.email }}</p>
+        <ul class="samwab-steps-pieces">
+          {% for piece in row.pieces %}
+            <li>{{ piece.title }}: {% if piece.back_on_sale %}back on sale once Stripe confirms{% else %}stays off the shop (it has left the vault){% endif %}</li>
+          {% empty %}
+            <li>No pieces left on it: money only.</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endcomponent %}
+  {% endfor %}
+
+  {% if to_refund %}
+  {% component "unfold/components/card.html" with title="Confirm" %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ action }}">
+      <input type="hidden" name="run" value="yes">
+      {% for row in rows %}<input type="hidden" name="_selected_action" value="{{ row.order.pk }}">{% endfor %}
+      <p class="samwab-bulk-amount">{{ to_refund|length }} order{{ to_refund|length|pluralize }}, {{ total }} in all</p>
+      <p><label for="bulk-note">Note for staff (the buyers never see it)</label><br>
+        <input id="bulk-note" type="text" name="note" value="{{ note }}" maxlength="500" class="border rounded px-2 py-1 w-full max-w-md" required></p>
+      <p class="samwab-steps-boxes"><label><input type="checkbox" name="sure" value="yes"> These are the orders to refund, in whole</label></p>
+      <p class="samwab-import-hint">Each order is refunded in full to the card it was paid with, through Stripe, with the reason &ldquo;Other&rdquo; and the note above. Each buyer gets a &ldquo;refund sent&rdquo; email once Stripe confirms. An order that can&rsquo;t be refunded is skipped and named; the others still go ahead. This cannot be undone.</p>
+      <button type="submit" class="samwab-import-go">Refund {{ to_refund|length }} order{{ to_refund|length|pluralize }}</button>
+      <a href="" class="samwab-import-hint">Cancel</a>
+    </form>
+  {% endcomponent %}
+  {% else %}
+  {% component "unfold/components/card.html" with title="Nothing to refund" %}
+    <p class="samwab-import-hint">None of these orders can be refunded. Only a paid order with money left on it can.</p>
+    <a href="" class="samwab-import-hint">Back to the orders</a>
+  {% endcomponent %}
+  {% endif %}
+</div>
+{% endblock %}

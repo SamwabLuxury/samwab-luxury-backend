@@ -239,6 +239,34 @@ def refund_order(
     return made
 
 
+# ---------- Several whole orders at once (build E37, decision D101) ----------
+# For test orders bought with the sandbox card: each order is refunded whole through
+# ``refund_order``, as staff would one by one, with every piece still in the vault
+# put back on sale once Stripe confirms. Staff choose the orders and confirm them on
+# a page that lists each one; code never decides which orders are tests.
+
+AT_ONCE = 25  # the most orders one confirmation refunds (each is one call to Stripe)
+BULK_NOTE = "Test order"
+
+
+def relistable_ids(order: Order) -> list[str]:
+    """The order's pieces that can go back on sale once refunded."""
+    return [str(item.pk) for item in open_items(order) if can_relist(order, item)]
+
+
+def refund_whole_and_relist(order: Order, *, by: User, note: str) -> OrderRefund:
+    """Refund what is left of ``order`` (reason "other", ``note`` for staff) and put
+    every piece still in the vault back on sale once Stripe confirms."""
+    return refund_order(
+        order,
+        by=by,
+        scope=RefundScope.WHOLE,
+        reason=RefundReason.OTHER,
+        note=note,
+        relist_ids=relistable_ids(order),
+    )
+
+
 def on_refund_update(money_back: Refund) -> None:
     """A refund of ours moved (``payments.listen_to_refunds``)."""
     made = OrderRefund.objects.filter(money_back=money_back).first()

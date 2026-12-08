@@ -4,7 +4,8 @@ First the facts every piece has (maker, model, year, size, grade), then its
 attributes, sorted by key so the order is the same on every database (PostgreSQL's
 jsonb does not keep the order keys were written in). A row is named by the JSON
 Schema ``title`` of its attribute, from the design first, then the category; with
-no title, the key is turned into words ("size_cm" -> "Size cm").
+no title, the key is turned into words ("size_cm" -> "Size cm"). The bag's
+measurements (build E37) have plain names and "cm" after the number: "Height", "22 cm".
 
 Only public facts: the serial or date code, costs, owner and staff notes live in
 their own columns and are never read here.
@@ -35,9 +36,28 @@ def lot_record(piece: Piece) -> list[Row]:
     attributes = piece.attributes if isinstance(piece.attributes, dict) else {}
     for key in sorted(attributes):
         value = _words(attributes[key])
-        if value:
+        if not value:
+            continue
+        if key in MEASURED and _is_number(attributes[key]):
+            rows.append({"label": titles.get(key) or MEASURED[key], "value": f"{value} cm"})
+        else:
             rows.append({"label": titles.get(key) or _name(key), "value": value})
     return rows
+
+
+# The measurements the piece page's size guide reads (build E37).
+MEASURED = {
+    "length_cm": "Length",
+    "width_cm": "Width",
+    "height_cm": "Height",
+    "depth_cm": "Depth",
+    "handle_drop_cm": "Handle drop",
+    "strap_drop_cm": "Strap drop",
+}
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _titles(piece: Piece) -> dict[str, str]:

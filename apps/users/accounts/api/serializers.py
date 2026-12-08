@@ -44,6 +44,11 @@ class MeSerializer(serializers.ModelSerializer[User]):
         help_text="The houses she follows, by brand slug (from /api/v1/brands/). "
         "Sending the list replaces it.",
     )
+    date_joined = serializers.DateTimeField(
+        source="created_at",
+        read_only=True,
+        help_text='When she joined, for "Member since" on her profile (build E37).',
+    )
     email_verified = serializers.SerializerMethodField(
         help_text='Whether her email is verified (build E26). False: show "Your email isn\u2019t '
         'verified yet" and the code card; checkout waits for it.'
@@ -69,6 +74,7 @@ class MeSerializer(serializers.ModelSerializer[User]):
             "receipt_name",
             "billing_address",
             "followed_houses",
+            "date_joined",
         )
         read_only_fields = ("id", "email", "signup_intent", "verification_tier")
 
@@ -106,7 +112,7 @@ class MeSerializer(serializers.ModelSerializer[User]):
 
     def validate_timezone(self, value: str) -> str:
         if value not in available_timezones():
-            raise serializers.ValidationError("Use a time zone name such as Africa/Lagos.")
+            raise serializers.ValidationError("Use a time zone name such as America/Chicago.")
         return value
 
     def get_email_verified(self, user: User) -> bool:
