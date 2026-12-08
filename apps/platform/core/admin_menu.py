@@ -52,14 +52,20 @@ def item(
     }
 
 
+# Build A2 (`admin-design-plan.md`): grouped by the job staff are doing, not by where
+# the code lives. Home first, then Intake (the vault), Catalog (what is for sale and
+# how it is described), Orders, Money, People, Technical. A group shows only if one
+# of its items does.
 NAVIGATION: list[dict[str, Any]] = [
     {
-        "title": "Shop",
+        "title": "Samwab",
+        "items": [{"title": "Home", "icon": "home", "link": reverse_lazy("admin:index")}],
+    },
+    {
+        "title": "Intake",
         "separator": True,
         "items": [
-            {"title": "Home", "icon": "home", "link": reverse_lazy("admin:index")},
             item("Pieces", "diamond", "pieces", "piece"),
-            item("Pieces for sale", "sell", "listings", "listing"),
             {
                 "title": "Import stock",
                 "icon": "upload_file",
@@ -72,11 +78,16 @@ NAVIGATION: list[dict[str, Any]] = [
         ],
     },
     {
-        "title": "Drops and mailing list",
+        "title": "Catalog",
         "separator": True,
         "items": [
+            item("Pieces for sale", "sell", "listings", "listing"),
             item("Drops", "event", "listings", "drop"),
-            item("Mailing list", "mail", "mailing_list", "listmember"),
+            item("Brands", "workspace_premium", "catalog", "brand"),
+            item("Designs", "styler", "catalog", "productmodel"),
+            item("Categories", "category", "catalog", "category"),
+            item("Materials", "texture", "catalog", "material"),
+            item("Photo checklists", "photo_camera", "catalog", "captureprotocol"),
         ],
     },
     {
@@ -85,16 +96,11 @@ NAVIGATION: list[dict[str, Any]] = [
         "items": [item("Orders", "shopping_bag", "orders", "order")],
     },
     {
-        "title": "Catalog and prices",
+        "title": "Money",
         "separator": True,
-        "collapsible": True,
         "items": [
-            item("Brands", "workspace_premium", "catalog", "brand"),
-            item("Designs", "styler", "catalog", "productmodel"),
-            item("Categories", "category", "catalog", "category"),
-            item("Materials", "texture", "catalog", "material"),
+            item("Refunds", "currency_exchange", "orders", "orderrefund"),
             item("Past sales (price research)", "query_stats", "catalog", "comparablesale"),
-            item("Photo checklists", "photo_camera", "catalog", "captureprotocol"),
         ],
     },
     {
@@ -103,6 +109,7 @@ NAVIGATION: list[dict[str, Any]] = [
         "collapsible": True,
         "items": [
             item("Accounts", "person", "accounts", "user"),
+            item("Mailing list", "mail", "mailing_list", "listmember"),
             item("Legal texts", "gavel", "legal", "legaldocument"),
             item("Terms accepted", "task_alt", "legal", "termsacceptance"),
             item("Consents", "verified_user", "legal", "consent"),
@@ -115,8 +122,8 @@ NAVIGATION: list[dict[str, Any]] = [
         "collapsible": True,
         "items": [
             item("Audit log", "history", "audit", "auditevent", technical=True),
-            item("Saved request keys", "key", "idempotency", "idempotencykey", technical=True),
             item("Stripe events", "receipt_long", "payments", "stripeevent", technical=True),
+            item("Saved request keys", "key", "idempotency", "idempotencykey", technical=True),
             item(
                 "Login email addresses",
                 "alternate_email",

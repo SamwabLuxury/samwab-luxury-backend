@@ -197,14 +197,8 @@ def test_the_menu_is_grouped_by_task_in_plain_words(superuser_client: Client) ->
 
     groups = [group["title"] for group in NAVIGATION]
 
-    assert groups == [
-        "Shop",
-        "Drops and mailing list",
-        "Orders",
-        "Catalog and prices",
-        "People",
-        "Technical",
-    ]
+    # Build A2: by the job staff are doing (admin-design-plan.md).
+    assert groups == ["Samwab", "Intake", "Catalog", "Orders", "Money", "People", "Technical"]
 
 
 def test_a_role_sees_only_its_menu_items() -> None:

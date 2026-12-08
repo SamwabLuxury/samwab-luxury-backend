@@ -24,6 +24,7 @@ from apps.platform.audit import services as audit
 from apps.platform.core.admin_badges import PLAIN, TONES, badge, status_column, thumbnail
 from apps.platform.core.admin_dollars import DollarsAdmin
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
+from apps.platform.core.admin_passport import passport_cell, search_by_passport
 from apps.platform.core.exceptions import AppError
 from apps.shop.listings import admin_import, services
 from apps.shop.listings.enums import OPEN_STATUSES
@@ -91,18 +92,20 @@ class PriceAdjustmentInline(DollarsAdmin, TabularInline):  # type: ignore[type-a
 class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     form = ListingForm
     dollar_fields = (("ask_minor", "Asking price"),)
+    # Build A2: passport first, as on the card.
     list_display = (
+        "passport_no",
         "photo",
         "piece",
-        "price",
-        "fulfilment",
         "state",
+        "price",
         "is_featured",
+        "fulfilment",
         "published_at",
     )
     list_display_links = ("photo", "piece")
     list_filter = ("status", "is_featured", "fulfilment")
-    list_select_related = ("piece",)
+    list_select_related = ("piece", "piece__passport")
     state = status_column("status", TONES["listing_status"], "Status")
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Listing]:
@@ -111,6 +114,19 @@ class ListingAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     @admin.display(description="")
     def photo(self, listing: Listing) -> SafeString:
         return thumbnail(first_photo_url(listing.piece), listing.piece.title)
+
+    @admin.display(description="Passport", ordering="piece__passport__passport_number")
+    def passport_no(self, listing: Listing) -> SafeString:
+        return passport_cell(getattr(listing.piece, "passport", None))
+
+    def get_search_results(
+        self, request: HttpRequest, queryset: QuerySet[Listing], search_term: str
+    ) -> tuple[QuerySet[Listing], bool]:
+        """The admin's own search, and the passport number however it is typed (A2)."""
+        found, duplicates = super().get_search_results(request, queryset, search_term)
+        number_path = "piece__passport__passport_number"
+        by_passport = search_by_passport(queryset, found, search_term, number_path)
+        return by_passport, duplicates
 
     search_fields = ("piece__title", "piece__brand__name", "piece__product_model__name")
     autocomplete_fields = ("piece",)

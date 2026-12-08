@@ -23,14 +23,14 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
-from unfold.widgets import UnfoldAdminDecimalFieldWidget
 
 from apps.inventory.pieces import photos, services
 from apps.inventory.pieces.enums import CustodyStatus, VerificationStatus
 from apps.inventory.pieces.models import Media, Piece, PieceMaterial
 from apps.platform.core.admin_badges import PLAIN, TONES, badge, status_column, thumbnail
 from apps.platform.core.admin_dollars import DollarsAdmin
-from apps.platform.core.admin_look import ModelAdmin, TabularInline
+from apps.platform.core.admin_look import DecimalInput, ModelAdmin, TabularInline
+from apps.platform.core.admin_passport import passport_cell, search_by_passport
 from apps.platform.core.exceptions import AppError
 from apps.platform.core.storage import PhotoStorageError, photo_links
 from apps.users.accounts.models import User
@@ -114,7 +114,7 @@ def _measurement_box(label: str) -> forms.DecimalField:
         max_value=Decimal("500"),
         max_digits=4,
         decimal_places=1,
-        widget=UnfoldAdminDecimalFieldWidget(attrs={"step": "0.1", "inputmode": "decimal"}),
+        widget=DecimalInput(attrs={"step": "0.1", "inputmode": "decimal"}),
     )
 
 
@@ -175,19 +175,21 @@ LABELS = {
 class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     form = PieceForm
     dollar_fields = (("acquisition_cost_minor", "What we paid for it"),)
+    # Build A2: passport first, as on the card ("Nº 0000 49").
     list_display = (
+        "passport_no",
         "photo",
         "title",
+        "verification",
+        "custody",
         "brand",
         "category",
         "source",
-        "verification",
-        "custody",
         "current_owner",
     )
     list_display_links = ("photo", "title")
     list_filter = ("source", "verification_status", "custody_status", "category", "brand")
-    list_select_related = ("brand", "category", "category__parent", "current_owner")
+    list_select_related = ("brand", "category", "category__parent", "current_owner", "passport")
     search_fields = (
         "title",
         "brand__name",
@@ -375,6 +377,18 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
     @admin.display(description="")
     def photo(self, piece: Piece) -> SafeString:
         return thumbnail(first_photo_url(piece), piece.title)
+
+    @admin.display(description="Passport", ordering="passport__passport_number")
+    def passport_no(self, piece: Piece) -> SafeString:
+        return passport_cell(getattr(piece, "passport", None))
+
+    def get_search_results(
+        self, request: HttpRequest, queryset: QuerySet[Piece], search_term: str
+    ) -> tuple[QuerySet[Piece], bool]:
+        """The admin's own search, and the passport number however it is typed (A2)."""
+        found, duplicates = super().get_search_results(request, queryset, search_term)
+        by_passport = search_by_passport(queryset, found, search_term, "passport__passport_number")
+        return by_passport, duplicates
 
     def formfield_for_dbfield(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
         field = super().formfield_for_dbfield(db_field, request, **kwargs)
