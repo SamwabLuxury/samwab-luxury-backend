@@ -933,10 +933,21 @@ fail at once and never reach the database.
 | `POST /api/v1/mailing-list/unsubscribe/` | Leave the list with the token from any list email | No |
 | `GET /api/v1/drops/` | Running and coming drops, soonest first, with their `phase` and `sold_count`; `?phase=closed` for past drops | No |
 | `GET /api/v1/drops/{number}/` | A drop's page and the lots the viewer may see now, for sale or sold (a closed drop's recap) | No (log in for early access) |
+| `GET /api/v1/delivery-choices/` | The delivery choices checkout accepts now, with their words (build E37) | No |
 | `GET /api/v1/docs/` | A page to browse and try every endpoint | No |
 | `GET /api/v1/schema/` | The OpenAPI file. Import it into Postman. Add `?format=json` for JSON | No |
 
 Every endpoint needs a logged-in user unless the table says otherwise.
+
+**Cache headers (build E37).** Answers that are the same for everyone say how long a
+browser or a shared cache may keep them (`apps/platform/core/api/caching.py`):
+listings, facets and drops `public, max-age=30`; brands, categories, designs and
+delivery choices `max-age=300`; a passport `max-age=60`; each with
+`stale-while-revalidate` for twice as long. Answers that depend on who asks (one
+listing, a drop's page, the legal texts) say `private, no-cache`. Errors, other
+methods and anything setting a cookie are never marked public. A view whose answer
+is the same for everyone uses `PublicCache` and reads no session
+(`authentication_classes = ()`).
 
 The docs and the OpenAPI file are built from the code, so they are always current.
 
@@ -1125,6 +1136,13 @@ listings add it).
 - **Attributes** (measurements, metal, hardware) are JSON, checked against the
   category's schema and the design's schema. Every problem is listed with where it
   is, such as `width_cm: 0 is less than the minimum of 1`.
+- **Measurements** (build E37): five boxes on the piece page, **Length**, **Height**,
+  **Depth**, **Handle drop** and **Strap drop**, in cm (0.1 to 500, one decimal).
+  Each writes one attribute (`length_cm`, `height_cm`, `depth_cm`, `handle_drop_cm`,
+  `strap_drop_cm`), the keys the shop's size guide reads; an empty box removes its
+  key, and the boxes win over the same key typed in the JSON. The lot record shows
+  them as "Height 22 cm". The photo's **name** and **note** (build E7) are the
+  title and words under each photo in the shop's "Look closer" viewer.
 - **Materials** are added in the list at the bottom of the piece page. A material
   that a piece uses can no longer be deleted.
 - `serial_or_date_code` is for staff only and will never be shown to the public.
@@ -1544,6 +1562,25 @@ paid or shipped order from the order list: tick it, choose **Refund…**.
   `sent` or `failed`, `reason`, `reason_label`, `listing_ids`, `created_at`) and
   `refunded` (what has reached her). A part refund leaves the order `paid` or
   `shipped`; the timeline gets `refunded` only when the whole order is.
+
+### Refunding several whole orders at once (build E37)
+
+For test orders bought with the sandbox card. On the order list, tick the orders (at
+most 25) and choose **Refund whole orders and put back on sale…** (the same
+`refund_order` permission as **Refund…**).
+
+- A page lists each order: the amount it gives back, its buyer and its pieces, each
+  "back on sale once Stripe confirms" or "stays off the shop (it has left the
+  vault)". An order that can't be refunded (not paid, nothing left) shows
+  **Skipped** and why.
+- Type one note for all (it starts as "Test order"), tick **These are the orders to
+  refund, in whole**, then **Refund N orders**.
+- Each order goes through `refunds.refund_whole_and_relist`: a whole refund with the
+  reason "other", every piece still in the vault ticked to go back on sale, exactly as
+  **Refund…** would. One refused order (Stripe unreachable, already refunded) is
+  named in a message; the others still go ahead.
+- Nothing refunds by itself: code cannot tell a test order from a real one, so staff
+  always choose and confirm.
 
 ### Delivery, the 12-hour return window and returns (build E34)
 
@@ -2150,7 +2187,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E34, delivery, the 12-hour return window, returns and collecting in person at the vault.
+Last build: E37, delivery choices, cache headers, refunding several orders at once, the "Bags" category name, "Member since" and bag measurements.
 
 ## Build history
 
@@ -2213,6 +2250,9 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E32c | 4 Dec 2026 | The admin's sign-in pages in the Figma design, desktop and mobile (photo, S logo, cream card, the emails' colours): sign in with the shop's wording and an eye button, five wrong passwords lock an email for 15 minutes, forgot password in three steps through the main site's reset (same code email, same rules), the two-step pages with code boxes and a recovery-code switch, and a signed-out page |
 | E33 | 4 Dec 2026 | Everything left before the owners' answers. **Refunds from the admin** for finance staff and superusers: whole order, chosen pieces (with their tax share) or an amount; reason required; each piece back on sale or kept off; pending until Stripe confirms (webhook `refund.*`, job `check_waiting_refunds`); order `refunded` when every cent is back; "You've been refunded" email (job `send_waiting_refund_emails`); `refunds` and `refunded` on the order answer. **Addresses:** `PATCH` and `DELETE /api/v1/me/addresses/{id}/`. **My pieces:** `GET /api/v1/me/pieces/` for My Vault. **Vault shelf:** `vault_shelf` on pieces, `vault_location` ("Vault 1 · shelf 14-B") in the API. **Visitor addresses** behind Cloudflare and Render (`DJANGO_TRUSTED_PROXY_COUNT`, `DJANGO_PROXY_SECRET`), used by the audit log, legal acceptances and allauth's rate limits |
 | E34 | 5 Dec 2026 | The owners' answers (D90). **Delivery:** her tap (`POST /orders/{id}/confirm-delivery/`) or staff **Mark delivered…**; the 12-hour return window starts then; job `complete_after_return_window` makes the sale final. **Returns** (Figma "10 · Returns", `POST /orders/{id}/returns/`): change of mind with three checks starts at once; not as described is a claim support accept or decline; staff **Return checked at the vault…** puts the pieces back and the order `returned` for finance to refund; emails "Your return has started", "We have your claim", "About your claim" (job `send_waiting_return_emails`). **Collecting in person** at the Illinois vault (`collect_in_person`, `PUT /orders/{id}/collection/`, **Hand over in person…** with a photo ID check), taxed at the vault, offered once `DJANGO_VAULT_ADDRESS_*` is set |
+| E35 | 7 Dec 2026 | Profile and security for the Figma 06/07 screens: `PATCH /api/v1/me/` takes `whatsapp_number`, `receipt_name`, `billing_address` and `followed_houses` (table `followed_houses`); email change with a code to the new address (`POST /api/v1/me/email/change/` and `/confirm/`); signed-in devices and signing out others (`allauth.usersessions`); recent activity `GET /api/v1/me/activity/` from the audit log |
+| A1 | 7 Dec 2026 | The admin on phones: two-step setup with "Add to the authenticator app on this phone" and "Copy key"; a plain "This page expired" page instead of Django's bare 403; visible focus, reduced motion, readable list rows and 44 px controls on phones; no API or database change |
+| E37 | 8 Dec 2026 | `GET /api/v1/delivery-choices/` (what checkout accepts now, with its words; the vault's city only); cache headers on public answers (`PublicCache`, `PrivateCache`); **Refund whole orders and put back on sale…** in the admin (decision D101); migration `catalog.0005` renames the `bags` category from "Serpenti Forever" to "Bags" (only if still that name, audited); `date_joined` on `/api/v1/me/`; bag measurement boxes on the piece page and "22 cm" in the lot record |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

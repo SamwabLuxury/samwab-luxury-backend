@@ -15,12 +15,14 @@ from apps.inventory.catalog.api.serializers import (
     ProductModelSerializer,
 )
 from apps.inventory.catalog.models import Brand, Category, ProductModel
+from apps.platform.core.api.caching import CATALOG, PublicCache
 from apps.platform.core.api.pagination import ordered_by
 
 
-class PublicListView(ListAPIView):  # type: ignore[type-arg]
-    """A read-only list that needs no login and no session."""
+class PublicListView(PublicCache, ListAPIView):  # type: ignore[type-arg]
+    """A read-only list that needs no login and no session; caches may keep it 5 minutes."""
 
+    cache_seconds = CATALOG
     authentication_classes = ()
     permission_classes = (AllowAny,)
 

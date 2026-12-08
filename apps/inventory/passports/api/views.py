@@ -6,10 +6,12 @@ from rest_framework.views import APIView
 
 from apps.inventory.passports.api.serializers import PassportSerializer
 from apps.inventory.passports.selectors import public_passport
+from apps.platform.core.api.caching import PASSPORT, PublicCache
 from apps.platform.core.exceptions import NotFoundError
 
 
-class PassportView(APIView):
+class PassportView(PublicCache, APIView):
+    cache_seconds = PASSPORT
     # A public page opened from a QR code: no login and no cookies needed.
     authentication_classes = ()
     permission_classes = (AllowAny,)

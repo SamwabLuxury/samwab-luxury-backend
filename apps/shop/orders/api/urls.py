@@ -1,5 +1,6 @@
 from django.urls import path
 
+from apps.shop.orders.api.delivery_choices import DeliveryChoicesView
 from apps.shop.orders.api.views import (
     MyPiecesView,
     OrderCancelView,
@@ -14,6 +15,8 @@ from apps.shop.orders.api.views import (
 app_name = "orders"
 
 urlpatterns = [
+    # Build E37: what checkout offers now (no login).
+    path("delivery-choices/", DeliveryChoicesView.as_view(), name="delivery_choices"),
     path("orders/", OrderListView.as_view(), name="list"),
     path("orders/<uuid:id>/", OrderDetailView.as_view(), name="detail"),
     path("orders/<uuid:id>/cancel/", OrderCancelView.as_view(), name="cancel"),

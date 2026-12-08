@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.platform.core.api.caching import PrivateCache, PublicCache
 from apps.platform.core.api.pagination import ordered_by
 from apps.shop.listings import drops, selectors
 from apps.shop.listings.api.serializers import DropPageSerializer, DropSerializer
@@ -40,7 +41,9 @@ class DropPhaseSerializer(serializers.Serializer[None]):
         parameters=[DropPhaseSerializer],
     )
 )
-class DropListView(ListAPIView):  # type: ignore[type-arg]
+class DropListView(PublicCache, ListAPIView):  # type: ignore[type-arg]
+    # The same for everyone, so it reads no session and may be cached (build E37).
+    authentication_classes = ()
     permission_classes = (AllowAny,)
     serializer_class = DropSerializer
 
@@ -60,7 +63,7 @@ class DropListView(ListAPIView):  # type: ignore[type-arg]
         return selectors.closed_drops() if self.wants_closed() else selectors.running_drops()
 
 
-class DropPageView(APIView):
+class DropPageView(PrivateCache, APIView):
     permission_classes = (AllowAny,)
 
     @extend_schema(
