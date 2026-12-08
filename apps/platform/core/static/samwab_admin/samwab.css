@@ -234,3 +234,80 @@ fieldset legend {
     min-height: 44px;
   }
 }
+
+/* ---------- Build A2: titles, passports first, quieter phone rows (admin-design-plan.md) ---------- */
+
+/* The page's title in the shop's serif, a short gold rule under it (decoration only). */
+.samwab-page-head { padding: 4px 0 12px; }
+.samwab-page-title {
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 500;
+  color: #2b1712;
+  margin: 0;
+}
+.samwab-page-title::after {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 1px;
+  margin-top: 10px;
+  background: #b08a4e;
+}
+
+/* The passport number leads every piece, listing and order row, with a gold hairline. */
+.samwab-passport {
+  display: block;
+  padding-left: 8px;
+  border-left: 2px solid #b08a4e;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #2b1712;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.samwab-passport-none {
+  border-left-color: #d9d0c1;
+  font-weight: 400;
+  color: #6b615b;
+}
+
+/* A photo that does not load keeps its square; its words never spill out. */
+img.samwab-thumb { overflow: hidden; object-fit: cover; color: transparent; font-size: 0; }
+
+@media (max-width: 767px) {
+  .samwab-page-title { font-size: 26px; }
+  /* The passport is the row's first line, with no column name above it. */
+  #result_list tbody td.field-passport_no[data-label]::before,
+  #result_list tbody td.field-passports[data-label]::before,
+  #result_list tbody td.field-number[data-label]::before,
+  #result_list tbody .field-photo[data-label]::before {
+    display: none;
+  }
+  #result_list tbody td.field-passport_no,
+  #result_list tbody td.field-passports {
+    padding-bottom: 6px;
+  }
+  /* What staff rarely need on a phone, left for the computer. */
+  #result_list td.field-brand,
+  #result_list td.field-category,
+  #result_list td.field-source,
+  #result_list td.field-current_owner,
+  #result_list td.field-fulfilment,
+  #result_list td.field-published_at,
+  #result_list td.field-created_at {
+    display: none;
+  }
+  /* A cell grows with its words: unfold's fixed 45 px height cut a long title in two. */
+  #result_list tbody td,
+  #result_list tbody th {
+    height: auto;
+    overflow: visible;
+  }
+  /* A row's photo sits beside its words, not above them. */
+  #result_list tbody .field-photo {
+    float: right;
+    width: auto;
+    margin: 0 0 4px 8px;
+  }
+}

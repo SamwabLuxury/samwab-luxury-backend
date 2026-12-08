@@ -289,6 +289,7 @@ class OrderRefund(BaseModel):
     class Meta:
         db_table = "order_refunds"
         ordering = ("order", "id")
+        verbose_name = "refund"  # the admin's Refunds list (build A2)
         constraints = (
             models.CheckConstraint(
                 condition=models.Q(amount_minor__gt=0), name="order_refunds_amount_positive"

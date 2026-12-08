@@ -65,7 +65,7 @@ The Import stock page (build E24). The view is apps/shop/listings/admin_import.p
       <ol class="samwab-import-steps">
         <li>In Google Sheets: <b>File → Download → Microsoft Excel (.xlsx)</b>. Only rows with Status <b>Draft</b> are imported.</li>
         <li>Zip the photos: one folder per item, named with its item code (such as <b>SW-0006</b>), photos numbered SW-0006-1.jpg, SW-0006-2.jpg… Photo 1 is the front.</li>
-        <li>Brands and categories must already be in the admin (Catalog and prices).</li>
+        <li>Brands and categories must already be in the admin (Catalog).</li>
       </ol>
       <form method="post" enctype="multipart/form-data" class="samwab-import-upload">
         {% csrf_token %}

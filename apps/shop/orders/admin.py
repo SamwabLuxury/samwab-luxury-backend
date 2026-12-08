@@ -11,11 +11,23 @@ from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.template.response import TemplateResponse
+from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
 
 from apps.money.payments.models import Payment
-from apps.platform.core.admin_badges import TONES, status_column
+from apps.platform.core.admin_badges import (
+    GOOD,
+    PLAIN,
+    STOPPED,
+    TONES,
+    WAITING,
+    badge,
+    status_column,
+)
 from apps.platform.core.admin_dollars import dollars_column
 from apps.platform.core.admin_look import ModelAdmin, StackedInline, TabularInline
+from apps.platform.core.admin_passport import passport_cells, search_by_passport
 from apps.platform.core.exceptions import AppError
 from apps.shop.orders import courier, delivery, refunds, returns
 from apps.shop.orders.enums import DeliveryChoice, RefundReason, RefundScope, ReturnStatus
@@ -468,7 +480,9 @@ class _DeliverySteps:
 
 @admin.register(Order)
 class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg]
-    list_display = ("order_number", "state", "pieces", "buyer", "total", "created_at")
+    # Build A2: the pieces' passports lead, then the order number.
+    list_display = ("passports", "order_number", "state", "pieces", "total", "buyer", "created_at")
+    list_display_links = ("order_number",)
     list_filter = ("status",)
     list_select_related = ("buyer",)
     search_fields = ("order_number", "buyer__email", "items__piece__title")
@@ -551,7 +565,22 @@ class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg
         return f"{place_name(order.tax_region)} ({order.tax_region}), {rate}%"
 
     def get_queryset(self, request: HttpRequest) -> Any:
-        return super().get_queryset(request).prefetch_related("items__piece")
+        return super().get_queryset(request).prefetch_related("items__piece__passport")
+
+    @admin.display(description="Passport")
+    def passports(self, order: Order) -> SafeString:
+        return passport_cells(
+            [p for item in order.items.all() if (p := getattr(item.piece, "passport", None))]
+        )
+
+    def get_search_results(
+        self, request: HttpRequest, queryset: QuerySet[Order], search_term: str
+    ) -> tuple[QuerySet[Order], bool]:
+        """The admin's own search, and the passport number however it is typed (A2)."""
+        found, _ = super().get_search_results(request, queryset, search_term)
+        number_path = "items__piece__passport__passport_number"
+        by_passport = search_by_passport(queryset, found, search_term, number_path)
+        return by_passport, True  # one row per piece: the list removes repeats
 
     subtotal = dollars_column("subtotal_minor", "Pieces")
     tax = dollars_column("tax_minor", "Sales tax")
@@ -795,3 +824,46 @@ def _minor(typed: str) -> int | None:
     if value != value.quantize(Decimal("0.01")):
         return None
     return int(value * 100)
+
+
+# ---------- Refunds, one list for finance (build A2) ----------
+
+REFUND_WORDS = {
+    "succeeded": ("Sent", GOOD),
+    "pending": ("Pending at Stripe", WAITING),
+    "requires_action": ("Pending at Stripe", WAITING),
+    "failed": ("Failed", STOPPED),
+    "canceled": ("Cancelled", PLAIN),
+}
+
+
+@admin.register(OrderRefund)
+class OrderRefundAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
+    """Every refund, newest first, read only: money is given back from the order list
+    (\u201cRefund\u2026\u201d), never here. Support and finance see it (``view_orderrefund``)."""
+
+    list_display = ("order_link", "amount", "status_word", "reason", "made_by", "when")
+    list_display_links = None
+    list_filter = ("reason", "money_back__status")
+    list_select_related = ("order", "money_back", "created_by")
+    search_fields = ("order__order_number", "order__buyer__email", "note")
+    ordering = ("-created_at",)
+    amount = dollars_column("amount_minor", "Amount")
+
+    @admin.display(description="Order", ordering="order__order_number")
+    def order_link(self, made: OrderRefund) -> SafeString:
+        link = reverse("admin:orders_order_change", args=[made.order_id])
+        return format_html('<a class="text-link" href="{}">{}</a>', link, made.order.order_number)
+
+    @admin.display(description="Status", ordering="money_back__status")
+    def status_word(self, made: OrderRefund) -> SafeString:
+        words, tone = REFUND_WORDS.get(made.money_back.status, (made.money_back.status, PLAIN))
+        return badge(words, tone)
+
+    @admin.display(description="When", ordering="created_at")
+    def when(self, made: OrderRefund) -> object:
+        return made.created_at
+
+    @admin.display(description="By", ordering="created_by__email")
+    def made_by(self, made: OrderRefund) -> str:
+        return made.created_by.email if made.created_by else "\u2014"

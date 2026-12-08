@@ -1,0 +1,27 @@
+{% extends "admin/base.html" %}
+{% comment %}
+Every admin page but the home page (build A2, admin-design-plan.md): unfold's own
+base_site, plus the page's title in the shop's serif with a gold rule under it. A
+list says its plain name ("Pieces for sale"); a piece or order page says which one
+(Django's subtitle); a step page says what it does ("Refund order 2612-0001").
+{% endcomment %}
+{% load i18n %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
+
+{% block messages %}
+    {% if not is_popup and title %}
+        <div class="px-4">
+            <div class="{% if not cl.model_admin.list_fullwidth and is_fullwidth != "1" %}container{% endif %} mx-auto samwab-page-head">
+                <h1 class="samwab-serif samwab-page-title">{% if subtitle %}{{ subtitle }}{% else %}{{ title }}{% endif %}</h1>
+            </div>
+        </div>
+    {% endif %}
+    {{ block.super }}
+{% endblock messages %}

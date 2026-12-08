@@ -151,12 +151,12 @@ def test_a_ready_row_is_planned_with_its_title_and_photos() -> None:
         ({"Brand": ""}, "No brand."),
         (
             {"Brand": "Vintage Miu Miu"},
-            "Brand Vintage Miu Miu is not in the admin yet (Catalog and prices → Brands).",
+            "Brand Vintage Miu Miu is not in the admin yet (Catalog → Brands).",
         ),
         ({"Category": ""}, "No category."),
         (
             {"Category": "Watch"},
-            "Category Watch is not in the admin yet (Catalog and prices → Categories).",
+            "Category Watch is not in the admin yet (Catalog → Categories).",
         ),
         ({"Model / design": ""}, "No model / design."),
         ({"Condition": ""}, "No condition."),

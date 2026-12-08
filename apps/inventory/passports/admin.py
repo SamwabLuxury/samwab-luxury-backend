@@ -10,6 +10,7 @@ from typing import Any
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils.html import format_html
@@ -21,6 +22,7 @@ from apps.inventory.passports.models import ConditionReport, Passport, Restorati
 from apps.platform.core.admin_badges import GOOD, PLAIN, badge
 from apps.platform.core.admin_dollars import DollarsAdmin, dollars_column
 from apps.platform.core.admin_look import ModelAdmin, Textarea
+from apps.platform.core.admin_passport import passport_cell, search_by_passport
 from apps.users.accounts.models import User
 
 FLAW_HELP = (
@@ -42,6 +44,14 @@ class PassportAdmin(ModelAdmin):  # type: ignore[type-arg]
     search_fields = ("public_code", "piece__title")
     list_select_related = ("piece",)
     fields = ("number", "piece", "public_page", "is_public", "created_at")
+
+    def get_search_results(
+        self, request: HttpRequest, queryset: QuerySet[Passport], search_term: str
+    ) -> tuple[QuerySet[Passport], bool]:
+        """The admin's own search, and the passport number however it is typed (A2)."""
+        found, duplicates = super().get_search_results(request, queryset, search_term)
+        return search_by_passport(queryset, found, search_term, "passport_number"), duplicates
+
     readonly_fields = ("number", "piece", "public_page", "created_at")
 
     @admin.display(description="Public page", ordering="is_public")
@@ -58,9 +68,9 @@ class PassportAdmin(ModelAdmin):  # type: ignore[type-arg]
             passport.public_code,
         )
 
-    @admin.display(description="Passport Nº", ordering="passport_number")
-    def number(self, passport: Passport) -> str:
-        return passport.printed_number
+    @admin.display(description="Passport", ordering="passport_number")
+    def number(self, passport: Passport) -> SafeString:
+        return passport_cell(passport)
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False  # issued by verifying the piece
