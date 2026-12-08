@@ -11,6 +11,7 @@ message on the form; saving goes through ``services.add_photo``, ``update_photo`
 and ``delete_photo``.
 """
 
+from decimal import Decimal
 from typing import Any, ClassVar
 
 from django import forms
@@ -22,6 +23,7 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
+from unfold.widgets import UnfoldAdminDecimalFieldWidget
 
 from apps.inventory.pieces import photos, services
 from apps.inventory.pieces.enums import CustodyStatus, VerificationStatus
@@ -101,6 +103,65 @@ def first_photo_url(piece: Piece) -> str | None:
     return photo_links(str(photos_[0].file.name))["thumb"] if photos_ else None
 
 
+MEASUREMENTS = ("length_cm", "height_cm", "depth_cm", "handle_drop_cm", "strap_drop_cm")
+
+
+def _measurement_box(label: str) -> forms.DecimalField:
+    return forms.DecimalField(
+        required=False,
+        label=f"{label} (cm)",
+        min_value=Decimal("0.1"),
+        max_value=Decimal("500"),
+        max_digits=4,
+        decimal_places=1,
+        widget=UnfoldAdminDecimalFieldWidget(attrs={"step": "0.1", "inputmode": "decimal"}),
+    )
+
+
+class PieceForm(forms.ModelForm):  # type: ignore[type-arg]
+    """The piece form, with the bag's measurements as plain boxes (build E37).
+
+    Each box reads and writes one key of ``attributes`` (``height_cm`` and so on), the
+    keys the piece page's size guide shows. An empty box removes its key. The boxes
+    win over the same key typed in the attributes JSON.
+    """
+
+    length_cm = _measurement_box("Length")
+    height_cm = _measurement_box("Height")
+    depth_cm = _measurement_box("Depth")
+    handle_drop_cm = _measurement_box("Handle drop")
+    strap_drop_cm = _measurement_box("Strap drop")
+
+    class Meta:
+        model = Piece
+        fields = ("attributes",)  # the admin's fieldsets add the rest
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        saved = self.instance.attributes if isinstance(self.instance.attributes, dict) else {}
+        for key in MEASUREMENTS:
+            value = saved.get(key)
+            if isinstance(value, int | float) and not isinstance(value, bool):
+                self.initial.setdefault(key, value)
+
+    def clean(self) -> dict[str, Any]:
+        data: dict[str, Any] = super().clean() or {}
+        attributes = data.get("attributes")
+        if not isinstance(attributes, dict):
+            return data  # the attributes box shows its own error
+        merged = dict(attributes)
+        for key in MEASUREMENTS:
+            if key in self.errors:
+                continue
+            value: Decimal | None = data.get(key)
+            if value is None:
+                merged.pop(key, None)
+            else:
+                merged[key] = int(value) if value == value.to_integral_value() else float(value)
+        data["attributes"] = merged
+        return data
+
+
 # Plain labels for fields whose model name reads badly (no migration needed).
 LABELS = {
     "hs_code": "HS code (customs)",
@@ -112,6 +173,7 @@ LABELS = {
 
 @admin.register(Piece)
 class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
+    form = PieceForm
     dollar_fields = (("acquisition_cost_minor", "What we paid for it"),)
     list_display = (
         "photo",
@@ -157,6 +219,16 @@ class PieceAdmin(DollarsAdmin, ModelAdmin):  # type: ignore[type-arg]
                     "condition_grade",
                     "attributes",
                 )
+            },
+        ),
+        (
+            "Measurements, in cm (for the size guide on the piece page)",
+            {
+                "description": "Measured by hand. Leave a box empty if it does not apply.",
+                "fields": (
+                    ("length_cm", "height_cm", "depth_cm"),
+                    ("handle_drop_cm", "strap_drop_cm"),
+                ),
             },
         ),
         (

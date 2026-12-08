@@ -565,6 +565,7 @@ class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg
         "decide_return",
         "return_checked",
         "refund",
+        "refund_many",
     )
 
     # ---------- Hand to the courier (build E31) ----------
@@ -690,6 +691,94 @@ class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg
             "action": "refund",
         }
         return TemplateResponse(request, "admin/orders/refund.html", context)
+
+    # ---------- Several whole orders at once (build E37, decision D101) ----------
+
+    @admin.action(
+        description="Refund whole orders and put back on sale\u2026", permissions=["refund"]
+    )
+    def refund_many(self, request: HttpRequest, queryset: QuerySet[Order]) -> HttpResponse | None:
+        orders = list(queryset.order_by("created_at", "id")[: refunds.AT_ONCE + 1])
+        if len(orders) > refunds.AT_ONCE:
+            self.message_user(
+                request,
+                f"Choose at most {refunds.AT_ONCE} orders at a time to refund together.",
+                messages.WARNING,
+            )
+            return None
+        post = request.POST
+        running = post.get("run") == "yes"
+        note = post.get("note", refunds.BULK_NOTE) if running else refunds.BULK_NOTE
+        error = ""
+        if running:
+            if post.get("sure") != "yes":
+                error = "Tick the box to confirm these are the orders to refund."
+            elif not note.strip():
+                error = "Type a note for staff, such as \u201cTest order\u201d."
+            else:
+                self._refund_each(request, orders, note)
+                return None
+        rows = [_bulk_row(order) for order in orders]
+        to_refund = [row for row in rows if not row["refused"]]
+        total = sum(row["amount_minor"] for row in to_refund)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Refund whole orders and put back on sale",
+            "opts": self.model._meta,
+            "rows": rows,
+            "to_refund": to_refund,
+            "total": to_refund[0]["order"].money(total) if to_refund else None,
+            "note": note,
+            "error": error,
+            "action": "refund_many",
+        }
+        return TemplateResponse(request, "admin/orders/refund_many.html", context)
+
+    def _refund_each(self, request: HttpRequest, orders: list[Order], note: str) -> None:
+        """Each order on its own: one refused never stops the others."""
+        done: list[str] = []
+        for order in orders:
+            try:
+                made = refunds.refund_whole_and_relist(
+                    order,
+                    by=request.user,  # type: ignore[arg-type]
+                    note=note,
+                )
+            except AppError as refused:
+                self.message_user(
+                    request,
+                    f"{order.order_number} was not refunded: {refused.message}",
+                    messages.WARNING,
+                )
+            else:
+                done.append(f"{order.order_number} ({made.money(made.amount_minor)})")
+        if done:
+            count = f"{len(done)} order{'' if len(done) == 1 else 's'}"
+            self.message_user(
+                request,
+                f"Refunded {count}: {', '.join(done)}. Pieces still in the vault go back "
+                "on sale once Stripe confirms each refund, and each buyer gets a "
+                "\u201crefund sent\u201d email.",
+            )
+
+
+def _bulk_row(order: Order) -> dict[str, Any]:
+    """One order on the confirmation page: what it gives back, or why it is skipped."""
+    try:
+        planned = refunds.plan(order, scope=RefundScope.WHOLE)
+    except AppError as refused:
+        return {"order": order, "refused": refused.message, "amount_minor": 0, "pieces": []}
+    pieces = [
+        {"title": item.piece.title, "back_on_sale": refunds.can_relist(order, item)}
+        for item in planned.items
+    ]
+    return {
+        "order": order,
+        "refused": "",
+        "amount_minor": planned.amount_minor,
+        "amount": order.money(planned.amount_minor),
+        "pieces": pieces,
+    }
 
 
 def _minor(typed: str) -> int | None:

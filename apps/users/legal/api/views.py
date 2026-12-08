@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.platform.core.api.caching import PrivateCache
 from apps.platform.core.api.pagination import ordered_by
 from apps.platform.core.client_ip import get_client_ip
 from apps.platform.core.exceptions import NotFoundError
@@ -48,7 +49,7 @@ def _accepted(request: Request) -> set[Any] | None:
         tags=["Accounts"],
     )
 )
-class LegalDocumentListView(ListAPIView):  # type: ignore[type-arg]
+class LegalDocumentListView(PrivateCache, ListAPIView):  # type: ignore[type-arg]
     # Logged in or not: a logged-in reader also sees what she has accepted.
     permission_classes = (AllowAny,)
     serializer_class = LegalDocumentSerializer
@@ -61,7 +62,7 @@ class LegalDocumentListView(ListAPIView):  # type: ignore[type-arg]
         return {**super().get_serializer_context(), "accepted": _accepted(self.request)}
 
 
-class LegalDocumentView(APIView):
+class LegalDocumentView(PrivateCache, APIView):
     permission_classes = (AllowAny,)
 
     @extend_schema(

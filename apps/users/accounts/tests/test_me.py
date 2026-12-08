@@ -69,6 +69,8 @@ def test_shows_exactly_the_contract_fields(ada_client: Client, ada: User) -> Non
         "receipt_name": "",
         "billing_address": None,
         "followed_houses": [],
+        # Build E37: "Member since" on her profile.
+        "date_joined": ada.created_at.isoformat().replace("+00:00", "Z"),
     }
 
 
