@@ -244,7 +244,7 @@ def _brand(name: str, reasons: list[str]) -> Brand | None:
         Q(name__iexact=name) | Q(slug__iexact=name), is_active=True
     ).first()
     if brand is None:
-        reasons.append(f"Brand {name} is not in the admin yet (Catalog and prices → Brands).")
+        reasons.append(f"Brand {name} is not in the admin yet (Catalog → Brands).")
     return brand
 
 
@@ -258,9 +258,7 @@ def _category(name: str, reasons: list[str]) -> Category | None:
         match |= Q(name__iexact=spelling) | Q(slug__iexact=spelling)
     category = Category.objects.filter(match, is_active=True).order_by("sort_order").first()
     if category is None:
-        reasons.append(
-            f"Category {name} is not in the admin yet (Catalog and prices → Categories)."
-        )
+        reasons.append(f"Category {name} is not in the admin yet (Catalog → Categories).")
     return category
 
 

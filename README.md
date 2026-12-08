@@ -1855,11 +1855,25 @@ The admin site is built for people who are not developers
   **Record a past sale**, **Paid orders**, **Pieces for sale**, **Mailing list**.
   A button shows only to roles allowed to do that job
   (`apps/platform/core/admin_home.py`).
-- **The menu** is grouped by task in plain words: Shop · Drops and mailing list ·
-  Orders · Catalog and prices · People · Technical. Each person sees only the screens
-  their role may open (`apps/platform/core/admin_menu.py`); Technical (audit log,
-  saved request keys, Stripe events, login email addresses) and Staff roles are for
+- **The menu** is grouped by the job staff are doing (build A2): Home · Intake
+  (pieces, import stock, passports, condition reports, restorations) · Catalog (pieces
+  for sale, drops, brands, designs, categories, materials, photo checklists) · Orders ·
+  Money (refunds, past sales) · People (accounts, mailing list, legal texts) ·
+  Technical. Each person sees only the screens their role may open, and a group with
+  none of them is hidden (`apps/platform/core/admin_menu.py`); Technical (audit log,
+  Stripe events, saved request keys, login email addresses) and Staff roles are for
   superusers.
+- **Passport first** (build A2, `apps/platform/core/admin_passport.py`): the piece,
+  listing and order lists lead with the passport number ("Nº 0000 49", with a gold
+  hairline; "No passport yet" before verification), and their search boxes find a
+  passport however it is typed: "Nº 0000 49", "0000 49", "000049" or "49".
+- **Refunds** (build A2): a read-only list of every refund, newest first (order,
+  amount, Sent / Pending at Stripe / Failed, reason, who, when), for support and
+  finance. Money is given back from the order list, never here.
+- **Page titles** in the shop's serif with a short gold rule (`templates/admin/base_site.html`):
+  a list says its plain name, a piece or order page says which one. On phones list
+  rows lead with the passport, keep the photo to the side and leave out the columns
+  only needed at a desk (brand, category, source, owner, dates).
 - **Prices are typed in dollars** (`12,500.00`, `12500` or `$12,500`) and shown as
   `$12,500.00`; the database still keeps whole US cents
   (`apps/platform/core/admin_dollars.py`). The API is unchanged: amounts in cents.
@@ -2187,7 +2201,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E37, delivery choices, cache headers, refunding several orders at once, the "Bags" category name, "Member since" and bag measurements.
+Last build: A2, the admin tidy-up: passport-first lists and search, a menu grouped by job, a Refunds list and serif page titles.
 
 ## Build history
 
@@ -2253,6 +2267,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E35 | 7 Dec 2026 | Profile and security for the Figma 06/07 screens: `PATCH /api/v1/me/` takes `whatsapp_number`, `receipt_name`, `billing_address` and `followed_houses` (table `followed_houses`); email change with a code to the new address (`POST /api/v1/me/email/change/` and `/confirm/`); signed-in devices and signing out others (`allauth.usersessions`); recent activity `GET /api/v1/me/activity/` from the audit log |
 | A1 | 7 Dec 2026 | The admin on phones: two-step setup with "Add to the authenticator app on this phone" and "Copy key"; a plain "This page expired" page instead of Django's bare 403; visible focus, reduced motion, readable list rows and 44 px controls on phones; no API or database change |
 | E37 | 8 Dec 2026 | `GET /api/v1/delivery-choices/` (what checkout accepts now, with its words; the vault's city only); cache headers on public answers (`PublicCache`, `PrivateCache`); **Refund whole orders and put back on sale…** in the admin (decision D101); migration `catalog.0005` renames the `bags` category from "Serpenti Forever" to "Bags" (only if still that name, audited); `date_joined` on `/api/v1/me/`; bag measurement boxes on the piece page and "22 cm" in the lot record |
+| A2 | 8 Dec 2026 | The admin tidy-up (`admin-design-plan.md`): piece, listing and order lists lead with the passport number and find it however it is typed; the menu grouped by job (Intake, Catalog, Orders, Money, People, Technical); a read-only **Refunds** list for support and finance (label-only migration `orders.0012`); serif page titles; phone rows that lead with the passport and no longer cut long titles; a photo that does not load keeps its square |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).
