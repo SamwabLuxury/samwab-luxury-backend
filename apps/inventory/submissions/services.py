@@ -14,8 +14,10 @@
    originality check (and its outcomes) comes with build E41.
 """
 
+import math
 from typing import Any
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
@@ -308,8 +310,74 @@ def on_run_finished(run: MlRun) -> None:
     """Called by the ML app inside its transaction, once per finished run."""
     if run.step == RunStep.QUALITY:
         _take_quality(run)
-    # Identify results stay on the run; the status answer reads the latest one (E40
-    # adds the seller's confirmation and the embeddings).
+    elif run.step == RunStep.IDENTIFY and run.status == RunStatus.DONE:
+        _keep_embeddings(run)
+    # The suggested designs stay on the run; the status answer reads the latest one.
+
+
+def _keep_embeddings(run: MlRun) -> int:
+    """Store the fingerprints of her photos that came back (ML contract Part A6).
+
+    Only vectors of the real embedder's length are kept, with the model that made
+    them; fake mode's short vectors and anything malformed are skipped.
+    """
+    from apps.intelligence.ml.models import ImageEmbedding
+
+    expected = settings.ML_EMBEDDING_DIMENSIONS
+    photos = set(_run_photo_ids(run))
+    kept = 0
+    for row in (run.response or {}).get("embeddings", []):
+        if not isinstance(row, dict) or str(row.get("photo_id")) not in photos:
+            continue
+        vector, model = row.get("vector"), str(row.get("model") or "")[:80]
+        if not model or not _is_vector(vector, expected):
+            continue
+        ImageEmbedding.objects.update_or_create(
+            submission_photo_id=row["photo_id"],
+            model=model,
+            region=str(row.get("region") or "whole")[:20],
+            defaults={"vector": vector, "dimensions": expected, "ml_run": run},
+        )
+        kept += 1
+    return kept
+
+
+def _is_vector(value: Any, length: int) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == length
+        and all(
+            isinstance(number, int | float)
+            and not isinstance(number, bool)
+            and math.isfinite(number)
+            for number in value
+        )
+    )
+
+
+# ---------- confirming the design (S8) ----------
+
+
+@transaction.atomic
+def confirm_design(submission: SellSubmission, *, design: ProductModel, by: User) -> SellSubmission:
+    """She confirms the suggested design, or picks the right one herself.
+
+    Only while her bag is being checked (409 ``submission_locked`` otherwise). The
+    originality check (build E41) compares her photos with the design she confirms.
+    """
+    submission = SellSubmission.objects.select_for_update().get(pk=submission.pk)
+    if submission.status != SubmissionStatus.CHECKING:
+        raise SubmissionLockedError(
+            "You can confirm your bag's design once its check has started, and before it's decided."
+        )
+    if design.category_id != submission.category_id or not design.is_active:
+        raise DesignNotInCategoryError()
+    before = audit.snapshot(submission, exclude=("serial_code",))
+    submission.confirmed_brand = design.brand
+    submission.confirmed_product_model = design
+    submission.save(update_fields=["confirmed_brand", "confirmed_product_model", "updated_at"])
+    audit.record_saved(submission, before=before, by=by, exclude=("serial_code",))
+    return submission
 
 
 def _run_photo_ids(run: MlRun) -> list[str]:

@@ -108,7 +108,7 @@ def receive_result(raw_body: bytes, signature: str | None) -> MlRun:
     if not client.signature_is_valid(raw_body, signature):
         raise MlSignatureInvalidError()
     try:
-        result = json.loads(raw_body)
+        result = json.loads(raw_body, parse_constant=_no_constants)
         run_id = result["run_id"]
         status = result["status"]
     except (ValueError, KeyError, TypeError) as error:
@@ -132,6 +132,11 @@ def receive_result(raw_body: bytes, signature: str | None) -> MlRun:
         _note_versions(run.model_versions)
         _hand_over(run)
     return run
+
+
+def _no_constants(name: str) -> Any:
+    """JSON has no NaN or Infinity; refuse them rather than store something invalid."""
+    raise ValueError(f"{name} is not JSON")
 
 
 def fail(run_id: Any, *, error: str) -> None:
@@ -189,4 +194,22 @@ def latest_done(submission: SellSubmission, step: str) -> MlRun | None:
     )
 
 
-__all__ = ["RunStep", "fail", "latest_done", "receive_result", "send", "start_run", "stuck_runs"]
+def latest_finished(submission: SellSubmission, step: str) -> MlRun | None:
+    """The newest run of ``step`` that has an answer, done or failed."""
+    return (
+        MlRun.objects.filter(submission=submission, step=step, status__in=FINISHED)
+        .order_by("-finished_at")
+        .first()
+    )
+
+
+__all__ = [
+    "RunStep",
+    "fail",
+    "latest_done",
+    "latest_finished",
+    "receive_result",
+    "send",
+    "start_run",
+    "stuck_runs",
+]
