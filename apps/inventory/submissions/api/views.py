@@ -25,6 +25,7 @@ from apps.inventory.submissions.api.serializers import (
     SubmissionCreateSerializer,
     SubmissionSerializer,
     SubmissionUpdateSerializer,
+    asked_again,
     photo_body,
     slot_body,
     status_body,
@@ -121,7 +122,8 @@ class ShotsView(APIView):
     )
     def get(self, request: Request, id: str) -> Response:
         submission = _mine(request, id)
-        return Response([slot_body(slot) for slot in selectors.slots(submission)])
+        again = asked_again(submission)
+        return Response([slot_body(slot, again) for slot in selectors.slots(submission)])
 
 
 class PhotoUploadView(APIView):

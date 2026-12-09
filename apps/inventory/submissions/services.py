@@ -29,6 +29,7 @@ from apps.intelligence.ml.models import MlRun
 from apps.inventory.catalog.models import Brand, Category, ProductModel
 from apps.inventory.catalog.selectors import active_protocol_for
 from apps.inventory.pieces.photos import PreparedPhoto
+from apps.inventory.submissions import review
 from apps.inventory.submissions.enums import (
     OPEN_FOR_PHOTOS,
     QualityReason,
@@ -48,7 +49,7 @@ from apps.inventory.submissions.exceptions import (
 from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
 from apps.inventory.submissions.selectors import slot_for, slots
 from apps.inventory.submissions.state import SUBMISSION
-from apps.inventory.submissions.wording import missing_photos, name_list, photo_fix
+from apps.inventory.submissions.wording import missing_photos, more_detail, name_list, photo_fix
 from apps.platform.audit import services as audit
 from apps.platform.core.ids import new_uuid
 from apps.users.accounts.models import User
@@ -257,10 +258,18 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
     _require_open(submission)
     found = slots(submission)
     missing = [s.shot for s in found if s.shot.is_required and s.photo is None]
+    # Build E41: photos staff asked for again must be new since they asked.
+    wanted, asked = review.requested_slots(submission)
     retake = [
         s.shot
         for s in found
-        if s.photo is not None and s.photo.quality_status == QualityStatus.RETAKE
+        if (s.photo is not None and s.photo.quality_status == QualityStatus.RETAKE)
+        or (
+            asked is not None
+            and s.shot.code in wanted
+            and s.photo is not None
+            and not review.retaken_since(s.photo, asked)
+        )
     ]
     if missing or retake:
         errors = [
@@ -279,6 +288,10 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
             for s in found
             if s.shot in retake and s.photo is not None
         ]
+        for error in errors:
+            if error["code"] == "":  # asked again by staff, not a photo-quality retake
+                error["code"] = "needs_more_evidence"
+                error["message"] = more_detail(_slot_name(found, error["field"]))
         message = (
             missing_photos([shot.name for shot in missing])
             if missing
@@ -294,13 +307,21 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
     submission.submitted_at = timezone.now()
     submission.save(update_fields=["status", "submitted_at", "updated_at"])
     audit.record("check_asked", submission, by=by)
-    ml.start_run(
-        submission,
-        RunStep.IDENTIFY,
-        images=[_image(s.photo) for s in found if s.photo is not None],
-        context=_context(submission),
-    )
+    if submission.confirmed_product_model_id is not None:
+        # Asked again after more photos: the design is settled, so straight to originality.
+        review.start_originality(submission)
+    else:
+        ml.start_run(
+            submission,
+            RunStep.IDENTIFY,
+            images=[_image(s.photo) for s in found if s.photo is not None],
+            context=_context(submission),
+        )
     return submission
+
+
+def _slot_name(found: list[Any], code: str) -> str:
+    return next((s.shot.name for s in found if s.shot.code == code), code)
 
 
 # ---------- results from the photo service ----------
@@ -312,6 +333,8 @@ def on_run_finished(run: MlRun) -> None:
         _take_quality(run)
     elif run.step == RunStep.IDENTIFY and run.status == RunStatus.DONE:
         _keep_embeddings(run)
+    elif run.step == RunStep.ORIGINALITY:
+        review.take_originality(run)
     # The suggested designs stay on the run; the status answer reads the latest one.
 
 
@@ -377,6 +400,9 @@ def confirm_design(submission: SellSubmission, *, design: ProductModel, by: User
     submission.confirmed_product_model = design
     submission.save(update_fields=["confirmed_brand", "confirmed_product_model", "updated_at"])
     audit.record_saved(submission, before=before, by=by, exclude=("serial_code",))
+    # Build E41: the originality check runs against the design she confirmed. A
+    # second confirmation sends a new run; only the newest run's answer counts.
+    review.start_originality(submission)
     return submission
 
 

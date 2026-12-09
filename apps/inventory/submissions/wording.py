@@ -25,6 +25,14 @@ def photo_fix(reason: str, slot_name: str) -> str:
     return template.format(slot=slot_name.lower())
 
 
+def more_detail(slot_name: str) -> str:
+    """A photo staff asked for again (build E41): nothing wrong with the photo itself."""
+    return (
+        f"We couldn't see enough detail in your {slot_name.lower()} photo. Please take it "
+        "again in daylight."
+    )
+
+
 def name_list(names: list[str]) -> str:
     """ "base", "base and interior", "base, interior and the date code"."""
     names = [name.lower() for name in names]

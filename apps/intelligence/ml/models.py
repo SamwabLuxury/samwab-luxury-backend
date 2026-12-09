@@ -151,3 +151,130 @@ class ImageEmbedding(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.model} fingerprint ({self.dimensions} numbers)"
+
+
+class OriginalityThresholdSet(BaseModel):
+    """The accept and decline levels for the originality score, and shadow mode
+    (ML handoff: ``originality_threshold_sets``; build E41).
+
+    Never edited once in force: a change is a new version with its own start time.
+    In shadow mode (at launch) every bag goes to staff and the model only advises.
+    """
+
+    version = models.PositiveIntegerField(unique=True, editable=False)
+    effective_from = models.DateTimeField(help_text="In force from this moment.")
+    accept_at = models.DecimalField(
+        max_digits=5, decimal_places=4, help_text="At or above: the model would accept."
+    )
+    decline_below = models.DecimalField(
+        max_digits=5, decimal_places=4, help_text="Below: the model would decline."
+    )
+    shadow_mode = models.BooleanField(
+        default=True, help_text="Staff decide every bag; the model only advises."
+    )
+    confidence_bands = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='What the seller reads for a score, highest first, such as [{"from": '
+        '0.9, "label": "Strong match"}]. Below every band: no label.',
+    )
+    note = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        db_table = "originality_threshold_sets"
+        ordering = ("-version",)
+        verbose_name = "originality threshold set"
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(decline_below__gte=0)
+                & models.Q(accept_at__lte=1)
+                & models.Q(decline_below__lte=models.F("accept_at")),
+                name="originality_thresholds_in_order",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Thresholds v{self.version}"
+
+
+class AssessmentDecision(models.TextChoices):
+    ACCEPT = "accept", "Accept"
+    REVIEW = "review", "Staff review"
+    DECLINE = "decline", "Decline"
+    UNSURE = "unsure", "More photos"
+
+
+class DecidedBy(models.TextChoices):
+    MODEL = "model", "Model"
+    STAFF = "staff", "Staff"
+
+
+class OriginalityAssessment(BaseModel):
+    """One originality decision on a submission (ML handoff: ``originality_assessments``;
+    build E41). Append-only: the newest row is the submission's decision; a staff
+    decision is a new row pointing at the model row it overrides (if any).
+
+    Score, evidence and the weakest detail are for staff only; the seller reads
+    ``seller_reasons`` (codes) and ``confidence_label``.
+    """
+
+    submission = models.ForeignKey(
+        "submissions.SellSubmission", on_delete=models.CASCADE, related_name="assessments"
+    )
+    ml_run = models.ForeignKey(
+        MlRun, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    model_version = models.CharField(max_length=80, blank=True)
+    threshold_set = models.ForeignKey(
+        OriginalityThresholdSet, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    decided_by = models.CharField(max_length=10, choices=DecidedBy.choices)
+    staff_user = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    overrides = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    staff_note = models.TextField(blank=True)
+    score = models.DecimalField(max_digits=5, decimal_places=4, null=True, blank=True)
+    decision = models.CharField(max_length=10, choices=AssessmentDecision.choices)
+    model_decision = models.CharField(
+        max_length=10, blank=True, help_text="What the service itself suggested."
+    )
+    is_shadow = models.BooleanField(default=False)
+    evidence = models.JSONField(default=list, blank=True)
+    weakest_detail = models.CharField(max_length=60, blank=True)
+    missing_slots = models.JSONField(default=list, blank=True)
+    seller_reasons = models.JSONField(default=list, blank=True)
+    suggested_grade = models.CharField(max_length=20, blank=True)
+    confidence_label = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        db_table = "originality_assessments"
+        ordering = ("-created_at",)
+        verbose_name = "originality assessment"
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(decision__in=AssessmentDecision.values),
+                name="originality_assessments_decision_known",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(decided_by=DecidedBy.MODEL)
+                | models.Q(decided_by=DecidedBy.STAFF, staff_user__isnull=False),
+                name="originality_assessments_staff_named",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(score__isnull=True)
+                | (models.Q(score__gte=0) & models.Q(score__lte=1)),
+                name="originality_assessments_score_0_to_1",
+            ),
+        )
+        indexes = (
+            models.Index(fields=("submission", "-created_at"), name="originality_latest_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_decision_display()} by {self.decided_by}"

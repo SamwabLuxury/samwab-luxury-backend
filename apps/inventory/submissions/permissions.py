@@ -8,6 +8,11 @@ from apps.users.accounts import roles
 from apps.users.accounts.permissions import Grants
 
 ROLE_PERMISSIONS: Grants = {
-    roles.REVIEWER: {"sellsubmission": ("view",), "submissionphoto": ("view",)},
+    # Build E41: reviewers decide bags in the review queue.
+    roles.REVIEWER: {
+        "sellsubmission": ("view", "review"),
+        "bagtoreview": ("view",),
+        "submissionphoto": ("view",),
+    },
     roles.INTAKE_STAFF: {"sellsubmission": ("view",), "submissionphoto": ("view",)},
 }

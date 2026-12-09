@@ -1676,6 +1676,27 @@ house, design, category), 100 a page with `?cursor=`. It must be signed with
 `X-Samwab-Signature: sha256=<HMAC of the path and query>`; otherwise 404. Staff see submissions under Intake and the jobs under
 Technical in the admin.
 
+**Originality in shadow mode and the review queue (build E41).** Confirming the design
+(or a re-check after staff asked for photos) sends the `originality` job. Django, not the
+service, turns the score into a decision with the threshold set in force
+(`originality_threshold_sets`: accept at 0.90 or more, decline under 0.30, staff review
+between; an `unsure` answer means more photos). Version 1 runs in **shadow mode**: every
+bag goes to `in_review` and staff decide; the model only advises. Sets are new versions,
+never edits (admin, Technical, "Originality thresholds"); switching shadow mode off is a
+new set. Each call is a row in `originality_assessments`, never changed: the model's,
+then a staff row that overrides it. A failed run (today the service answers
+`step_not_available`) also goes to staff.
+
+Staff with the reviewer role decide in Intake, "Review queue": oldest first, late after
+60 minutes. The review page shows her photos, house photos of the same design, the
+model's score and evidence (staff only), and the decision: accept, more photos (tick the
+slots) or decline. The seller's `/status/` gains `outcome`: `decision` (`accepted`,
+`in_review`, `more_photos_needed`, `declined`), a `message`, `reasons` as
+`{code, sentence}` from the model's reason codes, a `confidence_label` ("Strong match")
+and `requested_slots`, never a score or the staff note. Asked-for slots show as `retake`
+with reason `needs_more_evidence` until she takes them again; then `/check/` goes
+straight to originality.
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -2318,6 +2339,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | A2 | 8 Dec 2026 | The admin tidy-up (`admin-design-plan.md`): piece, listing and order lists lead with the passport number and find it however it is typed; the menu grouped by job (Intake, Catalog, Orders, Money, People, Technical); a read-only **Refunds** list for support and finance (label-only migration `orders.0012`); serif page titles; phone rows that lead with the passport and no longer cut long titles; a photo that does not load keeps its square |
 | E38 | 9 Dec 2026 | The sell flow, steps 1 and 2 of the ML handoff: sellers start a draft (`/api/v1/sell/submissions/`), photograph their bag slot by slot (HEIC accepted and kept as JPEG, refused under each slot's smallest long side), see each photo's result and the fix in words, and ask for the check once every required slot passes; the bag is then identified. New apps `submissions` (`sell_submissions`, `submission_photos`) and `ml` (`ml_runs`, `ml_model_versions`, signed jobs, `POST /webhooks/ml/`, job `resend_stuck_ml_runs`); capture shots gain `is_public`, `seller_benefit`, `min_long_edge`; errors can name each problem in `errors`; package `pillow-heif` |
 | E40 | 9 Dec 2026 | The sell flow's step 3: she confirms or corrects her bag's design (`POST /api/v1/sell/submissions/{id}/identification/`; `confirmed`, `needs_confirmation` in the status; `confirmed_*` on the submission); identify results' fingerprints kept in `image_embeddings` (real 768-number vectors only, with their model); the reference set for the photo service (`GET /internal/ml/reference-photos/`, signed); results with NaN/Infinity refused; README names `api.samwabluxury.com` |
+| E41 | 9 Dec 2026 | The sell flow's step 4: the originality check in shadow mode (versioned `originality_threshold_sets`, append-only `originality_assessments`; Django decides from the score; version 1 sends every bag to staff); the Review queue in the admin (reviewers decide accept, more photos with the slots, or decline; 60-minute late mark); `outcome` in the seller's status (message, reason sentences, confidence label, never a score); asked-for slots retaken before a re-check |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).
