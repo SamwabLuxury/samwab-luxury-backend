@@ -311,3 +311,16 @@ img.samwab-thumb { overflow: hidden; object-fit: cover; color: transparent; font
     margin: 0 0 4px 8px;
   }
 }
+
+/* Build E41: the review queue and "Review a bag". */
+.samwab-late { color: #991b1b; }
+.samwab-review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem; }
+.samwab-review-grid figure { margin: 0; }
+.samwab-review-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #f2ece6; }
+.samwab-review-grid figcaption { font-size: 0.8125rem; margin-top: 0.25rem; }
+.samwab-review-empty { aspect-ratio: 1; border: 1px dashed #c9bdb3; border-radius: 6px; display: grid; place-items: center; font-size: 0.8125rem; opacity: 0.7; }
+.samwab-review-choices { border: 0; padding: 0; margin: 0 0 1rem; }
+.samwab-review-choices legend { margin-left: 0; margin-bottom: 0.5rem; }
+.samwab-review-slot { display: inline-flex; gap: 0.375rem; align-items: center; margin: 0 1rem 0.5rem 0; min-height: 44px; }
+.samwab-evidence { border-collapse: collapse; margin-top: 0.5rem; }
+.samwab-evidence th, .samwab-evidence td { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #e7dfd8; }

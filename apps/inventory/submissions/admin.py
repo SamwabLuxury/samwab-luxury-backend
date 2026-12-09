@@ -9,15 +9,24 @@ staff only.
 from typing import Any
 
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
-from django.http import HttpRequest
-from django.urls import reverse
+from django.db.models import F
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
+from apps.intelligence.ml.models import AssessmentDecision
+from apps.inventory.submissions import review
+from apps.inventory.submissions.models import BagToReview, SellSubmission, SubmissionPhoto
+from apps.inventory.submissions.selectors import slots
 from apps.platform.core.admin_badges import TONES, status_column, thumbnail
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
+from apps.platform.core.exceptions import AppError
 
 
 class ReadOnly:
@@ -31,11 +40,19 @@ class ReadOnly:
         return False
 
 
-def _photo_url(photo: SubmissionPhoto) -> str | None:
+def _photo_url(photo: Any) -> str | None:
     try:
         return default_storage.url(photo.stored_name) if photo.stored_name else None
     except Exception:  # storage away: show the empty square, not an error page
         return None
+
+
+def bag_name(submission: SellSubmission) -> str:
+    design = submission.claimed_product_model
+    brand = submission.claimed_brand
+    if design is not None:
+        return f"{brand.name if brand else ''} {design.name}".strip()
+    return brand.name if brand else str(submission.category)
 
 
 class SubmissionPhotoInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
@@ -125,11 +142,7 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
 
     @admin.display(description="Bag")
     def what(self, submission: SellSubmission) -> str:
-        design = submission.claimed_product_model
-        brand = submission.claimed_brand
-        if design is not None:
-            return f"{brand.name if brand else ''} {design.name}".strip()
-        return brand.name if brand else str(submission.category)
+        return bag_name(submission)
 
     @admin.display(description="Seller", ordering="seller__email")
     def seller_email(self, submission: SellSubmission) -> str:
@@ -144,3 +157,165 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         link = reverse("admin:ml_mlrun_changelist") + f"?submission__id__exact={submission.pk}"
         count = submission.ml_runs.count()
         return format_html('<a class="text-link" href="{}">{} jobs</a>', link, count)
+
+
+# ---------- The review queue and "Review a bag" (build E41) ----------
+
+
+def _waiting(submission: SellSubmission) -> int | None:
+    since = submission.submitted_at
+    return None if since is None else int((timezone.now() - since).total_seconds() // 60)
+
+
+def _reference_photos(submission: SellSubmission, limit: int = 6) -> list[Any]:
+    """Photos of verified house pieces of the same design, to compare with hers."""
+    from apps.intelligence.ml.selectors import reference_photos
+
+    design_id = submission.confirmed_product_model_id or submission.claimed_product_model_id
+    if design_id is None:
+        return []
+    return list(reference_photos().filter(piece__product_model_id=design_id)[:limit])
+
+
+DECISIONS = (
+    (AssessmentDecision.ACCEPT, "Accept: it passes the pre-check"),
+    (AssessmentDecision.UNSURE, "Ask for more photos of the slots ticked below"),
+    (AssessmentDecision.DECLINE, "Decline: we can't accept this bag"),
+)
+
+
+@admin.register(BagToReview)
+class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
+    """Bags waiting for a staff decision, oldest first (A1). Staff see the model's score
+    here, and only here; sellers never do."""
+
+    list_display = ("what", "seller_email", "state", "model_call", "waiting", "review_link")
+    list_select_related = ("seller", "category", "claimed_brand", "claimed_product_model")
+    list_filter = ("status",)
+    search_fields = ("seller__email", "claimed_product_model__name", "claimed_brand__name")
+    state = status_column("status", TONES["submission_status"], "Status")
+
+    @admin.display(description="Bag")
+    def what(self, submission: SellSubmission) -> str:
+        return bag_name(submission)
+
+    @admin.display(description="Seller", ordering="seller__email")
+    def seller_email(self, submission: SellSubmission) -> str:
+        return submission.seller.email
+
+    def get_queryset(self, request: HttpRequest) -> Any:
+        return (
+            super()
+            .get_queryset(request)
+            .filter(status__in=review.DECIDABLE)
+            .order_by(F("submitted_at").asc(nulls_last=True), "created_at")
+        )
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_view_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return bool(request.user.has_perm("submissions.review_sellsubmission"))
+
+    @admin.display(description="The model's call")
+    def model_call(self, submission: SellSubmission) -> str:
+        model = review.latest_model_assessment(submission)
+        if model is None:
+            return "Not answered yet"
+        score = f" · {model.score}" if model.score is not None else ""
+        return f"{model.get_decision_display()}{score}"
+
+    @admin.display(description="Waiting")
+    def waiting(self, submission: SellSubmission) -> SafeString:
+        minutes = _waiting(submission)
+        if minutes is None:
+            return format_html("{}", "—")
+        late = minutes > review.STAFF_REVIEW_MINUTES
+        text = f"{minutes} min" if minutes < 120 else f"{minutes // 60} h"
+        if late:
+            return format_html('<strong class="samwab-late">{} (late)</strong>', text)
+        return format_html("{}", text)
+
+    @admin.display(description="")
+    def review_link(self, submission: SellSubmission) -> SafeString:
+        url = reverse("admin:submissions_bagtoreview_review", args=[submission.pk])
+        return format_html('<a class="text-link" href="{}">Review</a>', url)
+
+    def get_urls(self) -> list[Any]:
+        own = [
+            path(
+                "<uuid:pk>/review/",
+                self.admin_site.admin_view(self.review_view),
+                name="submissions_bagtoreview_review",
+            )
+        ]
+        return own + super().get_urls()
+
+    def review_view(self, request: HttpRequest, pk: Any) -> HttpResponse:
+        """A2: her photos beside reference photos, the model's view, and the decision."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        submission = (
+            SellSubmission.objects.select_related(
+                "seller",
+                "category",
+                "claimed_brand",
+                "claimed_product_model",
+                "confirmed_product_model__brand",
+            )
+            .filter(pk=pk)
+            .first()
+        )
+        if submission is None:
+            raise Http404
+        error, typed = "", {"decision": "", "note": "", "slots": []}
+        if request.method == "POST":
+            typed = {
+                "decision": request.POST.get("decision", ""),
+                "note": request.POST.get("note", ""),
+                "slots": request.POST.getlist("slots"),
+            }
+            try:
+                review.staff_decide(
+                    submission,
+                    decision=typed["decision"],  # type: ignore[arg-type]
+                    by=request.user,  # type: ignore[arg-type]
+                    note=typed["note"],  # type: ignore[arg-type]
+                    slots_wanted=typed["slots"],  # type: ignore[arg-type]
+                )
+            except AppError as refused:
+                error = refused.message
+            except ValueError:
+                error = "Choose accept, more photos or decline."
+            else:
+                self.message_user(request, f"Decision saved for {self.what(submission)}.")
+                return redirect("admin:submissions_bagtoreview_changelist")
+        model = review.latest_model_assessment(submission)
+        found = slots(submission)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Review {self.what(submission)}",
+            "opts": self.model._meta,
+            "submission": submission,
+            "decidable": submission.status in review.DECIDABLE,
+            "model": model,
+            "history": submission.assessments.order_by("-created_at")[:10],
+            "slots": [
+                {
+                    "shot": slot.shot,
+                    "photo": slot.photo,
+                    "url": _photo_url(slot.photo) if slot.photo else None,
+                }
+                for slot in found
+            ],
+            "references": [
+                {"photo": media, "url": _photo_url(media)}
+                for media in _reference_photos(submission)
+            ],
+            "decisions": DECISIONS,
+            "typed": typed,
+            "error": error,
+            "waiting": _waiting(submission),
+            "late_after": review.STAFF_REVIEW_MINUTES,
+        }
+        return TemplateResponse(request, "admin/submissions/review.html", context)
