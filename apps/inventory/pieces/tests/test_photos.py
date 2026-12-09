@@ -112,7 +112,7 @@ def test_each_refusal_has_a_message_staff_can_act_on() -> None:
     with pytest.raises(photos.PhotoRejectedError) as refused:
         photos.prepare(upload(images.gif()))
 
-    assert "JPEG, PNG or WebP" in str(refused.value)
+    assert "JPEG, PNG, WebP or HEIC" in str(refused.value)
 
 
 def test_a_palette_png_keeps_its_see_through_colour() -> None:
@@ -121,3 +121,24 @@ def test_a_palette_png_keeps_its_see_through_colour() -> None:
     with Image.open(io.BytesIO(prepared.content)) as cleaned:
         assert cleaned.mode == "P"
         assert cleaned.info["transparency"] == 0
+
+
+def test_an_iphone_heic_photo_is_kept_as_a_clean_jpeg() -> None:
+    """Build E38: iPhones save HEIC by default; it is stored as a JPEG, without its data."""
+    from pillow_heif import from_pillow
+
+    picture = Image.new("RGBA", (640, 480), (40, 90, 160, 255))
+    out = io.BytesIO()
+    heif = from_pillow(picture)
+    heif.info["exif"] = b"Exif\x00\x00II*\x00\x08\x00\x00\x00\x00\x00"
+    heif.save(out, quality=70)
+
+    prepared = photos.prepare(upload(out.getvalue(), name="IMG_0042.HEIC"))
+
+    assert prepared.extension == "jpg"
+    assert prepared.source_format == "HEIF"
+    assert (prepared.width, prepared.height) == (640, 480)
+    clean = reopen(prepared)
+    assert clean.format == "JPEG"
+    assert clean.mode == "RGB"
+    assert not clean.getexif()

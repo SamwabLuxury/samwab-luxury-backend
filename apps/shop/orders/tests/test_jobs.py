@@ -62,6 +62,7 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "send_waiting_refund_emails",  # build E33
         "complete_after_return_window",  # build E34
         "send_waiting_return_emails",  # build E34
+        "resend_stuck_ml_runs",  # build E38 (the photo service)
     ]
 
 
@@ -121,6 +122,11 @@ def test_one_call_does_them_all(
                 "status": "done",
                 "counts": {"sent": 0, "left": 0},
             },
+            {
+                "job": "resend_stuck_ml_runs",
+                "status": "done",
+                "counts": {"not_configured": 1},
+            },
         ]
     }
     stale.refresh_from_db()
@@ -144,6 +150,7 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"sent": 0, "left": 0},
         {"completed": 0, "left": 0},
         {"sent": 0, "left": 0},
+        {"not_configured": 1},  # no photo service set in tests
     ]
 
 

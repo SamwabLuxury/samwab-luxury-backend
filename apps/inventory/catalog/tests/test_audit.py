@@ -249,7 +249,13 @@ def test_shots_added_changed_and_removed_in_the_admin_are_recorded(editor_client
     def shot(index: int, **values: str) -> dict[str, str]:
         return {f"shots-{index}-{name}": value for name, value in values.items()}
 
-    common = {"kind": "photo", "instrument": "phone", "is_required": "on"}
+    common = {
+        "kind": "photo",
+        "instrument": "phone",
+        "is_required": "on",
+        "is_public": "on",  # build E38's columns, as the form shows them
+        "min_long_edge": "2000",
+    }
     response = editor_client.post(
         f"{ADMIN}/captureprotocol/{protocol.id}/change/",
         {

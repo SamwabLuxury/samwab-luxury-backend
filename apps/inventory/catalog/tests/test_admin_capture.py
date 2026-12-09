@@ -100,6 +100,8 @@ def test_staff_add_shots_to_a_draft(boss_client: Client) -> None:
             "shots-0-magnification": "10",
             "shots-0-is_required": "on",
             "shots-0-sort_order": "1",
+            "shots-0-min_long_edge": "1500",
+            "shots-0-is_public": "on",
         },
     )
 

@@ -124,6 +124,22 @@ class CaptureShot(BaseModel):
     instructions = models.TextField(blank=True)
     is_required = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(help_text="Shots are taken in this order.")
+    # The sell flow (build E38): sellers photograph these slots themselves.
+    is_public = models.BooleanField(
+        default=True,
+        help_text="Shown on the listing. Turn off for the serial code, receipt and "
+        "authenticity card.",
+    )
+    seller_benefit = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="For an optional shot: what it adds, shown to sellers, such as "
+        '"A complete set raises your price range."',
+    )
+    min_long_edge = models.PositiveIntegerField(
+        default=2000,
+        help_text="Smallest long side, in pixels: 2000 for whole-bag shots, 1500 for close-ups.",
+    )
 
     class Meta:
         db_table = "capture_shots"

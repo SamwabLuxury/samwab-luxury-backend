@@ -1,0 +1,24 @@
+"""The moves a sell submission may make (ML handoff, "sell_submissions").
+
+Build E38 uses the first part: draft and retakes, then ``checking`` once the
+seller asks for the check. The check's outcomes (in review, accepted, declined,
+more photos) come with the originality step (E41); listing with E43.
+"""
+
+from apps.inventory.submissions.enums import SubmissionStatus as S
+from apps.platform.core.state_machine import StateMachine
+
+SUBMISSION = StateMachine(
+    "sell submission",
+    {
+        S.DRAFT: {S.RETAKE_NEEDED, S.CHECKING, S.WITHDRAWN},
+        S.RETAKE_NEEDED: {S.DRAFT, S.CHECKING, S.WITHDRAWN},
+        S.MORE_PHOTOS_NEEDED: {S.RETAKE_NEEDED, S.CHECKING, S.WITHDRAWN},
+        S.CHECKING: {S.IN_REVIEW, S.ACCEPTED, S.DECLINED, S.MORE_PHOTOS_NEEDED, S.WITHDRAWN},
+        S.IN_REVIEW: {S.ACCEPTED, S.DECLINED, S.MORE_PHOTOS_NEEDED, S.WITHDRAWN},
+        S.ACCEPTED: {S.LISTED, S.WITHDRAWN},
+        S.DECLINED: set(),
+        S.LISTED: set(),
+        S.WITHDRAWN: set(),
+    },
+)

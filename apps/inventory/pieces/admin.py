@@ -84,7 +84,7 @@ class PhotoInline(TabularInline):  # type: ignore[type-arg]
     fields = ("preview", "upload", "kind", "sort_order", "label", "caption")
     readonly_fields = ("preview",)
     verbose_name = "photo"
-    verbose_name_plural = "photos (JPEG, PNG or WebP; location data is removed)"
+    verbose_name_plural = "photos (JPEG, PNG, WebP or HEIC; location data is removed)"
 
     @admin.display(description="preview")
     def preview(self, media: Media) -> str:

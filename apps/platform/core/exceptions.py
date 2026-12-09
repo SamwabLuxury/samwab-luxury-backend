@@ -10,6 +10,8 @@ Each app adds its own errors by extending these, for example::
         message = "Your bid is below the lowest amount allowed."
 """
 
+from typing import Any
+
 
 class AppError(Exception):
     """A request we understood but a business rule says no. Becomes HTTP 422."""
@@ -17,12 +19,23 @@ class AppError(Exception):
     status_code = 422
     code = "error"
     message = "Something went wrong. Please try again."
+    # Optional: one entry per thing that is wrong, in the ``errors`` list of the
+    # response (``{"field", "code", "message"}``), such as each missing photo (E38).
+    errors: list[dict[str, Any]] | None = None
 
-    def __init__(self, message: str | None = None, *, code: str | None = None) -> None:
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        code: str | None = None,
+        errors: list[dict[str, Any]] | None = None,
+    ) -> None:
         if message is not None:
             self.message = message
         if code is not None:
             self.code = code
+        if errors is not None:
+            self.errors = errors
         super().__init__(self.message)
 
 

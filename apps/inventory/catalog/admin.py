@@ -168,6 +168,9 @@ class CaptureShotInline(TabularInline):  # type: ignore[type-arg]
         "magnification",
         "is_required",
         "instructions",
+        "is_public",
+        "seller_benefit",
+        "min_long_edge",
     )
 
     @staticmethod
