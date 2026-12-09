@@ -21,6 +21,7 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
 from apps.intelligence.ml.models import AssessmentDecision
+from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.submissions import review
 from apps.inventory.submissions.models import BagToReview, SellSubmission, SubmissionPhoto
 from apps.inventory.submissions.selectors import slots
@@ -268,12 +269,15 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         )
         if submission is None:
             raise Http404
-        error, typed = "", {"decision": "", "note": "", "slots": []}
+        model = review.latest_model_assessment(submission)
+        default_grade = (model.suggested_grade if model else "") or submission.declared_condition
+        error, typed = "", {"decision": "", "note": "", "slots": [], "grade": default_grade}
         if request.method == "POST":
             typed = {
                 "decision": request.POST.get("decision", ""),
                 "note": request.POST.get("note", ""),
                 "slots": request.POST.getlist("slots"),
+                "grade": request.POST.get("grade", ""),
             }
             try:
                 review.staff_decide(
@@ -282,6 +286,7 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
                     by=request.user,  # type: ignore[arg-type]
                     note=typed["note"],  # type: ignore[arg-type]
                     slots_wanted=typed["slots"],  # type: ignore[arg-type]
+                    grade=typed["grade"],  # type: ignore[arg-type]
                 )
             except AppError as refused:
                 error = refused.message
@@ -290,7 +295,6 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             else:
                 self.message_user(request, f"Decision saved for {self.what(submission)}.")
                 return redirect("admin:submissions_bagtoreview_changelist")
-        model = review.latest_model_assessment(submission)
         found = slots(submission)
         context = {
             **self.admin_site.each_context(request),
@@ -313,6 +317,7 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
                 for media in _reference_photos(submission)
             ],
             "decisions": DECISIONS,
+            "grades": ConditionGrade.choices,
             "typed": typed,
             "error": error,
             "waiting": _waiting(submission),

@@ -7,7 +7,7 @@ submissions (another seller's is 404). Never a score, never the serial code.
 from typing import Any
 
 from django.db.models import QuerySet
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.generics import ListAPIView
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -19,6 +19,7 @@ from apps.inventory.pieces.photos import prepare
 from apps.inventory.submissions import selectors, services
 from apps.inventory.submissions.api.serializers import (
     DesignConfirmSerializer,
+    PayoutPreviewSerializer,
     PhotoUploadSerializer,
     SlotSerializer,
     StatusSerializer,
@@ -30,9 +31,12 @@ from apps.inventory.submissions.api.serializers import (
     slot_body,
     status_body,
 )
+from apps.inventory.submissions.enums import SubmissionStatus
+from apps.inventory.submissions.exceptions import PriceNotReadyError, PriceNotValidError
 from apps.inventory.submissions.models import SellSubmission
 from apps.platform.core.exceptions import NotFoundError
 from apps.platform.idempotency.api import idempotent
+from apps.shop.pricing.services import payout_preview
 from apps.users.accounts.models import User
 
 TAG = ["Selling"]
@@ -177,8 +181,9 @@ class StatusView(APIView):
         summary="Everything my sell screen needs",
         description="The status, every slot with its photo result, the required slots still "
         "missing or to retake, whether the check can start, and once it has started the "
-        "bag the photos look like (`identification`). `outcome` (E41) and `price` (E42) "
-        "are null for now. Never a score.",
+        "bag the photos look like (`identification`), the check's `outcome` (E41) and, "
+        "once accepted, the suggested `price` range with its reasons (E42; `status` "
+        "`specialist` when too few recent sales). Never a score or the past sales.",
         operation_id="sell_status",
         tags=TAG,
         responses=StatusSerializer,
@@ -208,3 +213,27 @@ class IdentificationView(APIView):
             submission, design=incoming.validated_data["design"], by=_user(request)
         )
         return Response(StatusSerializer(status_body(submission)).data)
+
+
+MAX_PRICE_MINOR = 100_000_000  # $1,000,000
+
+
+class PayoutPreviewView(APIView):
+    @extend_schema(
+        summary="What I receive at my price",
+        description="Once the bag has passed the check: Samwab's fee and what she receives "
+        "at `price_minor` (US cents), worked out on the server for the line under her "
+        "price. 409 `price_not_ready` before acceptance; 422 `price_not_valid`.",
+        operation_id="sell_payout_preview",
+        tags=TAG,
+        parameters=[OpenApiParameter("price_minor", int, required=True, description="US cents.")],
+        responses=PayoutPreviewSerializer,
+    )
+    def get(self, request: Request, id: str) -> Response:
+        submission = _mine(request, id)
+        if submission.status not in (SubmissionStatus.ACCEPTED, SubmissionStatus.LISTED):
+            raise PriceNotReadyError()
+        raw = request.query_params.get("price_minor", "")
+        if not raw.isdigit() or not 100 <= int(raw) <= MAX_PRICE_MINOR:
+            raise PriceNotValidError()
+        return Response(PayoutPreviewSerializer(payout_preview(int(raw))).data)

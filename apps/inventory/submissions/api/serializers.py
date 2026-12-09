@@ -19,6 +19,8 @@ from apps.inventory.submissions.enums import (
 from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
 from apps.inventory.submissions.selectors import Slot, slots
 from apps.inventory.submissions.wording import more_detail, photo_fix
+from apps.platform.core.api.money import MoneySerializer
+from apps.shop.pricing.services import seller_price
 
 
 class NamedSerializer(serializers.Serializer):  # type: ignore[type-arg]
@@ -278,6 +280,34 @@ class ReasonSerializer(serializers.Serializer):  # type: ignore[type-arg]
     sentence = serializers.CharField()
 
 
+class PriceReasonSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    code = serializers.CharField(help_text="Such as box.")
+    label = serializers.CharField(help_text="Such as Box included.")  # type: ignore[assignment]
+    direction = serializers.ChoiceField(choices=("up", "down"))
+
+
+class PriceSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """The price screen (S11): a suggestion only; she sets any asking price."""
+
+    status = serializers.ChoiceField(
+        choices=("ready", "specialist"),
+        help_text="specialist: too few recent sales, a pricing specialist sets the range.",
+    )
+    set_by = serializers.ChoiceField(choices=("recent_sales", "specialist"), allow_null=True)
+    low = MoneySerializer(allow_null=True)
+    typical = MoneySerializer(allow_null=True)
+    high = MoneySerializer(allow_null=True)
+    message = serializers.CharField()
+    reasons = PriceReasonSerializer(many=True)
+
+
+class PayoutPreviewSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    price = MoneySerializer()
+    fee_bps = serializers.IntegerField(help_text="Samwab's fee in basis points: 2500 = 25%.")
+    fee = MoneySerializer()
+    you_receive = MoneySerializer()
+
+
 class OutcomeSerializer(serializers.Serializer):  # type: ignore[type-arg]
     decision = serializers.ChoiceField(
         choices=["accepted", "in_review", "more_photos_needed", "declined"]
@@ -310,7 +340,10 @@ class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
     outcome = OutcomeSerializer(
         allow_null=True, help_text="The check's result (build E41); null while it runs."
     )
-    price = serializers.JSONField(allow_null=True, help_text="The price range (build E42).")
+    price = PriceSerializer(
+        allow_null=True,
+        help_text="The price range once the bag is accepted (build E42); null before.",
+    )
 
 
 def identification(submission: SellSubmission) -> dict[str, Any] | None:
@@ -368,5 +401,5 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
         and not checking,
         "identification": identification(submission),
         "outcome": review.outcome(submission),
-        "price": None,
+        "price": seller_price(submission),
     }

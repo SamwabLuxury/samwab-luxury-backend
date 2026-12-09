@@ -76,6 +76,7 @@ NAVIGATION: list[dict[str, Any]] = [
             item("Condition reports", "fact_check", "passports", "conditionreport"),
             item("Restorations", "build", "passports", "restoration"),
             item("Review queue", "fact_check", "submissions", "bagtoreview"),
+            item("Seller prices", "sell", "pricing", "pricerecommendation"),
             item("Sell submissions", "add_a_photo", "submissions", "sellsubmission"),
         ],
     },
@@ -130,6 +131,7 @@ NAVIGATION: list[dict[str, Any]] = [
             item("Photo fingerprints", "fingerprint", "ml", "imageembedding", technical=True),
             item("Originality thresholds", "tune", "ml", "originalitythresholdset", technical=True),
             item("Originality decisions", "rule", "ml", "originalityassessment", technical=True),
+            item("Price rules", "price_change", "pricing", "priceadjustmentrules", technical=True),
             item("Saved request keys", "key", "idempotency", "idempotencykey", technical=True),
             item(
                 "Login email addresses",
