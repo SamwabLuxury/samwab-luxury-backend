@@ -64,6 +64,8 @@ LOCAL_APPS = [
     "apps.users.legal",
     "apps.money.payments",
     "apps.shop.orders",
+    "apps.inventory.submissions",
+    "apps.intelligence.ml",
 ]
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
@@ -345,6 +347,13 @@ JOBS_SECONDS = env.float("DJANGO_JOBS_SECONDS", default=20.0)
 # Where the vault is, as the shop card says it: "Custody · Illinois, USA" (E28, the
 # lead on 2 Dec). Shown for pieces in the vault only.
 VAULT_PLACE = env("DJANGO_VAULT_PLACE", default="Illinois, USA")
+# The photo service (build E38; ML contract). Jobs go to ML_SERVICE_URL + /v1/jobs and
+# results come back to ML_CALLBACK_URL (this backend's /webhooks/ml/), both signed
+# with ML_WEBHOOK_SECRET (the service keeps the same value). Unset: photos are saved
+# and wait as "checking"; jobs are sent once it is set.
+ML_SERVICE_URL = env("DJANGO_ML_SERVICE_URL", default="")
+ML_WEBHOOK_SECRET = env("DJANGO_ML_WEBHOOK_SECRET", default="")
+ML_CALLBACK_URL = env("DJANGO_ML_CALLBACK_URL", default="")
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 
@@ -400,6 +409,11 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
         "ReasonEnum": "apps.shop.orders.enums.RefundReason",  # E33 name, kept
         # Build E37: the delivery choices list names it as an order and checkout do.
         "DeliveryChoiceEnum": "apps.shop.orders.enums.DeliveryChoice",
+        # Build E38: the sell flow.
+        "SubmissionStatusEnum": "apps.inventory.submissions.enums.SubmissionStatus",
+        "QualityStatusEnum": "apps.inventory.submissions.enums.QualityStatus",
+        "QualityReasonEnum": "apps.inventory.submissions.enums.QualityReason",
+        "CompletenessEnum": "apps.inventory.submissions.enums.Completeness",
     },
     "SERVE_INCLUDE_SCHEMA": False,
     # Anyone can read the API description for now. Reviewed in the security build.

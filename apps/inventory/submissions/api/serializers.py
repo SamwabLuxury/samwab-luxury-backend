@@ -1,0 +1,276 @@
+"""What the seller sends and reads in the sell flow. Never a score, never the serial code."""
+
+from typing import Any
+
+from django.core.files.storage import default_storage
+from rest_framework import serializers
+
+from apps.intelligence.ml.enums import RunStep
+from apps.intelligence.ml.services import latest_done
+from apps.inventory.catalog.enums import ConditionGrade
+from apps.inventory.catalog.models import Brand, Category, ProductModel
+from apps.inventory.submissions.enums import (
+    OPEN_FOR_PHOTOS,
+    Completeness,
+    QualityStatus,
+    SubmissionStatus,
+)
+from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
+from apps.inventory.submissions.selectors import Slot, slots
+from apps.inventory.submissions.wording import photo_fix
+
+
+class NamedSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    slug = serializers.CharField()
+    name = serializers.CharField()
+
+
+def _named(entry: Any) -> dict[str, str] | None:
+    return None if entry is None else {"slug": entry.slug, "name": entry.name}
+
+
+class _DesignFields(serializers.Serializer):  # type: ignore[type-arg]
+    """``claimed_brand`` and ``claimed_product_model`` as slugs; a design needs its house."""
+
+    claimed_brand = serializers.SlugRelatedField(
+        slug_field="slug",
+        queryset=Brand.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+    )
+    claimed_product_model = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True, max_length=160
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "claimed_product_model" not in attrs:
+            return attrs
+        slug = attrs["claimed_product_model"] or ""
+        if not slug:
+            attrs["claimed_product_model"] = None
+            return attrs
+        brand = attrs.get("claimed_brand", getattr(self.instance, "claimed_brand", None))
+        if brand is None:
+            raise serializers.ValidationError(
+                {"claimed_brand": "Choose the house before the design."}
+            )
+        design = ProductModel.objects.filter(brand=brand, slug=slug, is_active=True).first()
+        if design is None:
+            raise serializers.ValidationError(
+                {"claimed_product_model": "We don't know this design for that house."}
+            )
+        attrs["claimed_product_model"] = design
+        return attrs
+
+
+class SubmissionCreateSerializer(_DesignFields):
+    category = serializers.SlugRelatedField(slug_field="slug", queryset=Category.objects.all())
+
+
+class SubmissionUpdateSerializer(_DesignFields):
+    size_label = serializers.CharField(required=False, allow_blank=True, max_length=40)
+    colour = serializers.CharField(required=False, allow_blank=True, max_length=60)
+    material = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    production_year = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1837, max_value=2100
+    )
+    serial_code = serializers.CharField(
+        required=False, allow_blank=True, max_length=60, write_only=True
+    )
+    serial_not_found = serializers.BooleanField(required=False)
+    declared_condition = serializers.ChoiceField(
+        choices=ConditionGrade.choices, required=False, allow_blank=True
+    )
+    declared_repairs = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    completeness = serializers.MultipleChoiceField(choices=Completeness.choices, required=False)
+
+    def validate_completeness(self, value: set[str]) -> list[str]:
+        return [item for item in Completeness.values if item in value]
+
+    def validate_serial_code(self, value: str) -> str:
+        return value.strip()
+
+
+class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-arg]
+    category = serializers.SerializerMethodField()
+    claimed_brand = serializers.SerializerMethodField()
+    claimed_product_model = serializers.SerializerMethodField()
+    has_serial_code = serializers.SerializerMethodField(
+        help_text="She gave a date code or serial. The code itself is never sent back."
+    )
+    can_change = serializers.SerializerMethodField(
+        help_text="Photos and details can still change (draft, retake or more photos)."
+    )
+
+    class Meta:
+        model = SellSubmission
+        fields = (
+            "id",
+            "status",
+            "category",
+            "claimed_brand",
+            "claimed_product_model",
+            "size_label",
+            "colour",
+            "material",
+            "production_year",
+            "has_serial_code",
+            "serial_not_found",
+            "declared_condition",
+            "declared_repairs",
+            "completeness",
+            "can_change",
+            "created_at",
+            "submitted_at",
+        )
+
+    def get_category(self, submission: SellSubmission) -> dict[str, str] | None:
+        return _named(submission.category)
+
+    def get_claimed_brand(self, submission: SellSubmission) -> dict[str, str] | None:
+        return _named(submission.claimed_brand)
+
+    def get_claimed_product_model(self, submission: SellSubmission) -> dict[str, str] | None:
+        return _named(submission.claimed_product_model)
+
+    def get_has_serial_code(self, submission: SellSubmission) -> bool:
+        return bool(submission.serial_code)
+
+    def get_can_change(self, submission: SellSubmission) -> bool:
+        return submission.status in OPEN_FOR_PHOTOS
+
+
+def slot_state(slot: Slot) -> str:
+    if slot.photo is None:
+        return "missing"
+    return {
+        QualityStatus.PENDING: "checking",
+        QualityStatus.OK: "ok",
+        QualityStatus.RETAKE: "retake",
+    }[slot.photo.quality_status]  # type: ignore[index]
+
+
+def photo_body(photo: SubmissionPhoto, slot_name: str) -> dict[str, Any]:
+    retake = photo.quality_status == QualityStatus.RETAKE
+    return {
+        "id": str(photo.pk),
+        "url": default_storage.url(photo.stored_name),
+        "quality_status": photo.quality_status,
+        "reason": photo.quality_reason or None,
+        "message": photo_fix(photo.quality_reason, slot_name) if retake else None,
+    }
+
+
+def slot_body(slot: Slot) -> dict[str, Any]:
+    shot = slot.shot
+    return {
+        "code": shot.code,
+        "name": shot.name,
+        "instructions": shot.instructions,
+        "is_required": shot.is_required,
+        "benefit": None if shot.is_required else (shot.seller_benefit or None),
+        "min_long_edge": shot.min_long_edge,
+        "state": slot_state(slot),
+        "photo": None if slot.photo is None else photo_body(slot.photo, shot.name),
+    }
+
+
+class SlotPhotoSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    id = serializers.UUIDField()
+    url = serializers.CharField()
+    quality_status = serializers.ChoiceField(choices=QualityStatus.choices)
+    reason = serializers.CharField(allow_null=True, help_text="A QualityReason code.")
+    message = serializers.CharField(allow_null=True, help_text="The slot and the fix, in words.")
+
+
+class SlotSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    code = serializers.CharField()
+    name = serializers.CharField()
+    instructions = serializers.CharField()
+    is_required = serializers.BooleanField()
+    benefit = serializers.CharField(
+        allow_null=True, help_text="For an optional slot: what it adds."
+    )
+    min_long_edge = serializers.IntegerField(help_text="Smallest long side, in pixels.")
+    state = serializers.ChoiceField(choices=["missing", "checking", "ok", "retake"])
+    photo = SlotPhotoSerializer(allow_null=True)
+
+
+class PhotoUploadSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    slot = serializers.CharField(max_length=50, help_text="The slot's code, from /shots/.")
+    photo = serializers.FileField(help_text="JPEG, PNG, WebP or HEIC; location data is removed.")
+
+
+class CandidateSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    brand = NamedSerializer()
+    product_model = NamedSerializer()
+
+
+class IdentificationSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    candidates = CandidateSerializer(many=True, help_text="Best first; at most 3.")
+    claimed_rank = serializers.IntegerField(
+        allow_null=True,
+        help_text="Where her own choice is in the list (1 = first); null if not in it.",
+    )
+
+
+class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    id = serializers.UUIDField()
+    status = serializers.ChoiceField(choices=SubmissionStatus.choices)
+    slots = SlotSerializer(many=True)
+    missing_slots = serializers.ListField(
+        child=serializers.CharField(),
+        help_text="Required slots with no photo, or whose photo needs a retake.",
+    )
+    ready_to_check = serializers.BooleanField()
+    identification = IdentificationSerializer(
+        allow_null=True, help_text="The bag the photos look like, once the check has started."
+    )
+    outcome = serializers.JSONField(allow_null=True, help_text="The check's result (build E41).")
+    price = serializers.JSONField(allow_null=True, help_text="The price range (build E42).")
+
+
+def identification(submission: SellSubmission) -> dict[str, Any] | None:
+    run = latest_done(submission, RunStep.IDENTIFY)
+    if run is None:
+        return None
+    found = []
+    for candidate in (run.response or {}).get("candidates", [])[:3]:
+        if not isinstance(candidate, dict):
+            continue
+        design = (
+            ProductModel.objects.select_related("brand")
+            .filter(
+                brand__slug=candidate.get("brand"),
+                slug=candidate.get("product_model"),
+            )
+            .first()
+        )
+        if design is not None:
+            found.append({"brand": _named(design.brand), "product_model": _named(design)})
+    rank = (run.response or {}).get("claimed_rank")
+    return {"candidates": found, "claimed_rank": rank if isinstance(rank, int) else None}
+
+
+def status_body(submission: SellSubmission) -> dict[str, Any]:
+    found = slots(submission)
+    missing = [
+        slot.shot.code
+        for slot in found
+        if slot.shot.is_required and slot_state(slot) in ("missing", "retake")
+    ]
+    any_retake = any(slot_state(slot) == "retake" for slot in found)
+    checking = any(slot_state(slot) == "checking" for slot in found)
+    return {
+        "id": submission.pk,
+        "status": submission.status,
+        "slots": [slot_body(slot) for slot in found],
+        "missing_slots": missing,
+        "ready_to_check": submission.status in OPEN_FOR_PHOTOS
+        and not missing
+        and not any_retake
+        and not checking,
+        "identification": identification(submission),
+        "outcome": None,
+        "price": None,
+    }

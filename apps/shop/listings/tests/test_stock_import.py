@@ -352,7 +352,7 @@ def test_a_bad_photo_stops_only_its_own_piece(clerk) -> None:  # type: ignore[no
     assert result.imported == ["SW-0006"]
     assert result.failed == {
         "SW-0007": "Photo SW-0007/SW-0007-2.jpg: This file is not a photo we can read. "
-        "Upload a JPEG, PNG or WebP image."
+        "Upload a JPEG, PNG, WebP or HEIC photo."
     }
     assert not Piece.objects.filter(stock_code="SW-0007").exists()
 

@@ -1,0 +1,42 @@
+from apps.platform.core.exceptions import AppError, ConflictError
+
+
+class EmailNotVerifiedError(AppError):
+    code = "email_not_verified"
+    message = (
+        "Verify your email before you sell. Enter the 6-digit code we sent you, or send a "
+        "new code from your account."
+    )
+
+
+class CategoryNotOfferedError(AppError):
+    code = "category_not_offered"
+    message = "We don't take this category yet. Bags only for now."
+
+
+class DesignNotInCategoryError(AppError):
+    code = "design_not_in_category"
+    message = "This design isn't in the category you chose, or isn't made by that house."
+
+
+class SubmissionLockedError(ConflictError):
+    code = "submission_locked"
+    message = "Your bag is being checked, so its photos and details can't change now."
+
+
+class UnknownSlotError(AppError):
+    code = "unknown_slot"
+    message = "This photo slot isn't on your bag's photo list."
+
+
+class PhotoTooSmallError(AppError):
+    code = "photo_too_small"
+
+
+class RequiredShotsMissingError(AppError):
+    code = "required_shots_missing"
+
+
+class PhotosStillCheckingError(ConflictError):
+    code = "photos_still_checking"
+    message = "We're still checking some of your photos. Try again in a moment."

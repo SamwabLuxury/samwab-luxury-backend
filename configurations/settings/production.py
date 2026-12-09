@@ -69,6 +69,15 @@ if RENDER_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_HOSTNAME)
     CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOSTNAME}")
 
+# ---------- Photo service (build E38) ----------
+# Optional until the sell flow goes live; once the service address is set, the
+# shared secret and this backend's own webhook address must be set too.
+if ML_SERVICE_URL and not (ML_WEBHOOK_SECRET and ML_CALLBACK_URL.startswith("https://")):
+    raise ImproperlyConfigured(
+        "With DJANGO_ML_SERVICE_URL set, also set DJANGO_ML_WEBHOOK_SECRET and "
+        "DJANGO_ML_CALLBACK_URL (https://<this backend>/webhooks/ml/)."
+    )
+
 # ---------- Static files ----------
 # Compressed, with hashed names so browsers can cache them for ever (WhiteNoise docs).
 # Photos live on Cloudinary: Render's disk is wiped on every deploy.

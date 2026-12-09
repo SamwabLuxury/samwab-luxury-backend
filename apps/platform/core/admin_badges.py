@@ -56,6 +56,20 @@ TONES: dict[str, dict[str, str]] = {
     "protocol_status": {"active": GOOD, "draft": WAITING, "retired": PLAIN},
     "drop_phase": {"upcoming": MOVING, "members": DONE, "open": GOOD, "closed": PLAIN},
     "legal_state": {"in_force": GOOD, "draft": WAITING, "retired": PLAIN},
+    # Build E38: the sell flow and the photo service.
+    "submission_status": {
+        "draft": PLAIN,
+        "checking": MOVING,
+        "retake_needed": WAITING,
+        "more_photos_needed": WAITING,
+        "in_review": WAITING,
+        "accepted": GOOD,
+        "declined": STOPPED,
+        "listed": DONE,
+        "withdrawn": PLAIN,
+    },
+    "quality_status": {"pending": MOVING, "ok": GOOD, "retake": WAITING},
+    "ml_run_status": {"queued": WAITING, "running": MOVING, "done": GOOD, "failed": STOPPED},
 }
 
 

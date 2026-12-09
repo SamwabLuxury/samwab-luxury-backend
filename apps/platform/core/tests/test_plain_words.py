@@ -22,7 +22,13 @@ from apps.users.accounts.mfa_adapter import MFAAdapter
 from apps.users.addresses.tests.helpers import make_user
 
 # Errors that only machines or staff ever see.
-NOT_FOR_SHOPPERS = {"webhook_signature_invalid"}
+# Answers to other machines (Stripe, the photo service), never shown to shoppers.
+NOT_FOR_SHOPPERS = {
+    "webhook_signature_invalid",
+    "ml_signature_invalid",
+    "ml_result_not_understood",
+    "ml_run_unknown",
+}
 
 
 def every_error_class() -> list[type[AppError]]:
