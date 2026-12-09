@@ -1697,6 +1697,23 @@ and `requested_slots`, never a score or the staff note. Asked-for slots show as 
 with reason `needs_more_evidence` until she takes them again; then `/check/` goes
 straight to originality.
 
+**The price range (build E42).** When a bag is accepted (by staff, or by the model
+outside shadow mode), `apps/shop/pricing` works out a range (`price_recommendations`,
+method `comparables_v1`): past sales of the confirmed design from the last 365 days at
+the bag's grade (staff confirm the grade on the review page; else the model's
+suggestion; else the seller's); with fewer than 3 at that grade, sales of every grade
+moved to hers by `grade_bps`. Low, typical and high are the lower quartile, median and
+upper quartile, moved up by what comes with the bag (`completeness_bps`), rounded to
+$50. Fewer than 3 sales: `insufficient_data`, and a reviewer sets the range in the admin
+(Intake, "Seller prices"; the computed range stays beside it, audited). The rules are
+versioned (Technical, "Price rules"); version 1 holds starting values for staff to tune.
+`/status/` gains `price`: `status` (`ready` or `specialist`), `set_by`, `low`, `typical`,
+`high`, a `message` ("Based on 4 sales of the Chanel Classic Flap in Excellent condition
+over the last 12 months.") and `reasons` (such as "Box included", up). Never the past
+sales or their links. `GET /api/v1/sell/submissions/{id}/payout-preview/?price_minor=`
+gives Samwab's fee (`DJANGO_CONSIGNMENT_FEE_BPS`, default 2500 = 25%) and what she
+receives (409 `price_not_ready` before acceptance; 422 `price_not_valid`).
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -2340,6 +2357,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E38 | 9 Dec 2026 | The sell flow, steps 1 and 2 of the ML handoff: sellers start a draft (`/api/v1/sell/submissions/`), photograph their bag slot by slot (HEIC accepted and kept as JPEG, refused under each slot's smallest long side), see each photo's result and the fix in words, and ask for the check once every required slot passes; the bag is then identified. New apps `submissions` (`sell_submissions`, `submission_photos`) and `ml` (`ml_runs`, `ml_model_versions`, signed jobs, `POST /webhooks/ml/`, job `resend_stuck_ml_runs`); capture shots gain `is_public`, `seller_benefit`, `min_long_edge`; errors can name each problem in `errors`; package `pillow-heif` |
 | E40 | 9 Dec 2026 | The sell flow's step 3: she confirms or corrects her bag's design (`POST /api/v1/sell/submissions/{id}/identification/`; `confirmed`, `needs_confirmation` in the status; `confirmed_*` on the submission); identify results' fingerprints kept in `image_embeddings` (real 768-number vectors only, with their model); the reference set for the photo service (`GET /internal/ml/reference-photos/`, signed); results with NaN/Infinity refused; README names `api.samwabluxury.com` |
 | E41 | 9 Dec 2026 | The sell flow's step 4: the originality check in shadow mode (versioned `originality_threshold_sets`, append-only `originality_assessments`; Django decides from the score; version 1 sends every bag to staff); the Review queue in the admin (reviewers decide accept, more photos with the slots, or decline; 60-minute late mark); `outcome` in the seller's status (message, reason sentences, confidence label, never a score); asked-for slots retaken before a re-check |
+| E42 | 9 Dec 2026 | The sell flow's step 5: a price range for each accepted bag from past sales of its design and grade, moved by what comes with it (`price_recommendations`, versioned `price_adjustment_rules`); too few sales → a reviewer sets it in the admin ("Seller prices"); staff confirm the grade when accepting; `price` in the seller's status; payout preview at her price (25% fee) |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

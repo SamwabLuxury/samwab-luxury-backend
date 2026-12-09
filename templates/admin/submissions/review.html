@@ -84,6 +84,12 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
           <label class="samwab-review-slot"><input type="checkbox" name="slots" value="{{ slot.shot.code }}" {% if slot.shot.code in typed.slots %}checked{% endif %}> {{ slot.shot.name }}</label>
         {% endfor %}
       </fieldset>
+      <p><label>Grade (on accept; the price range uses it)<br>
+        <select name="grade" class="border rounded px-2 py-1">
+          <option value="">Not sure</option>
+          {% for value, label in grades %}<option value="{{ value }}" {% if typed.grade == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+        <span class="samwab-import-hint">Seller said: {{ submission.get_declared_condition_display|default:"nothing" }}{% if model.suggested_grade %} · model suggests: {{ model.suggested_grade }}{% endif %}</span></p>
       <p><label>Note for staff (the seller never sees it)<br><textarea name="note" rows="3" maxlength="2000" class="border rounded px-2 py-1 w-full max-w-xl">{{ typed.note }}</textarea></label></p>
       <button type="submit" class="samwab-import-go">Save decision</button>
       <a href="{% url 'admin:submissions_bagtoreview_changelist' %}" class="samwab-import-hint">Back to the queue</a>

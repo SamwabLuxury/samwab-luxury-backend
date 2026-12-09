@@ -50,3 +50,13 @@ class ReviewNotOpenError(ConflictError):
 class ReviewSlotsError(AppError):
     code = "review_slots_needed"
     message = "Choose the photos the seller should take again."
+
+
+class PriceNotReadyError(ConflictError):
+    code = "price_not_ready"
+    message = "Your bag needs to pass our check before you set a price."
+
+
+class PriceNotValidError(AppError):
+    code = "price_not_valid"
+    message = "Enter a price in whole cents from $1 to $1,000,000."

@@ -28,6 +28,7 @@ from apps.intelligence.ml.models import (
     OriginalityAssessment,
 )
 from apps.intelligence.ml.originality import record_model_assessment
+from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.submissions.enums import SubmissionStatus as S
 from apps.inventory.submissions.exceptions import ReviewNotOpenError, ReviewSlotsError
 from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
@@ -93,6 +94,10 @@ def _move(submission: SellSubmission, target: str) -> None:
     SUBMISSION.check(submission.status, target)
     submission.status = target
     submission.save(update_fields=["status", "updated_at"])
+    if target == S.ACCEPTED:
+        from apps.shop.pricing.services import recommend
+
+        recommend(submission)  # the price range (build E42)
 
 
 def take_originality(run: MlRun) -> None:
@@ -122,8 +127,10 @@ def staff_decide(
     by: User,
     note: str = "",
     slots_wanted: list[str] | None = None,
+    grade: str = "",
 ) -> OriginalityAssessment:
-    """Accept, decline, or ask for photos of named slots (``unsure``)."""
+    """Accept, decline, or ask for photos of named slots (``unsure``). On accept,
+    staff may confirm the bag's grade, which the price range uses (build E42)."""
     submission = SellSubmission.objects.select_for_update().get(pk=submission.pk)
     if submission.status not in DECIDABLE:
         raise ReviewNotOpenError()
@@ -150,7 +157,11 @@ def staff_decide(
             if model is not None and decision == AssessmentDecision.ACCEPT
             else ""
         ),
-        suggested_grade=model.suggested_grade if model is not None else "",
+        suggested_grade=(
+            grade
+            if decision == AssessmentDecision.ACCEPT and grade in ConditionGrade.values
+            else (model.suggested_grade if model is not None else "")
+        ),
         threshold_set=model.threshold_set if model is not None else None,
     )
     _move(submission, _AFTER_MODEL[decision])  # type: ignore[index]
@@ -198,6 +209,9 @@ def _design_name(submission: SellSubmission) -> str:
     if design is None:
         return "bag"
     return f"{design.brand.name} {design.name}"
+
+
+design_name = _design_name
 
 
 def outcome(submission: SellSubmission) -> dict[str, Any] | None:
