@@ -11,4 +11,9 @@ urlpatterns = [
     path("sell/submissions/<str:id>/photos/", views.PhotoUploadView.as_view(), name="photos"),
     path("sell/submissions/<str:id>/check/", views.CheckView.as_view(), name="check"),
     path("sell/submissions/<str:id>/status/", views.StatusView.as_view(), name="status"),
+    path(
+        "sell/submissions/<str:id>/identification/",
+        views.IdentificationView.as_view(),
+        name="identification",
+    ),
 ]

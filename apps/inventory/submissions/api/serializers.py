@@ -5,8 +5,8 @@ from typing import Any
 from django.core.files.storage import default_storage
 from rest_framework import serializers
 
-from apps.intelligence.ml.enums import RunStep
-from apps.intelligence.ml.services import latest_done
+from apps.intelligence.ml.enums import RunStatus, RunStep
+from apps.intelligence.ml.services import latest_finished
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import Brand, Category, ProductModel
 from apps.inventory.submissions.enums import (
@@ -95,6 +95,10 @@ class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-ar
     category = serializers.SerializerMethodField()
     claimed_brand = serializers.SerializerMethodField()
     claimed_product_model = serializers.SerializerMethodField()
+    confirmed_brand = serializers.SerializerMethodField()
+    confirmed_product_model = serializers.SerializerMethodField(
+        help_text="The design she confirmed once the check started (E40)."
+    )
     has_serial_code = serializers.SerializerMethodField(
         help_text="She gave a date code or serial. The code itself is never sent back."
     )
@@ -110,6 +114,8 @@ class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-ar
             "category",
             "claimed_brand",
             "claimed_product_model",
+            "confirmed_brand",
+            "confirmed_product_model",
             "size_label",
             "colour",
             "material",
@@ -132,6 +138,12 @@ class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-ar
 
     def get_claimed_product_model(self, submission: SellSubmission) -> dict[str, str] | None:
         return _named(submission.claimed_product_model)
+
+    def get_confirmed_brand(self, submission: SellSubmission) -> dict[str, str] | None:
+        return _named(submission.confirmed_brand)
+
+    def get_confirmed_product_model(self, submission: SellSubmission) -> dict[str, str] | None:
+        return _named(submission.confirmed_product_model)
 
     def get_has_serial_code(self, submission: SellSubmission) -> bool:
         return bool(submission.serial_code)
@@ -207,11 +219,36 @@ class CandidateSerializer(serializers.Serializer):  # type: ignore[type-arg]
 
 
 class IdentificationSerializer(serializers.Serializer):  # type: ignore[type-arg]
-    candidates = CandidateSerializer(many=True, help_text="Best first; at most 3.")
+    candidates = CandidateSerializer(
+        many=True, help_text="Best first; at most 3. Empty: no match, she chooses herself."
+    )
     claimed_rank = serializers.IntegerField(
         allow_null=True,
         help_text="Where her own choice is in the list (1 = first); null if not in it.",
     )
+    confirmed = CandidateSerializer(allow_null=True, help_text="The design she confirmed.")
+    needs_confirmation = serializers.BooleanField(
+        help_text="Ask her to confirm or correct the design (S8)."
+    )
+
+
+class DesignConfirmSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    brand = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Brand.objects.filter(is_active=True)
+    )
+    product_model = serializers.CharField(max_length=160)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        design = (
+            ProductModel.objects.select_related("brand")
+            .filter(brand=attrs["brand"], slug=attrs["product_model"], is_active=True)
+            .first()
+        )
+        if design is None:
+            raise serializers.ValidationError(
+                {"product_model": "We don't know this design for that house."}
+            )
+        return {"design": design}
 
 
 class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
@@ -231,11 +268,14 @@ class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
 
 
 def identification(submission: SellSubmission) -> dict[str, Any] | None:
-    run = latest_done(submission, RunStep.IDENTIFY)
+    """Null until the bag has been identified; after a failed run, no candidates."""
+    run = latest_finished(submission, RunStep.IDENTIFY)
     if run is None:
         return None
+    confirmed = submission.confirmed_product_model
+    answer = (run.response or {}) if run.status == RunStatus.DONE else {}
     found = []
-    for candidate in (run.response or {}).get("candidates", [])[:3]:
+    for candidate in answer.get("candidates", [])[:3]:
         if not isinstance(candidate, dict):
             continue
         design = (
@@ -248,8 +288,15 @@ def identification(submission: SellSubmission) -> dict[str, Any] | None:
         )
         if design is not None:
             found.append({"brand": _named(design.brand), "product_model": _named(design)})
-    rank = (run.response or {}).get("claimed_rank")
-    return {"candidates": found, "claimed_rank": rank if isinstance(rank, int) else None}
+    rank = answer.get("claimed_rank")
+    return {
+        "candidates": found,
+        "claimed_rank": rank if isinstance(rank, int) else None,
+        "confirmed": None
+        if confirmed is None
+        else {"brand": _named(confirmed.brand), "product_model": _named(confirmed)},
+        "needs_confirmation": confirmed is None and submission.status == SubmissionStatus.CHECKING,
+    }
 
 
 def status_body(submission: SellSubmission) -> dict[str, Any]:

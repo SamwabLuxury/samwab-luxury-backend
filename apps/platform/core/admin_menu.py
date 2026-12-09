@@ -126,6 +126,7 @@ NAVIGATION: list[dict[str, Any]] = [
             item("Stripe events", "receipt_long", "payments", "stripeevent", technical=True),
             item("Photo service jobs", "smart_toy", "ml", "mlrun", technical=True),
             item("Model versions", "model_training", "ml", "mlmodelversion", technical=True),
+            item("Photo fingerprints", "fingerprint", "ml", "imageembedding", technical=True),
             item("Saved request keys", "key", "idempotency", "idempotencykey", technical=True),
             item(
                 "Login email addresses",

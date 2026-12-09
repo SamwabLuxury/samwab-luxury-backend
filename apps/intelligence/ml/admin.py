@@ -10,7 +10,7 @@ from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from apps.intelligence.ml.models import MlModelVersion, MlRun
+from apps.intelligence.ml.models import ImageEmbedding, MlModelVersion, MlRun
 from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_look import ModelAdmin
 
@@ -72,6 +72,35 @@ class MlModelVersionAdmin(ModelAdmin):  # type: ignore[type-arg]
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         return ("component", "version") if obj is not None else ()
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+@admin.register(ImageEmbedding)
+class ImageEmbeddingAdmin(ModelAdmin):  # type: ignore[type-arg]
+    """Photo fingerprints (build E40), read only. The numbers themselves are not shown."""
+
+    list_display = ("model", "region", "dimensions", "is_reference", "created_at")
+    list_filter = ("model", "is_reference", "region")
+    fields = (
+        "submission_photo",
+        "media",
+        "region",
+        "product_model",
+        "is_reference",
+        "model",
+        "dimensions",
+        "ml_run",
+        "created_at",
+    )
+    readonly_fields = fields
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False

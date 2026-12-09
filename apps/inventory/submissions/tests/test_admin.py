@@ -42,6 +42,7 @@ def test_staff_open_every_sell_flow_page(client: Client, service: FakeService) -
         "/admin/ml/mlrun/",
         f"/admin/ml/mlrun/{run.pk}/change/",
         "/admin/ml/mlmodelversion/",
+        "/admin/ml/imageembedding/",
         f"/admin/ml/mlmodelversion/{MlModelVersion.objects.first().pk}/change/",  # type: ignore[union-attr]
     ]
     for page in pages:

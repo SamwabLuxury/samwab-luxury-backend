@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from apps.inventory.pieces.photos import prepare
 from apps.inventory.submissions import selectors, services
 from apps.inventory.submissions.api.serializers import (
+    DesignConfirmSerializer,
     PhotoUploadSerializer,
     SlotSerializer,
     StatusSerializer,
@@ -182,3 +183,26 @@ class StatusView(APIView):
     )
     def get(self, request: Request, id: str) -> Response:
         return Response(StatusSerializer(status_body(_mine(request, id))).data)
+
+
+class IdentificationView(APIView):
+    @extend_schema(
+        summary="Confirm or correct my bag's design",
+        description="Once the check has started: `brand` and `product_model` (slugs), "
+        "usually one of the suggestions in /status/ `identification`, or any design of her "
+        "category when none fits. The check compares her photos with the design she "
+        "confirms. 409 `submission_locked` outside the check; 422 `design_not_in_category`. "
+        "Answers like /status/.",
+        operation_id="sell_identification",
+        tags=TAG,
+        request=DesignConfirmSerializer,
+        responses=StatusSerializer,
+    )
+    def post(self, request: Request, id: str) -> Response:
+        submission = _mine(request, id)
+        incoming = DesignConfirmSerializer(data=request.data)
+        incoming.is_valid(raise_exception=True)
+        submission = services.confirm_design(
+            submission, design=incoming.validated_data["design"], by=_user(request)
+        )
+        return Response(StatusSerializer(status_body(submission)).data)

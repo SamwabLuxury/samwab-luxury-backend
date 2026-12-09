@@ -13,7 +13,11 @@ from apps.users.accounts.models import User
 def submissions_of(seller: User) -> QuerySet[SellSubmission]:
     """Her own submissions, newest first (S19 "My items")."""
     return SellSubmission.objects.filter(seller=seller).select_related(
-        "category", "claimed_brand", "claimed_product_model"
+        "category",
+        "claimed_brand",
+        "claimed_product_model",
+        "confirmed_brand",
+        "confirmed_product_model__brand",
     )
 
 

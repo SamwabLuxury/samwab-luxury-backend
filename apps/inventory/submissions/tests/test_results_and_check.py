@@ -385,6 +385,8 @@ def test_the_status_shows_slots_and_the_identification_never_a_score(
             }
         ],
         "claimed_rank": 1,
+        "confirmed": None,
+        "needs_confirmation": True,  # build E40
     }
     assert body["outcome"] is None and body["price"] is None
     text = response.content.decode()
