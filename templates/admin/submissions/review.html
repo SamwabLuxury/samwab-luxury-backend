@@ -1,0 +1,106 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+"Review a bag" (build E41, screens brief A2). The view is BagToReviewAdmin.review_view
+in apps/inventory/submissions/admin.py; the decision goes through
+submissions.review.staff_decide. Scores and evidence are for staff only.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps samwab-review">
+  {% if error %}<p class="samwab-import-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% component "unfold/components/card.html" with title="The bag" %}
+    <ul class="samwab-steps-pieces">
+      <li>Seller: {{ submission.seller.email }}</li>
+      <li>She says: {{ submission.claimed_brand.name|default:"house not given" }} {{ submission.claimed_product_model.name|default:"" }}</li>
+      <li>Confirmed design: {% if submission.confirmed_product_model %}{{ submission.confirmed_product_model.brand.name }} {{ submission.confirmed_product_model.name }}{% else %}not confirmed yet{% endif %}</li>
+      <li>Year: {{ submission.production_year|default:"not given" }} · Date code: {{ submission.serial_code|default:"none" }}{% if submission.serial_not_found %} (she couldn't find one){% endif %}</li>
+      <li>Condition she gives: {{ submission.get_declared_condition_display|default:"not given" }}{% if submission.declared_repairs %} · Repairs: {{ submission.declared_repairs }}{% endif %}</li>
+      <li>Comes with: {{ submission.completeness|join:", "|default:"nothing listed" }}</li>
+      <li>Status: {{ submission.get_status_display }}{% if waiting is not None %} · waiting {{ waiting }} min{% if waiting > late_after %} <strong class="samwab-late">(late)</strong>{% endif %}{% endif %}</li>
+    </ul>
+  {% endcomponent %}
+
+  {% component "unfold/components/card.html" with title="The model's view (staff only)" %}
+    {% if model %}
+      <ul class="samwab-steps-pieces">
+        <li>Score: <strong>{{ model.score|default:"none" }}</strong> → {{ model.get_decision_display }}{% if model.is_shadow %} (shadow mode: advice only){% endif %}</li>
+        {% if model.weakest_detail %}<li>Weakest detail: <strong>{{ model.weakest_detail }}</strong></li>{% endif %}
+        {% if model.suggested_grade %}<li>Suggested grade: {{ model.suggested_grade }}</li>{% endif %}
+        {% if model.missing_slots %}<li>Photos that would help: {{ model.missing_slots|join:", " }}</li>{% endif %}
+        <li>Model version: {{ model.model_version|default:"not given" }}{% if model.threshold_set %} · thresholds v{{ model.threshold_set.version }}{% endif %}</li>
+      </ul>
+      {% if model.evidence %}
+        <table class="samwab-evidence">
+          <thead><tr><th>Detail</th><th>Score</th><th>Status</th></tr></thead>
+          <tbody>{% for row in model.evidence %}<tr><td>{{ row.detail }}</td><td>{{ row.score }}</td><td>{{ row.status }}</td></tr>{% endfor %}</tbody>
+        </table>
+      {% endif %}
+    {% else %}
+      <p class="samwab-import-hint">The model hasn't answered for this bag (it may not be running yet). Decide from the photos.</p>
+    {% endif %}
+  {% endcomponent %}
+
+  {% component "unfold/components/card.html" with title="Her photos" %}
+    <div class="samwab-review-grid">
+      {% for slot in slots %}
+        <figure>
+          {% if slot.url %}<a href="{{ slot.url }}" target="_blank" rel="noopener"><img src="{{ slot.url }}" alt="{{ slot.shot.name }}" loading="lazy"></a>{% else %}<div class="samwab-review-empty">No photo</div>{% endif %}
+          <figcaption>{{ slot.shot.name }}{% if slot.photo %} · {{ slot.photo.get_quality_status_display }}{% endif %}</figcaption>
+        </figure>
+      {% endfor %}
+    </div>
+  {% endcomponent %}
+
+  {% component "unfold/components/card.html" with title="Reference photos of the same design" %}
+    {% if references %}
+      <div class="samwab-review-grid">
+        {% for ref in references %}
+          <figure>
+            <a href="{{ ref.url }}" target="_blank" rel="noopener"><img src="{{ ref.url }}" alt="{{ ref.photo.piece.title }}" loading="lazy"></a>
+            <figcaption>{{ ref.photo.label|default:ref.photo.piece.title }}</figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="samwab-import-hint">No verified house piece of this design has photos yet.</p>
+    {% endif %}
+  {% endcomponent %}
+
+  {% if decidable %}
+  {% component "unfold/components/card.html" with title="Decide" %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <fieldset class="samwab-review-choices">
+        <legend class="samwab-import-hint">Your decision (the seller reads a short message, never a score)</legend>
+        {% for value, label in decisions %}
+          <p><label><input type="radio" name="decision" value="{{ value }}" {% if typed.decision == value %}checked{% endif %} required> {{ label }}</label></p>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="samwab-review-choices">
+        <legend class="samwab-import-hint">Photos to take again (only for "more photos")</legend>
+        {% for slot in slots %}
+          <label class="samwab-review-slot"><input type="checkbox" name="slots" value="{{ slot.shot.code }}" {% if slot.shot.code in typed.slots %}checked{% endif %}> {{ slot.shot.name }}</label>
+        {% endfor %}
+      </fieldset>
+      <p><label>Note for staff (the seller never sees it)<br><textarea name="note" rows="3" maxlength="2000" class="border rounded px-2 py-1 w-full max-w-xl">{{ typed.note }}</textarea></label></p>
+      <button type="submit" class="samwab-import-go">Save decision</button>
+      <a href="{% url 'admin:submissions_bagtoreview_changelist' %}" class="samwab-import-hint">Back to the queue</a>
+    </form>
+  {% endcomponent %}
+  {% else %}
+    <p class="samwab-import-hint">This bag has been decided ({{ submission.get_status_display }}).</p>
+  {% endif %}
+
+  {% if history %}
+  {% component "unfold/components/card.html" with title="Decisions so far" %}
+    <ul class="samwab-steps-pieces">
+      {% for row in history %}
+        <li>{{ row.created_at|date:"j M Y, H:i" }}: {{ row.get_decided_by_display }} · {{ row.get_decision_display }}{% if row.staff_user %} ({{ row.staff_user.email }}){% endif %}{% if row.missing_slots %} · photos: {{ row.missing_slots|join:", " }}{% endif %}{% if row.staff_note %} · “{{ row.staff_note }}”{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endcomponent %}
+  {% endif %}
+</div>
+{% endblock %}

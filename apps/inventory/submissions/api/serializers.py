@@ -9,6 +9,7 @@ from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.services import latest_finished
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import Brand, Category, ProductModel
+from apps.inventory.submissions import review
 from apps.inventory.submissions.enums import (
     OPEN_FOR_PHOTOS,
     Completeness,
@@ -17,7 +18,7 @@ from apps.inventory.submissions.enums import (
 )
 from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
 from apps.inventory.submissions.selectors import Slot, slots
-from apps.inventory.submissions.wording import photo_fix
+from apps.inventory.submissions.wording import more_detail, photo_fix
 
 
 class NamedSerializer(serializers.Serializer):  # type: ignore[type-arg]
@@ -152,9 +153,11 @@ class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-ar
         return submission.status in OPEN_FOR_PHOTOS
 
 
-def slot_state(slot: Slot) -> str:
+def slot_state(slot: Slot, asked_again: bool = False) -> str:
     if slot.photo is None:
         return "missing"
+    if asked_again:
+        return "retake"
     return {
         QualityStatus.PENDING: "checking",
         QualityStatus.OK: "ok",
@@ -162,19 +165,38 @@ def slot_state(slot: Slot) -> str:
     }[slot.photo.quality_status]  # type: ignore[index]
 
 
-def photo_body(photo: SubmissionPhoto, slot_name: str) -> dict[str, Any]:
+def photo_body(photo: SubmissionPhoto, slot_name: str, asked_again: bool = False) -> dict[str, Any]:
     retake = photo.quality_status == QualityStatus.RETAKE
-    return {
+    body = {
         "id": str(photo.pk),
         "url": default_storage.url(photo.stored_name),
         "quality_status": photo.quality_status,
         "reason": photo.quality_reason or None,
         "message": photo_fix(photo.quality_reason, slot_name) if retake else None,
     }
+    if asked_again and not retake:
+        body["reason"] = "needs_more_evidence"
+        body["message"] = more_detail(slot_name)
+    return body
 
 
-def slot_body(slot: Slot) -> dict[str, Any]:
+def asked_again(submission: SellSubmission) -> set[str]:
+    """Slots staff asked for again (build E41) whose photo is older than the request."""
+    wanted, asked = review.requested_slots(submission)
+    if asked is None:
+        return set()
+    current = {
+        photo.capture_shot.code: photo
+        for photo in SubmissionPhoto.objects.select_related("capture_shot").filter(
+            submission=submission, is_current=True
+        )
+    }
+    return {code for code in wanted if not review.retaken_since(current.get(code), asked)}
+
+
+def slot_body(slot: Slot, again: set[str] | None = None) -> dict[str, Any]:
     shot = slot.shot
+    asked = shot.code in (again or set())
     return {
         "code": shot.code,
         "name": shot.name,
@@ -182,8 +204,8 @@ def slot_body(slot: Slot) -> dict[str, Any]:
         "is_required": shot.is_required,
         "benefit": None if shot.is_required else (shot.seller_benefit or None),
         "min_long_edge": shot.min_long_edge,
-        "state": slot_state(slot),
-        "photo": None if slot.photo is None else photo_body(slot.photo, shot.name),
+        "state": slot_state(slot, asked),
+        "photo": None if slot.photo is None else photo_body(slot.photo, shot.name, asked),
     }
 
 
@@ -251,6 +273,28 @@ class DesignConfirmSerializer(serializers.Serializer):  # type: ignore[type-arg]
         return {"design": design}
 
 
+class ReasonSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    code = serializers.CharField()
+    sentence = serializers.CharField()
+
+
+class OutcomeSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    decision = serializers.ChoiceField(
+        choices=["accepted", "in_review", "more_photos_needed", "declined"]
+    )
+    message = serializers.CharField(help_text="The story in words (S10).")
+    reasons = ReasonSerializer(many=True)
+    confidence_label = serializers.CharField(
+        allow_null=True, help_text='Such as "Strong match"; never the score.'
+    )
+    requested_slots = serializers.ListField(
+        child=serializers.CharField(), help_text="Slots to photograph again."
+    )
+    answer_within_minutes = serializers.IntegerField(
+        allow_null=True, help_text="While in review: when staff answer."
+    )
+
+
 class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
     id = serializers.UUIDField()
     status = serializers.ChoiceField(choices=SubmissionStatus.choices)
@@ -263,7 +307,9 @@ class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
     identification = IdentificationSerializer(
         allow_null=True, help_text="The bag the photos look like, once the check has started."
     )
-    outcome = serializers.JSONField(allow_null=True, help_text="The check's result (build E41).")
+    outcome = OutcomeSerializer(
+        allow_null=True, help_text="The check's result (build E41); null while it runs."
+    )
     price = serializers.JSONField(allow_null=True, help_text="The price range (build E42).")
 
 
@@ -301,23 +347,26 @@ def identification(submission: SellSubmission) -> dict[str, Any] | None:
 
 def status_body(submission: SellSubmission) -> dict[str, Any]:
     found = slots(submission)
+    again = asked_again(submission)
+    states = {slot.shot.code: slot_state(slot, slot.shot.code in again) for slot in found}
     missing = [
         slot.shot.code
         for slot in found
-        if slot.shot.is_required and slot_state(slot) in ("missing", "retake")
+        if (slot.shot.is_required or slot.shot.code in again)
+        and states[slot.shot.code] in ("missing", "retake")
     ]
-    any_retake = any(slot_state(slot) == "retake" for slot in found)
-    checking = any(slot_state(slot) == "checking" for slot in found)
+    any_retake = any(state == "retake" for state in states.values())
+    checking = any(state == "checking" for state in states.values())
     return {
         "id": submission.pk,
         "status": submission.status,
-        "slots": [slot_body(slot) for slot in found],
+        "slots": [slot_body(slot, again) for slot in found],
         "missing_slots": missing,
         "ready_to_check": submission.status in OPEN_FOR_PHOTOS
         and not missing
         and not any_retake
         and not checking,
         "identification": identification(submission),
-        "outcome": None,
+        "outcome": review.outcome(submission),
         "price": None,
     }

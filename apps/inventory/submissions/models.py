@@ -84,6 +84,7 @@ class SellSubmission(BaseModel):
         db_table = "sell_submissions"
         ordering = ("-created_at",)
         verbose_name = "sell submission"
+        permissions = (("review_sellsubmission", "Can decide on bags sellers send (E41)"),)
         constraints = (
             models.CheckConstraint(
                 condition=models.Q(status__in=SubmissionStatus.values),
@@ -162,3 +163,12 @@ class SubmissionPhoto(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.capture_shot.code} for {self.submission_id}"
+
+
+class BagToReview(SellSubmission):
+    """The staff review queue (build E41): submissions being checked or in review."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "bag to review"
+        verbose_name_plural = "review queue"

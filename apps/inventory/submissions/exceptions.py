@@ -40,3 +40,13 @@ class RequiredShotsMissingError(AppError):
 class PhotosStillCheckingError(ConflictError):
     code = "photos_still_checking"
     message = "We're still checking some of your photos. Try again in a moment."
+
+
+class ReviewNotOpenError(ConflictError):
+    code = "review_not_open"
+    message = "This bag isn't waiting for a decision: it has been decided, or it isn't checked yet."
+
+
+class ReviewSlotsError(AppError):
+    code = "review_slots_needed"
+    message = "Choose the photos the seller should take again."
