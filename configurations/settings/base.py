@@ -354,6 +354,9 @@ VAULT_PLACE = env("DJANGO_VAULT_PLACE", default="Illinois, USA")
 ML_SERVICE_URL = env("DJANGO_ML_SERVICE_URL", default="")
 ML_WEBHOOK_SECRET = env("DJANGO_ML_WEBHOOK_SECRET", default="")
 ML_CALLBACK_URL = env("DJANGO_ML_CALLBACK_URL", default="")
+# The real embedder's vector length (ML contract Part A6). Vectors of any other
+# length, such as fake mode's 8 numbers, are not stored (build E40).
+ML_EMBEDDING_DIMENSIONS = env.int("DJANGO_ML_EMBEDDING_DIMENSIONS", default=768)
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 

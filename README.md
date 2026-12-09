@@ -1649,7 +1649,8 @@ Signed in; a verified email to start. A seller only ever sees her own submission
 | `GET …/shots/` | Her photo slots in order: required or optional (`benefit` says what an optional one adds), `min_long_edge`, and each slot's `state` (`missing`, `checking`, `ok`, `retake` with `reason` and `message`) |
 | `POST …/photos/` | Multipart `slot` + `photo`. JPEG, PNG, WebP or HEIC (kept as a JPEG), location data removed, refused under the slot's `min_long_edge` (422 `photo_too_small`). Replaces the slot's photo (the old one is kept, not current) and sends it to the photo service for its quality check |
 | `POST …/check/` | Once every required slot is `ok`: the bag moves to `checking` and the service identifies it. 422 `required_shots_missing` names each slot in `errors`; 409 `photos_still_checking` |
-| `GET …/status/` | Everything the screen needs: slots, `missing_slots`, `ready_to_check`, `identification` (up to 3 suggested designs and where hers ranks). `outcome` (E41) and `price` (E42) are null for now. Never a score |
+| `GET …/status/` | Everything the screen needs: slots, `missing_slots`, `ready_to_check`, `identification` (up to 3 suggested designs, where hers ranks, the design she `confirmed` and `needs_confirmation`; no candidates after a failed run: she chooses herself). `outcome` (E41) and `price` (E42) are null for now. Never a score |
+| `POST …/identification/` | Build E40: she confirms or corrects the design (`brand`, `product_model` slugs; any design of her category). Only while `checking` (409 `submission_locked`); 422 `design_not_in_category`. Answers like `/status/` |
 
 **The photo service** (setting up: "Settings and environment variables"). Each upload
 or check saves a job (`ml_runs`) and sends it once the database work is saved, to
@@ -1663,7 +1664,16 @@ could not finish). Django adds its own reuse check: the same file, or a perceptu
 within 6 bits, in any other submission or another of her slots. The 5-minute job
 `resend_stuck_ml_runs` resends runs not accepted within 2 minutes or not answered
 within 15, and fails them after 5 tries. Without `DJANGO_ML_SERVICE_URL`, photos are
-saved and wait as `checking`. Staff see submissions under Intake and the jobs under
+saved and wait as `checking`. Results with `NaN` or `Infinity` are refused (400).
+
+**Fingerprints and the reference set (build E40).** An identify result's `embeddings`
+are kept in `image_embeddings` with the model that made them, as plain lists of numbers
+(the service matches them itself, so no vector search in the database yet). Only vectors
+of `DJANGO_ML_EMBEDDING_DIMENSIONS` numbers (768) are kept: fake mode's 8 are skipped.
+The service builds its reference index from `GET /internal/ml/reference-photos/`:
+listing photos of verified house pieces with a known design (photo id, URL, sha256,
+house, design, category), 100 a page with `?cursor=`. It must be signed with
+`X-Samwab-Signature: sha256=<HMAC of the path and query>`; otherwise 404. Staff see submissions under Intake and the jobs under
 Technical in the admin.
 
 ### Listings
@@ -2113,7 +2123,9 @@ refuses to start without both Stripe values.
 Render sets `RENDER_EXTERNAL_HOSTNAME` itself (for example
 `samwab-luxury-backnd.onrender.com`); the app accepts that address and trusts it
 for forms. Add a custom domain with `DJANGO_ALLOWED_HOSTS` and
-`DJANGO_CSRF_TRUSTED_ORIGINS`.
+`DJANGO_CSRF_TRUSTED_ORIGINS`. The backend's own name is **`api.samwabluxury.com`**
+(9 Dec 2026): a Cloudflare CNAME (DNS only) to the Render address, added under the
+service's Custom Domains, so moving host later only changes the CNAME.
 
 **After the first deploy:**
 
@@ -2222,7 +2234,8 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_TRUSTED_PROXY_COUNT` | optional | Hops of `X-Forwarded-For` our own proxies write. Default 0 locally, 1 on the live site (Render) |
 | `DJANGO_ML_SERVICE_URL` | for the sell flow | The photo service's address, such as `https://ml.example.com` (build E38). Empty: sell-flow photos wait unchecked |
 | `DJANGO_ML_WEBHOOK_SECRET` | with the above, secret | Shared with the photo service, both ways (it keeps the same value as `ml-webhook-secret`) |
-| `DJANGO_ML_CALLBACK_URL` | with the above | This backend's own `https://<host>/webhooks/ml/`; the host must be on the service's allow list |
+| `DJANGO_ML_CALLBACK_URL` | with the above | This backend's own address: `https://api.samwabluxury.com/webhooks/ml/`; the host must be on the service's allow list |
+| `DJANGO_ML_EMBEDDING_DIMENSIONS` | optional | The embedder's vector length (build E40). Default 768; other lengths are not stored |
 | `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
 | `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | not used on Render | SMTP details, only for a host that allows SMTP. Render's free plan blocks SMTP ports, so the live site uses `RESEND_API_KEY` |
@@ -2304,6 +2317,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E37 | 8 Dec 2026 | `GET /api/v1/delivery-choices/` (what checkout accepts now, with its words; the vault's city only); cache headers on public answers (`PublicCache`, `PrivateCache`); **Refund whole orders and put back on sale…** in the admin (decision D101); migration `catalog.0005` renames the `bags` category from "Serpenti Forever" to "Bags" (only if still that name, audited); `date_joined` on `/api/v1/me/`; bag measurement boxes on the piece page and "22 cm" in the lot record |
 | A2 | 8 Dec 2026 | The admin tidy-up (`admin-design-plan.md`): piece, listing and order lists lead with the passport number and find it however it is typed; the menu grouped by job (Intake, Catalog, Orders, Money, People, Technical); a read-only **Refunds** list for support and finance (label-only migration `orders.0012`); serif page titles; phone rows that lead with the passport and no longer cut long titles; a photo that does not load keeps its square |
 | E38 | 9 Dec 2026 | The sell flow, steps 1 and 2 of the ML handoff: sellers start a draft (`/api/v1/sell/submissions/`), photograph their bag slot by slot (HEIC accepted and kept as JPEG, refused under each slot's smallest long side), see each photo's result and the fix in words, and ask for the check once every required slot passes; the bag is then identified. New apps `submissions` (`sell_submissions`, `submission_photos`) and `ml` (`ml_runs`, `ml_model_versions`, signed jobs, `POST /webhooks/ml/`, job `resend_stuck_ml_runs`); capture shots gain `is_public`, `seller_benefit`, `min_long_edge`; errors can name each problem in `errors`; package `pillow-heif` |
+| E40 | 9 Dec 2026 | The sell flow's step 3: she confirms or corrects her bag's design (`POST /api/v1/sell/submissions/{id}/identification/`; `confirmed`, `needs_confirmation` in the status; `confirmed_*` on the submission); identify results' fingerprints kept in `image_embeddings` (real 768-number vectors only, with their model); the reference set for the photo service (`GET /internal/ml/reference-photos/`, signed); results with NaN/Infinity refused; README names `api.samwabluxury.com` |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

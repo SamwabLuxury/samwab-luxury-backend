@@ -81,3 +81,73 @@ class MlRun(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.step} job {self.pk} ({self.status})"
+
+
+class ImageEmbedding(BaseModel):
+    """One photo's fingerprint from the photo service's embedder (ML handoff:
+    ``image_embeddings``; build E40).
+
+    A seller's photo, or a photo of a verified house piece (the reference set,
+    ``is_reference``). Stored as a plain list of numbers with the model that made
+    it: the photo service does the matching itself, so the database needs no
+    vector search yet (pgvector can come when Django has to search). A model
+    change means new numbers, so each row names its model, and only vectors of
+    ``ML_EMBEDDING_DIMENSIONS`` numbers are kept (fake mode's 8 are skipped).
+    """
+
+    submission_photo = models.ForeignKey(
+        "submissions.SubmissionPhoto",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="embeddings",
+    )
+    media = models.ForeignKey(
+        "pieces.Media", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    region = models.CharField(
+        max_length=20, default="whole", help_text="whole, or a close-up: logo, serial, …"
+    )
+    product_model = models.ForeignKey(
+        "catalog.ProductModel",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Known only for the reference set.",
+    )
+    is_reference = models.BooleanField(default=False)
+    model = models.CharField(max_length=80, help_text="Such as dinov2:dinov2-small.")
+    dimensions = models.PositiveSmallIntegerField()
+    vector = models.JSONField()
+    ml_run = models.ForeignKey(
+        MlRun, on_delete=models.SET_NULL, null=True, blank=True, related_name="embeddings"
+    )
+
+    class Meta:
+        db_table = "image_embeddings"
+        ordering = ("-created_at",)
+        verbose_name = "photo fingerprint"
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(submission_photo__isnull=False, media__isnull=True)
+                | models.Q(submission_photo__isnull=True, media__isnull=False),
+                name="image_embeddings_one_photo",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(dimensions__gt=0), name="image_embeddings_has_dimensions"
+            ),
+            models.UniqueConstraint(
+                fields=("submission_photo", "model", "region"),
+                condition=models.Q(submission_photo__isnull=False),
+                name="image_embeddings_one_per_photo_model_region",
+            ),
+            models.UniqueConstraint(
+                fields=("media", "model", "region"),
+                condition=models.Q(media__isnull=False),
+                name="image_embeddings_one_per_media_model_region",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.model} fingerprint ({self.dimensions} numbers)"
