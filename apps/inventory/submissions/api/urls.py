@@ -16,4 +16,9 @@ urlpatterns = [
         views.IdentificationView.as_view(),
         name="identification",
     ),
+    path(
+        "sell/submissions/<str:id>/payout-preview/",
+        views.PayoutPreviewView.as_view(),
+        name="payout_preview",
+    ),
 ]

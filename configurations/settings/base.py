@@ -66,6 +66,7 @@ LOCAL_APPS = [
     "apps.shop.orders",
     "apps.inventory.submissions",
     "apps.intelligence.ml",
+    "apps.shop.pricing",
 ]
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
@@ -315,6 +316,10 @@ STOCK_IMPORT_MAX_FILES = 2000
 # days, newest first, at most COMPARABLE_SALES_SHOWN of them.
 COMPARABLE_SALES_DAYS = 365
 COMPARABLE_SALES_SHOWN = 10
+
+# Samwab's consignment fee in basis points (ML handoff: 25% = 2,500). The seller's
+# price screen shows what she receives at her price (apps/shop/pricing, build E42).
+CONSIGNMENT_FEE_BPS = env.int("DJANGO_CONSIGNMENT_FEE_BPS", default=2500)
 
 # Delivery choices a buyer may pick at checkout (apps/shop/orders, D49 option A).
 # For now only the buyer's own courier; add "keep_in_vault" here to switch it on.
