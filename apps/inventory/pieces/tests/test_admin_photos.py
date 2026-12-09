@@ -91,7 +91,7 @@ def test_a_file_that_is_not_a_photo_shows_a_message_and_saves_nothing(clerk_clie
     )
 
     assert response.status_code == 200
-    assert "JPEG, PNG or WebP" in response.content.decode()
+    assert "JPEG, PNG, WebP or HEIC" in response.content.decode()
     assert not Media.objects.exists()
 
 

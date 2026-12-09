@@ -1,0 +1,184 @@
+"""The seller's sell flow, up to the check: ``/api/v1/sell/submissions/`` (build E38).
+
+Signed in, with a verified email to start a draft. A seller sees only her own
+submissions (another seller's is 404). Never a score, never the serial code.
+"""
+
+from typing import Any
+
+from django.db.models import QuerySet
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+from rest_framework import status
+from rest_framework.generics import ListAPIView
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.inventory.pieces.photos import prepare
+from apps.inventory.submissions import selectors, services
+from apps.inventory.submissions.api.serializers import (
+    PhotoUploadSerializer,
+    SlotSerializer,
+    StatusSerializer,
+    SubmissionCreateSerializer,
+    SubmissionSerializer,
+    SubmissionUpdateSerializer,
+    photo_body,
+    slot_body,
+    status_body,
+)
+from apps.inventory.submissions.models import SellSubmission
+from apps.platform.core.exceptions import NotFoundError
+from apps.platform.idempotency.api import idempotent
+from apps.users.accounts.models import User
+
+TAG = ["Selling"]
+
+
+def _user(request: Request) -> User:
+    return request.user  # type: ignore[return-value]
+
+
+def _mine(request: Request, submission_id: str) -> SellSubmission:
+    found = selectors.submission_for(_user(request), submission_id)
+    if found is None:
+        raise NotFoundError()
+    return found
+
+
+class SubmissionListView(ListAPIView):  # type: ignore[type-arg]
+    serializer_class = SubmissionSerializer
+
+    def get_queryset(self) -> QuerySet[SellSubmission]:
+        return selectors.submissions_of(_user(self.request))
+
+    @extend_schema(summary="My sell submissions", operation_id="sell_list", tags=TAG)
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Start selling a bag",
+        description="Starts a draft for a category (bags only for now), with the house and "
+        "design if she knows them (slugs; a design needs its house). Her photo slots come "
+        "from the capture protocol in force (the design's own, else the category's). 422 "
+        "`email_not_verified`; 422 `category_not_offered` for a category we don't take yet; "
+        "422 `design_not_in_category`. Needs an `Idempotency-Key`.",
+        operation_id="sell_create",
+        tags=TAG,
+        request=SubmissionCreateSerializer,
+        responses={201: SubmissionSerializer},
+    )
+    @idempotent
+    def post(self, request: Request) -> Response:
+        incoming = SubmissionCreateSerializer(data=request.data)
+        incoming.is_valid(raise_exception=True)
+        submission = services.start_submission(_user(request), **incoming.validated_data)
+        return Response(SubmissionSerializer(submission).data, status=status.HTTP_201_CREATED)
+
+
+class SubmissionDetailView(APIView):
+    @extend_schema(
+        summary="Get one of my sell submissions",
+        operation_id="sell_get",
+        tags=TAG,
+        responses=SubmissionSerializer,
+    )
+    def get(self, request: Request, id: str) -> Response:
+        return Response(SubmissionSerializer(_mine(request, id)).data)
+
+    @extend_schema(
+        summary="Change my bag's details",
+        description="Size, colour, material, year, date code (or none found), condition, "
+        "repairs, what comes with it, and the house and design. Only while photos can "
+        "change (`can_change`); otherwise 409 `submission_locked`. The date code is kept "
+        "encrypted and never sent back (`has_serial_code`).",
+        operation_id="sell_update",
+        tags=TAG,
+        request=SubmissionUpdateSerializer,
+        responses=SubmissionSerializer,
+    )
+    def patch(self, request: Request, id: str) -> Response:
+        submission = _mine(request, id)
+        incoming = SubmissionUpdateSerializer(submission, data=request.data, partial=True)
+        incoming.is_valid(raise_exception=True)
+        submission = services.update_details(
+            submission, by=_user(request), **incoming.validated_data
+        )
+        return Response(SubmissionSerializer(submission).data)
+
+
+class ShotsView(APIView):
+    @extend_schema(
+        summary="My bag's photo slots",
+        description="The slots to photograph, in order: required or optional (with what an "
+        "optional one adds), the smallest long side in pixels, and each slot's state "
+        "(`missing`, `checking`, `ok`, `retake` with the reason and the fix in words).",
+        operation_id="sell_shots",
+        tags=TAG,
+        responses=SlotSerializer(many=True),
+    )
+    def get(self, request: Request, id: str) -> Response:
+        submission = _mine(request, id)
+        return Response([slot_body(slot) for slot in selectors.slots(submission)])
+
+
+class PhotoUploadView(APIView):
+    parser_classes = (MultiPartParser, FormParser)
+
+    @extend_schema(
+        summary="Upload one photo for one slot",
+        description="Multipart: `slot` (its code) and `photo` (JPEG, PNG, WebP or HEIC; HEIC "
+        "is kept as a JPEG; location data is removed). Replaces the slot's earlier photo "
+        "and starts its quality check (`quality_status: pending`; read the result from "
+        "/status/ or /shots/). 422 `photo_rejected`, 422 `photo_too_small` (under the "
+        "slot's `min_long_edge`), 422 `unknown_slot`, 409 `submission_locked`.",
+        operation_id="sell_photo_upload",
+        tags=TAG,
+        request={"multipart/form-data": PhotoUploadSerializer},
+        responses={201: SlotSerializer},
+    )
+    def post(self, request: Request, id: str) -> Response:
+        submission = _mine(request, id)
+        incoming = PhotoUploadSerializer(data=request.data)
+        incoming.is_valid(raise_exception=True)
+        prepared = prepare(incoming.validated_data["photo"])
+        row = services.add_photo(
+            submission, slot=incoming.validated_data["slot"], photo=prepared, by=_user(request)
+        )
+        shot = row.capture_shot
+        body = {**slot_body(selectors.Slot(shot, row)), "photo": photo_body(row, shot.name)}
+        return Response(body, status=status.HTTP_201_CREATED)
+
+
+class CheckView(APIView):
+    @extend_schema(
+        summary="Ask for my bag's check",
+        description="Once every required slot has a photo that passed. 422 "
+        "`required_shots_missing` names each slot in `errors` (missing, or its retake "
+        "reason with the fix); 409 `photos_still_checking` while a photo is being checked. "
+        "Then `status` is `checking` and the bag is identified from its photos (read it in "
+        "/status/). Asking again while checking changes nothing.",
+        operation_id="sell_check",
+        tags=TAG,
+        request=None,
+        responses={200: SubmissionSerializer, 422: OpenApiResponse(description="Not ready")},
+    )
+    def post(self, request: Request, id: str) -> Response:
+        submission = services.ask_for_check(_mine(request, id), by=_user(request))
+        return Response(SubmissionSerializer(submission).data)
+
+
+class StatusView(APIView):
+    @extend_schema(
+        summary="Everything my sell screen needs",
+        description="The status, every slot with its photo result, the required slots still "
+        "missing or to retake, whether the check can start, and once it has started the "
+        "bag the photos look like (`identification`). `outcome` (E41) and `price` (E42) "
+        "are null for now. Never a score.",
+        operation_id="sell_status",
+        tags=TAG,
+        responses=StatusSerializer,
+    )
+    def get(self, request: Request, id: str) -> Response:
+        return Response(StatusSerializer(status_body(_mine(request, id))).data)

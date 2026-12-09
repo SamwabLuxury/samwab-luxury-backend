@@ -104,7 +104,11 @@ def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | Non
         # Undo any database work the request had started, as DRF does for its own errors.
         set_rollback()
         body = problem_body(
-            status=exc.status_code, code=exc.code, detail=exc.message, instance=instance
+            status=exc.status_code,
+            code=exc.code,
+            detail=exc.message,
+            instance=instance,
+            errors=exc.errors,
         )
         return Response(body, status=exc.status_code, content_type=PROBLEM_CONTENT_TYPE)
 

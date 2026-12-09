@@ -24,7 +24,9 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/", include("apps.users.mailing_list.api.urls")),
     path("api/v1/", include("apps.users.legal.api.urls")),
     path("api/v1/", include("apps.shop.orders.api.urls")),
+    path("api/v1/", include("apps.inventory.submissions.api.urls")),
     path("", include("apps.money.payments.urls")),
+    path("", include("apps.intelligence.ml.urls")),
     # Sign-up, login, email codes and password reset (django-allauth, headless).
     path("_allauth/", include("allauth.headless.urls")),
 ]

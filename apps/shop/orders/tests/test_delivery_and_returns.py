@@ -229,7 +229,11 @@ def test_the_job_makes_the_sale_final_after_12_hours() -> None:
 
 def test_the_job_is_registered_after_the_refund_emails() -> None:
     names = [job.name for job in jobs.registered()]
-    assert names[-2:] == ["complete_after_return_window", "send_waiting_return_emails"]
+    start = names.index("send_waiting_refund_emails")
+    assert names[start + 1 : start + 3] == [
+        "complete_after_return_window",
+        "send_waiting_return_emails",
+    ]
 
 
 def test_a_return_after_12_hours_is_refused() -> None:
