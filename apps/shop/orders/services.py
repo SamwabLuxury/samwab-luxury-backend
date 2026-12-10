@@ -26,7 +26,7 @@ from apps.platform.core import policy
 from apps.platform.core.exceptions import NotFoundError
 from apps.shop.listings import drops
 from apps.shop.listings import services as listings
-from apps.shop.listings.enums import ListingStatus
+from apps.shop.listings.enums import Fulfilment, ListingStatus
 from apps.shop.listings.models import Listing
 from apps.shop.orders import address_copy, emails
 from apps.shop.orders.enums import CancelReason, Channel, DeliveryChoice, OrderKind, OrderStatus
@@ -39,6 +39,7 @@ from apps.shop.orders.exceptions import (
     ListingUnavailableError,
     OrderAlreadyPaidError,
     OrderNotCancellableError,
+    SellerShippingNotReadyError,
     TermsNotAcceptedError,
 )
 from apps.shop.orders.models import Order, OrderItem
@@ -117,6 +118,10 @@ def _check_buyable(listing: Listing, buyer: User) -> None:
         )
     if listing.seller_id == buyer.pk:
         raise CannotBuyOwnListingError(f"You can't buy {title}: you're selling it.")
+    if listing.fulfilment == Fulfilment.FROM_HOME and not settings.SELLER_HELD_SALES_OPEN:
+        raise SellerShippingNotReadyError(
+            f"{title} can't be bought online just yet. Save it and check back soon."
+        )
     if not drops.open_to(listing, buyer):
         raise DropNotOpenError(
             f"{title} is part of a drop that isn't open to you yet. "

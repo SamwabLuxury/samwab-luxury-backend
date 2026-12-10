@@ -321,6 +321,10 @@ COMPARABLE_SALES_SHOWN = 10
 # price screen shows what she receives at her price (apps/shop/pricing, build E42).
 CONSIGNMENT_FEE_BPS = env.int("DJANGO_CONSIGNMENT_FEE_BPS", default=2500)
 
+# Sellers' listed bags stay with them until sold (build E43). Buying one needs the
+# seller-ships flow (ML handoff step 7), so checkout refuses them until this is on.
+SELLER_HELD_SALES_OPEN = env.bool("DJANGO_SELLER_HELD_SALES_OPEN", default=False)
+
 # Delivery choices a buyer may pick at checkout (apps/shop/orders, D49 option A).
 # For now only the buyer's own courier; add "keep_in_vault" here to switch it on.
 DELIVERY_CHOICES_OFFERED = ["buyer_courier"]

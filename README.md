@@ -1714,6 +1714,19 @@ sales or their links. `GET /api/v1/sell/submissions/{id}/payout-preview/?price_m
 gives Samwab's fee (`DJANGO_CONSIGNMENT_FEE_BPS`, default 2500 = 25%) and what she
 receives (409 `price_not_ready` before acceptance; 422 `price_not_valid`).
 
+**Going live (build E43).** Once accepted, `POST /api/v1/sell/submissions/{id}/list/`
+(Idempotency-Key) takes her `ask_minor`, an optional `floor_minor`, the
+`consignment_agreement` version in force with her typed `signed_name`, and `agreed`: every
+code from `GET /api/v1/sell/agreement-points/` (Samwab's fee, the 5% failed-sale fee, tag
+and fingerprint, independent couriers, payout timing). Her bag becomes a consigned piece,
+still with her and owned by her (the design's department, else Women; her date code stays
+private), its public check photos become listing photos (never private slots), and a
+live listing shipped from her home records Samwab's fee at the time
+(`DJANGO_CONSIGNMENT_FEE_BPS`), her signed agreement and the points she ticked. Buyers see
+`verification_label: checked_by_samwab`. Until sellers can ship (ML handoff step 7),
+checkout refuses bags still with their owner (409 `seller_shipping_not_ready`;
+`DJANGO_SELLER_HELD_SALES_OPEN`, default off). Staff still can't list consigned pieces.
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -2358,6 +2371,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E40 | 9 Dec 2026 | The sell flow's step 3: she confirms or corrects her bag's design (`POST /api/v1/sell/submissions/{id}/identification/`; `confirmed`, `needs_confirmation` in the status; `confirmed_*` on the submission); identify results' fingerprints kept in `image_embeddings` (real 768-number vectors only, with their model); the reference set for the photo service (`GET /internal/ml/reference-photos/`, signed); results with NaN/Infinity refused; README names `api.samwabluxury.com` |
 | E41 | 9 Dec 2026 | The sell flow's step 4: the originality check in shadow mode (versioned `originality_threshold_sets`, append-only `originality_assessments`; Django decides from the score; version 1 sends every bag to staff); the Review queue in the admin (reviewers decide accept, more photos with the slots, or decline; 60-minute late mark); `outcome` in the seller's status (message, reason sentences, confidence label, never a score); asked-for slots retaken before a re-check |
 | E42 | 9 Dec 2026 | The sell flow's step 5: a price range for each accepted bag from past sales of its design and grade, moved by what comes with it (`price_recommendations`, versioned `price_adjustment_rules`); too few sales → a reviewer sets it in the admin ("Seller prices"); staff confirm the grade when accepting; `price` in the seller's status; payout preview at her price (25% fee) |
+| E43 | 9 Dec 2026 | The sell flow's step 6: a seller lists her accepted bag (`POST …/list/`: price, optional lowest price, five agreement points, signed consignment agreement); it becomes a consigned piece with her public photos and a live listing from her home (`fee_bps`, `agreement_acceptance`, `agreed_points` on listings); buyers see "checked by Samwab"; checkout waits for seller shipping (`DJANGO_SELLER_HELD_SALES_OPEN`) |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

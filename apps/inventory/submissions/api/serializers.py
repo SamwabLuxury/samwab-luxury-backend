@@ -344,6 +344,38 @@ class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
         allow_null=True,
         help_text="The price range once the bag is accepted (build E42); null before.",
     )
+    listing_id = serializers.UUIDField(
+        allow_null=True, help_text="Her live listing once she has listed the bag (E43)."
+    )
+
+
+class AgreementPointSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    code = serializers.CharField()
+    text = serializers.CharField()
+
+
+class ListRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """S14: her price, the lowest she'd accept, and the signed agreement."""
+
+    ask_minor = serializers.IntegerField(
+        min_value=100, max_value=100_000_000, help_text="Her asking price in US cents."
+    )
+    floor_minor = serializers.IntegerField(
+        min_value=100,
+        max_value=100_000_000,
+        required=False,
+        allow_null=True,
+        help_text="The lowest price she'd accept (for offers, later); optional.",
+    )
+    agreement_version = serializers.CharField(
+        max_length=20, help_text="The consignment agreement version in force she read."
+    )
+    signed_name = serializers.CharField(max_length=200, help_text="Her full name, typed.")
+    agreed = serializers.ListField(
+        child=serializers.CharField(max_length=40),
+        max_length=10,
+        help_text="The agreement point codes she ticked: all five are needed.",
+    )
 
 
 def identification(submission: SellSubmission) -> dict[str, Any] | None:
@@ -402,4 +434,5 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
         "identification": identification(submission),
         "outcome": review.outcome(submission),
         "price": seller_price(submission),
+        "listing_id": submission.listing_id,
     }

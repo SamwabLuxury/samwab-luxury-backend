@@ -60,3 +60,18 @@ class PriceNotReadyError(ConflictError):
 class PriceNotValidError(AppError):
     code = "price_not_valid"
     message = "Enter a price in whole cents from $1 to $1,000,000."
+
+
+class NotReadyToListError(ConflictError):
+    code = "not_ready_to_list"
+    message = "Your bag can be listed once it has passed our check."
+
+
+class FloorAboveAskError(AppError):
+    code = "floor_above_ask"
+    message = "The lowest price you'd accept can't be above your asking price."
+
+
+class AgreementPointsMissingError(AppError):
+    code = "agreement_points_missing"
+    message = "Please tick each point of the agreement to list your bag."
