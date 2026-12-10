@@ -239,3 +239,10 @@ class ReturnNoteRequiredError(AppError):
 class ReturnNotWaitingError(ConflictError):
     code = "return_not_waiting"
     message = "This return isn't waiting for that step."
+
+
+class SellerShippingNotReadyError(ConflictError):
+    """Build E43: a seller's bag is listed from her home; buying waits for step 7."""
+
+    code = "seller_shipping_not_ready"
+    message = "This bag can't be bought online just yet. Save it and check back soon."
