@@ -81,6 +81,11 @@ class Listing(BaseModel):
         related_name="+",
         help_text="Consigned only: her signed consignment agreement.",
     )
+    auto_accept_at_lowest = models.BooleanField(
+        default=False,
+        help_text="Consigned only: offers at or above her lowest price are accepted "
+        "automatically (offers, E44).",
+    )
     agreed_points = models.JSONField(
         default=list,
         blank=True,

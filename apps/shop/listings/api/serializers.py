@@ -12,6 +12,7 @@ from apps.inventory.pieces.enums import (
     VerificationStatus,
 )
 from apps.platform.core.api.money import MoneySerializer
+from apps.platform.core.money import Money
 from apps.shop.listings.enums import AdjustmentDirection, Fulfilment, ListingStatus
 from apps.shop.listings.models import Drop, Listing, ListingPriceAdjustment
 from apps.shop.listings.price_explainer import price_explainer
@@ -110,6 +111,12 @@ class PriceExplainerSerializer(serializers.Serializer[Any]):
     adjustments = PriceAdjustmentSerializer(many=True, help_text="Staff lines, in order.")
 
 
+def _offers_on_listing() -> Any:
+    from apps.shop.offers.api.serializers import OffersOnListingSerializer
+
+    return OffersOnListingSerializer()
+
+
 class ListingDetailSerializer(ListingSerializer):
     """One listing, for its own page: a listing card plus the price explainer (a sold piece
     keeps its page with `sold_at` and no price explainer, E19)."""
@@ -123,8 +130,28 @@ class ListingDetailSerializer(ListingSerializer):
         "page (status `sold`) but is not offered anywhere else.",
     )
 
+    offers = serializers.SerializerMethodField()
+
     class Meta(ListingSerializer.Meta):
-        fields = (*ListingSerializer.Meta.fields, "sold_at", "price_explainer")
+        fields = (*ListingSerializer.Meta.fields, "sold_at", "price_explainer", "offers")
+
+    @extend_schema_field(_offers_on_listing())
+    def get_offers(self, listing: Listing) -> Any:
+        """Whether she can make an offer (a seller's bag, live), the smallest offer
+        (half the asking price) and whether an accepted offer holds it (E44). Never
+        the seller's lowest price."""
+        from apps.shop.offers import services as offers
+
+        takes = offers.takes_offers(listing)
+        return {
+            "accepted": takes,
+            "minimum": MoneySerializer(
+                Money(offers.minimum_offer_minor(listing), listing.currency)
+            ).data
+            if takes
+            else None,
+            "reserved": offers.is_reserved(listing) if takes else False,
+        }
 
     @extend_schema_field(PriceExplainerSerializer(allow_null=True))
     def get_price_explainer(self, listing: Listing) -> Any:

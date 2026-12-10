@@ -16,7 +16,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.inventory.pieces.enums import VerificationStatus
+from apps.inventory.pieces.enums import Source, VerificationStatus
 from apps.money.payments import services as payments
 from apps.money.payments.exceptions import PaymentProviderError, TaxAddressError
 from apps.money.payments.models import Payment
@@ -104,6 +104,23 @@ def _add_sales_tax(order: Order, address: Address | None) -> None:
     order.tax_rate = quote.rate
 
 
+def _kind(listing: Listing) -> str:
+    return (
+        OrderKind.CONSIGNMENT_SALE
+        if listing.piece.source == Source.CONSIGNED
+        else OrderKind.HOUSE_SALE
+    )
+
+
+def _commission(listing: Listing, price_minor: int) -> tuple[int, int]:
+    """Samwab's fee on a seller's bag, at the rate she listed with (E44): basis points
+    and cents. House stock: none, as before."""
+    if listing.piece.source != Source.CONSIGNED:
+        return 0, 0
+    bps = listing.fee_bps if listing.fee_bps is not None else settings.CONSIGNMENT_FEE_BPS
+    return bps, (price_minor * bps + 5_000) // 10_000
+
+
 def _check_buyable(listing: Listing, buyer: User) -> None:
     """Refuse a piece that cannot be bought now, naming it (the bag may hold several)."""
     title = listing.piece.title
@@ -176,7 +193,10 @@ def create_order(
             _check_buyable(listing, buyer)
         if len({listing.currency for listing in bag}) != 1:
             raise BagNotValidError()
-        subtotal = sum(listing.ask_minor for listing in bag)
+        from apps.shop.offers.services import checkout_price_minor
+
+        prices = {listing.pk: checkout_price_minor(listing, buyer) for listing in bag}
+        subtotal = sum(prices.values())
         order = Order(
             buyer=buyer,
             channel=Channel.BUY_NOW,
@@ -197,12 +217,14 @@ def create_order(
             OrderItem(
                 order=order,
                 position=position,
-                kind=OrderKind.HOUSE_SALE,
+                kind=_kind(listing),
                 listing=listing,
                 piece=listing.piece,
                 seller_id=listing.seller_id,
-                price_minor=listing.ask_minor,
-                seller_share_minor=listing.ask_minor,
+                price_minor=prices[listing.pk],
+                commission_bps=_commission(listing, prices[listing.pk])[0],
+                commission_minor=_commission(listing, prices[listing.pk])[1],
+                seller_share_minor=prices[listing.pk] - _commission(listing, prices[listing.pk])[1],
             )
             for position, listing in enumerate(bag, start=1)
         )
@@ -368,8 +390,11 @@ def on_payment_update(update: payments.PaymentUpdate) -> None:
         )
         if all(listing.status == ListingStatus.LIVE for listing in bag):
             _move(order, OrderStatus.PAID, verb="paid", by=None, paid_at=timezone.now())
+            from apps.shop.offers.services import on_sold
+
             for listing in bag:
                 listings.mark_sold(listing)
+                on_sold(listing)
             # Email the buyer once the payment is saved, never for a rolled-back one.
             transaction.on_commit(partial(emails.send_confirmation, order.pk))
             return
