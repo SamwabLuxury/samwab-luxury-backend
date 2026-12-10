@@ -1,0 +1,3 @@
+{% extends "emails/base.html" %}
+{% block content %}{% if first_name %}{{ first_name }}, your{% else %}Your{% endif %} <strong style="color:#2b1712;">{{ title }}</strong> is live on Samwab, marked as checked by Samwab.<br><br>
+Keep it safe at home. When a buyer pays, we'll tell you how to ship it.{% endblock %}

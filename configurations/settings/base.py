@@ -238,6 +238,10 @@ SALES_TAX_CODE = env("DJANGO_SALES_TAX_CODE", default="txcd_99999999")
 SUPPORT_EMAIL = env("DJANGO_SUPPORT_EMAIL", default="")
 MAILING_LIST_CONFIRM_DAYS = 7
 DROP_PAGE_URL = f"{FRONTEND_URL}/drops/{{number}}"
+# Sell-flow emails (build E45): her sell page, a live piece and the review queue.
+SELL_PAGE_URL = env("DJANGO_SELL_PAGE_URL", default=f"{FRONTEND_URL}/sell")
+PIECE_PAGE_URL = env("DJANGO_PIECE_PAGE_URL", default=f"{FRONTEND_URL}/piece/{{listing_id}}")
+ADMIN_SITE_URL = env("DJANGO_ADMIN_SITE_URL", default="https://api.samwabluxury.com/admin")
 
 # ---------- Email ----------
 # Django 6.1 sends email through MAILERS. Servers use SMTP with these variables;

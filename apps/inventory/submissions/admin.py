@@ -23,7 +23,12 @@ from django.utils.safestring import SafeString
 from apps.intelligence.ml.models import AssessmentDecision
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.submissions import review
-from apps.inventory.submissions.models import BagToReview, SellSubmission, SubmissionPhoto
+from apps.inventory.submissions.models import (
+    BagToReview,
+    SellEmail,
+    SellSubmission,
+    SubmissionPhoto,
+)
 from apps.inventory.submissions.selectors import slots
 from apps.platform.core.admin_badges import TONES, status_column, thumbnail
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
@@ -324,3 +329,32 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             "late_after": review.STAFF_REVIEW_MINUTES,
         }
         return TemplateResponse(request, "admin/submissions/review.html", context)
+
+
+@admin.register(SellEmail)
+class SellEmailAdmin(ModelAdmin):  # type: ignore[type-arg]
+    """Sell-flow emails (build E45), read only: who was told what, and when."""
+
+    list_display = ("kind", "submission", "sent_at", "attempts", "last_error", "created_at")
+    list_filter = ("kind",)
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "submission",
+        "kind",
+        "key",
+        "sent_to",
+        "sent_at",
+        "attempts",
+        "last_error",
+        "created_at",
+    )
+    fields = readonly_fields
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False

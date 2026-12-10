@@ -195,6 +195,10 @@ def staff_set(
     found.staff_note = note.strip()[:2000]
     found.staff_set_at = timezone.now()
     found.save()
+    if before is None:  # she was waiting for a specialist: tell her (build E45)
+        from apps.inventory.submissions import emails
+
+        emails.queue(found.submission, "price_ready", str(found.pk))
     audit.record(
         "price_set_by_staff",
         found,
