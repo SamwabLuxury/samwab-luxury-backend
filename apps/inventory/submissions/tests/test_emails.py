@@ -108,7 +108,9 @@ def test_reviewers_hear_when_a_bag_waits(client: Client, service: FakeService, c
         originality(client, run, score=0.6, decision="review")
 
     [message] = mail.outbox
+    # Python's order, the same on every database: "-" sorts before "@".
     assert message.to == ["reviewer-two@samwab.com", "reviewer@samwab.com"]
+    assert emails.reviewers() == sorted(emails.reviewers())
     assert message.subject == "Bag to review: Chanel Classic Flap"
     assert (
         f"https://api.samwabluxury.com/admin/submissions/bagtoreview/{submission.pk}/review/"
