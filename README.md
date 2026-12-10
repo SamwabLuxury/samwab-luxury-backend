@@ -1727,6 +1727,19 @@ live listing shipped from her home records Samwab's fee at the time
 checkout refuses bags still with their owner (409 `seller_shipping_not_ready`;
 `DJANGO_SELLER_HELD_SALES_OPEN`, default off). Staff still can't list consigned pieces.
 
+**Sell-flow emails (build E45).** In the house email frame, from `apps/inventory/submissions/emails.py`:
+the seller hears when the check ends (accepted, with her suggested range or a note that a
+specialist will set it; more photos, naming them; declined), when a specialist sets her
+range, and when her bag is live (asking price and what she receives). Reviewers (anyone
+with the reviewer role) hear when a bag enters the review queue, with a link to its review
+page. Same words as her status screen; never a score, the model's evidence, past sales or a
+staff note. Each email is a `sell_emails` row, written with the change and sent after the
+commit, once per kind and key; a mail outage is retried by the 5-minute job
+`send_waiting_sell_emails` (5 tries). Admin: Technical, "Sell-flow emails" (read only).
+Links: `DJANGO_SELL_PAGE_URL` (default `<site>/sell`), `DJANGO_PIECE_PAGE_URL` (default
+`<site>/piece/{listing_id}`), `DJANGO_ADMIN_SITE_URL` (default
+`https://api.samwabluxury.com/admin`).
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -2372,6 +2385,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E41 | 9 Dec 2026 | The sell flow's step 4: the originality check in shadow mode (versioned `originality_threshold_sets`, append-only `originality_assessments`; Django decides from the score; version 1 sends every bag to staff); the Review queue in the admin (reviewers decide accept, more photos with the slots, or decline; 60-minute late mark); `outcome` in the seller's status (message, reason sentences, confidence label, never a score); asked-for slots retaken before a re-check |
 | E42 | 9 Dec 2026 | The sell flow's step 5: a price range for each accepted bag from past sales of its design and grade, moved by what comes with it (`price_recommendations`, versioned `price_adjustment_rules`); too few sales → a reviewer sets it in the admin ("Seller prices"); staff confirm the grade when accepting; `price` in the seller's status; payout preview at her price (25% fee) |
 | E43 | 9 Dec 2026 | The sell flow's step 6: a seller lists her accepted bag (`POST …/list/`: price, optional lowest price, five agreement points, signed consignment agreement); it becomes a consigned piece with her public photos and a live listing from her home (`fee_bps`, `agreement_acceptance`, `agreed_points` on listings); buyers see "checked by Samwab"; checkout waits for seller shipping (`DJANGO_SELLER_HELD_SALES_OPEN`) |
+| E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

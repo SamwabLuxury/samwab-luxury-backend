@@ -62,6 +62,7 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "send_waiting_refund_emails",  # build E33
         "complete_after_return_window",  # build E34
         "send_waiting_return_emails",  # build E34
+        "send_waiting_sell_emails",  # build E45 (sell-flow emails)
         "resend_stuck_ml_runs",  # build E38 (the photo service)
     ]
 
@@ -123,6 +124,11 @@ def test_one_call_does_them_all(
                 "counts": {"sent": 0, "left": 0},
             },
             {
+                "job": "send_waiting_sell_emails",
+                "status": "done",
+                "counts": {"sent": 0, "failed": 0, "left": 0},
+            },
+            {
                 "job": "resend_stuck_ml_runs",
                 "status": "done",
                 "counts": {"not_configured": 1},
@@ -150,6 +156,7 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"sent": 0, "left": 0},
         {"completed": 0, "left": 0},
         {"sent": 0, "left": 0},
+        {"sent": 0, "failed": 0, "left": 0},  # sell-flow emails (E45)
         {"not_configured": 1},  # no photo service set in tests
     ]
 

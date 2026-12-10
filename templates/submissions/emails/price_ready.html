@@ -1,0 +1,2 @@
+{% extends "emails/base.html" %}
+{% block content %}{% if first_name %}{{ first_name }}, our{% else %}Our{% endif %} pricing specialist has set a range for your {{ name }}. It's a suggestion: you choose your asking price.{% endblock %}
