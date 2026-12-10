@@ -172,6 +172,9 @@ def list_submission(
     found.status = SubmissionStatus.LISTED
     found.piece, found.listing, found.listed_at = piece, listing, timezone.now()
     found.save(update_fields=["status", "piece", "listing", "listed_at", "updated_at"])
+    from apps.inventory.submissions import emails
+
+    emails.queue(found, "listed", str(listing.pk))
     audit.record(
         "listed",
         found,

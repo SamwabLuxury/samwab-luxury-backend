@@ -1,0 +1,4 @@
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, {% endif %}{{ message }}
+{% for reason in reasons %}- {{ reason }}
+{% endfor %}
+{% if kind == "accepted" %}{% if price_ready %}Here is the range we suggest from recent sales. You choose your asking price.{% else %}There aren't enough recent sales of this bag for us to suggest a price. A pricing specialist will set your range, and we'll email you when it's ready.{% endif %}{% elif kind == "more_photos" %}Your other photos are kept; only retake the ones we name.{% else %}{% if support_email %}Reply to this email{% else %}Contact us from your account{% endif %} if you'd like to talk it through.{% endif %}{% endblock %}

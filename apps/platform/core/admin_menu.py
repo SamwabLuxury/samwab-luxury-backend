@@ -132,6 +132,7 @@ NAVIGATION: list[dict[str, Any]] = [
             item("Originality thresholds", "tune", "ml", "originalitythresholdset", technical=True),
             item("Originality decisions", "rule", "ml", "originalityassessment", technical=True),
             item("Price rules", "price_change", "pricing", "priceadjustmentrules", technical=True),
+            item("Sell-flow emails", "mail", "submissions", "sellemail", technical=True),
             item("Saved request keys", "key", "idempotency", "idempotencykey", technical=True),
             item(
                 "Login email addresses",

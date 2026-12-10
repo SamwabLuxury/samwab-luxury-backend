@@ -98,6 +98,30 @@ def _move(submission: SellSubmission, target: str) -> None:
         from apps.shop.pricing.services import recommend
 
         recommend(submission)  # the price range (build E42)
+    _email(submission, target)
+
+
+# Which email each move sends (build E45).
+_EMAILS: dict[str, str] = {
+    S.ACCEPTED: "accepted",
+    S.MORE_PHOTOS_NEEDED: "more_photos",
+    S.DECLINED: "declined",
+    S.IN_REVIEW: "review_waiting",
+}
+
+
+def _email(submission: SellSubmission, target: str) -> None:
+    kind = _EMAILS.get(target)
+    if kind is None:
+        return
+    from apps.inventory.submissions import emails
+
+    latest = latest_assessment(submission)
+    if kind == "review_waiting":
+        key = f"{latest.pk if latest else 'none'}:{submission.updated_at.isoformat()}"
+    else:
+        key = str(latest.pk) if latest else submission.updated_at.isoformat()
+    emails.queue(submission, kind, key)
 
 
 def take_originality(run: MlRun) -> None:

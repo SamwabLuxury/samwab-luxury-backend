@@ -172,3 +172,46 @@ class BagToReview(SellSubmission):
         proxy = True
         verbose_name = "bag to review"
         verbose_name_plural = "review queue"
+
+
+class SellEmailKind(models.TextChoices):
+    ACCEPTED = "accepted", "Bag accepted"
+    MORE_PHOTOS = "more_photos", "More photos needed"
+    DECLINED = "declined", "Bag declined"
+    PRICE_READY = "price_ready", "Specialist price ready"
+    LISTED = "listed", "Bag is live"
+    REVIEW_WAITING = "review_waiting", "Staff: a bag to review"
+
+
+class SellEmail(BaseModel):
+    """One sell-flow email (build E45). The row is written in the same transaction as
+    the change it tells about and sent once that commits; ``key`` (the assessment,
+    price or listing it is about) keeps a repeat from sending twice. Unsent rows are
+    retried by the 5-minute job, up to ``MAX_ATTEMPTS``."""
+
+    MAX_ATTEMPTS = 5
+
+    submission = models.ForeignKey(SellSubmission, on_delete=models.CASCADE, related_name="emails")
+    kind = models.CharField(max_length=20, choices=SellEmailKind.choices)
+    key = models.CharField(max_length=64)
+    sent_to = models.JSONField(default=list, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        db_table = "sell_emails"
+        ordering = ("-created_at",)
+        verbose_name = "sell-flow email"
+        constraints = (
+            models.UniqueConstraint(
+                fields=("submission", "kind", "key"), name="sell_emails_once_each"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=SellEmailKind.values), name="sell_emails_kind_known"
+            ),
+        )
+        indexes = (models.Index(fields=("sent_at", "attempts"), name="sell_emails_waiting_idx"),)
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} for {self.submission_id}"
