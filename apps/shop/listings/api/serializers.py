@@ -5,9 +5,14 @@ from rest_framework import serializers
 
 from apps.inventory.catalog.enums import SaleSource
 from apps.inventory.pieces.api.serializers import PublicPieceSerializer
-from apps.inventory.pieces.enums import AuthenticationBasis, ConditionGrade, VerificationStatus
+from apps.inventory.pieces.enums import (
+    AuthenticationBasis,
+    ConditionGrade,
+    Source,
+    VerificationStatus,
+)
 from apps.platform.core.api.money import MoneySerializer
-from apps.shop.listings.enums import AdjustmentDirection, ListingStatus
+from apps.shop.listings.enums import AdjustmentDirection, Fulfilment, ListingStatus
 from apps.shop.listings.models import Drop, Listing, ListingPriceAdjustment
 from apps.shop.listings.price_explainer import price_explainer
 
@@ -51,16 +56,21 @@ class ListingSerializer(serializers.ModelSerializer[Listing]):
         return serializers.DateTimeField().to_representation(held) if held else None
 
     @extend_schema_field(
-        serializers.ChoiceField(choices=["verified", "verification_pending", "buyer_authenticates"])
+        serializers.ChoiceField(
+            choices=["verified", "verification_pending", "buyer_authenticates", "checked_by_samwab"]
+        )
     )
     def get_verification_label(self, listing: Listing) -> str:
-        """``verified``, ``buyer_authenticates`` (jewellery the buyer checks) or
-        ``verification_pending``."""
+        """``verified``, ``buyer_authenticates`` (jewellery the buyer checks),
+        ``checked_by_samwab`` (a seller's bag that passed our photo check and is
+        authenticated after a buyer pays, E43) or ``verification_pending``."""
         piece = listing.piece
         if piece.verification_status == VerificationStatus.VERIFIED:
             return "verified"
         if piece.authentication_basis == AuthenticationBasis.BUYER_AUTHENTICATED:
             return "buyer_authenticates"
+        if piece.source == Source.CONSIGNED and listing.fulfilment == Fulfilment.FROM_HOME:
+            return "checked_by_samwab"
         return "verification_pending"
 
 

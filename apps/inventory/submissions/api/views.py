@@ -18,7 +18,9 @@ from rest_framework.views import APIView
 from apps.inventory.pieces.photos import prepare
 from apps.inventory.submissions import selectors, services
 from apps.inventory.submissions.api.serializers import (
+    AgreementPointSerializer,
     DesignConfirmSerializer,
+    ListRequestSerializer,
     PayoutPreviewSerializer,
     PhotoUploadSerializer,
     SlotSerializer,
@@ -34,6 +36,7 @@ from apps.inventory.submissions.api.serializers import (
 from apps.inventory.submissions.enums import SubmissionStatus
 from apps.inventory.submissions.exceptions import PriceNotReadyError, PriceNotValidError
 from apps.inventory.submissions.models import SellSubmission
+from apps.platform.core.client_ip import get_client_ip
 from apps.platform.core.exceptions import NotFoundError
 from apps.platform.idempotency.api import idempotent
 from apps.shop.pricing.services import payout_preview
@@ -237,3 +240,56 @@ class PayoutPreviewView(APIView):
         if not raw.isdigit() or not 100 <= int(raw) <= MAX_PRICE_MINOR:
             raise PriceNotValidError()
         return Response(PayoutPreviewSerializer(payout_preview(int(raw))).data)
+
+
+class AgreementPointsView(APIView):
+    @extend_schema(
+        summary="The agreement's tick boxes",
+        description="S14: one tick box each, in order. Send every `code` back in `agreed` "
+        "when listing. The agreement itself is the `consignment_agreement` legal text in "
+        "force.",
+        operation_id="sell_agreement_points",
+        tags=TAG,
+        responses=AgreementPointSerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        from apps.inventory.submissions.going_live import agreement_points
+
+        return Response(AgreementPointSerializer(agreement_points(), many=True).data)
+
+
+class ListView(APIView):
+    @extend_schema(
+        summary="List my bag",
+        description="Once the bag has passed our check (`accepted`): her asking price, an "
+        "optional lowest price, every agreement point ticked and the consignment agreement "
+        "signed with her typed name. The bag goes live, shipped from her home, marked "
+        "`checked_by_samwab`; the answer is like `/status/` with `listing_id`. 409 "
+        "`not_ready_to_list`; 422 `floor_above_ask`, `agreement_points_missing` (per point "
+        "in `errors`), `signed_name_required`; 409 `legal_document_not_current` when the "
+        "version isn't the one in force. Idempotency-Key required.",
+        operation_id="sell_list_bag",
+        tags=TAG,
+        request=ListRequestSerializer,
+        responses=StatusSerializer,
+    )
+    @idempotent
+    def post(self, request: Request, id: str) -> Response:
+        from apps.inventory.submissions.going_live import list_submission
+
+        submission = _mine(request, id)
+        body = ListRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        list_submission(
+            submission,
+            ask_minor=data["ask_minor"],
+            floor_minor=data.get("floor_minor"),
+            agreement_version=data["agreement_version"],
+            signed_name=data["signed_name"],
+            agreed=data["agreed"],
+            ip_address=get_client_ip(),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+        )
+        submission.refresh_from_db()
+        return Response(StatusSerializer(status_body(submission)).data)

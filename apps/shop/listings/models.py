@@ -1,9 +1,9 @@
 """A listing offers one piece for sale at an asking price.
 
-The data model's listing also carries consignment details (the fee schedule,
-the signed agreement, the early-read check). Those columns arrive with the
-builds that create their tables; this build lists **house stock** only, which
-needs none of them.
+A consigned listing also carries the owner's side (build E42/E43, the sell flow):
+Samwab's fee at the time, her signed consignment agreement and the points she
+ticked. Staff list house stock; owners list their own consigned bags from the
+sell flow (``apps/inventory/submissions/going_live.py``).
 
 ``status`` changes only through ``services`` (see ``state.py``). A piece has at
 most one open listing (draft, live or matched) at a time.
@@ -66,6 +66,27 @@ class Listing(BaseModel):
         default=False,
         help_text='Shown in the home page\'s featured spot ("Featured · 4 of 8" in a drop).',
     )
+    fee_bps = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="Consigned only: Samwab's fee when she listed (2500 = 25%).",
+    )
+    agreement_acceptance = models.ForeignKey(
+        "legal.TermsAcceptance",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="+",
+        help_text="Consigned only: her signed consignment agreement.",
+    )
+    agreed_points = models.JSONField(
+        default=list,
+        blank=True,
+        editable=False,
+        help_text="Consigned only: the agreement points she ticked (S14).",
+    )
     sold_at = models.DateTimeField(
         null=True, blank=True, editable=False, help_text="When a paid order sold it (E19)."
     )
@@ -112,9 +133,14 @@ class Listing(BaseModel):
 
     def clean(self) -> None:
         errors: dict[str, Any] = {}
-        if self.piece_id is not None and self.piece.source == Source.CONSIGNED:
+        listed_by_owner = getattr(self, "listed_by_owner", False)
+        if (
+            self.piece_id is not None
+            and self.piece.source == Source.CONSIGNED
+            and not listed_by_owner
+        ):
             errors["piece"] = (
-                "Consigned pieces are listed by their owners (a later build), not by staff."
+                "Consigned pieces are listed by their owners from the sell flow, not by staff."
             )
         if self.floor_minor is not None and (
             self.piece_id is None or self.piece.source == Source.HOUSE_STOCK
