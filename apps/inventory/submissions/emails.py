@@ -53,8 +53,11 @@ def reviewers() -> list[str]:
         user_permissions__codename="review_sellsubmission",
         user_permissions__content_type__app_label="submissions",
     )
-    found = User.objects.filter(rule, is_active=True, is_staff=True).distinct().order_by("email")
-    return list(found.values_list("email", flat=True))
+    found = User.objects.filter(rule, is_active=True, is_staff=True).distinct()
+    # Sorted here, not by the database: PostgreSQL's order depends on its collation
+    # (GitHub's sorts "reviewer@" before "reviewer-two@", a plain C collation the other
+    # way), and the same list should come out the same everywhere.
+    return sorted(set(found.values_list("email", flat=True)))
 
 
 # ---------- what each email says ----------
