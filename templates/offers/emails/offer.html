@@ -1,0 +1,2 @@
+{% extends "emails/base.html" %}
+{% block content %}{% for line in lines %}{{ line }}{% if not forloop.last %}<br><br>{% endif %}{% endfor %}{% endblock %}

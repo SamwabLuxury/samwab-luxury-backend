@@ -67,6 +67,7 @@ LOCAL_APPS = [
     "apps.inventory.submissions",
     "apps.intelligence.ml",
     "apps.shop.pricing",
+    "apps.shop.offers",
 ]
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
@@ -242,6 +243,10 @@ DROP_PAGE_URL = f"{FRONTEND_URL}/drops/{{number}}"
 SELL_PAGE_URL = env("DJANGO_SELL_PAGE_URL", default=f"{FRONTEND_URL}/sell")
 PIECE_PAGE_URL = env("DJANGO_PIECE_PAGE_URL", default=f"{FRONTEND_URL}/piece/{{listing_id}}")
 ADMIN_SITE_URL = env("DJANGO_ADMIN_SITE_URL", default="https://api.samwabluxury.com/admin")
+# Offer emails (build E44): the conversation page on the site.
+CONVERSATION_PAGE_URL = env(
+    "DJANGO_CONVERSATION_PAGE_URL", default=f"{FRONTEND_URL}/messages/{{conversation_id}}"
+)
 
 # ---------- Email ----------
 # Django 6.1 sends email through MAILERS. Servers use SMTP with these variables;
@@ -413,6 +418,8 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
     "ENUM_NAME_OVERRIDES": {
         "OrderStatusEnum": "apps.shop.orders.enums.OrderStatus",
         "ListingStatusEnum": "apps.shop.listings.enums.ListingStatus",
+        # Buyer or seller, in offers and conversations (build E44).
+        "PartyEnum": "apps.shop.offers.enums.Party",
         # One grade list for pieces, filters and the price explainer (build E8).
         "ConditionGradeEnum": "apps.inventory.catalog.enums.ConditionGrade",
         "SaleSourceEnum": "apps.inventory.catalog.enums.SaleSource",
