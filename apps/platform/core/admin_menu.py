@@ -77,6 +77,8 @@ NAVIGATION: list[dict[str, Any]] = [
             item("Restorations", "build", "passports", "restoration"),
             item("Review queue", "fact_check", "submissions", "bagtoreview"),
             item("Seller prices", "sell", "pricing", "pricerecommendation"),
+            item("Offers", "handshake", "offers", "offer"),
+            item("Conversations", "forum", "offers", "conversation"),
             item("Sell submissions", "add_a_photo", "submissions", "sellsubmission"),
         ],
     },

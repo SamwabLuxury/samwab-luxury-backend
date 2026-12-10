@@ -1740,6 +1740,28 @@ Links: `DJANGO_SELL_PAGE_URL` (default `<site>/sell`), `DJANGO_PIECE_PAGE_URL` (
 `<site>/piece/{listing_id}`), `DJANGO_ADMIN_SITE_URL` (default
 `https://api.samwabluxury.com/admin`).
 
+**Offers (build E44; the ML engineer's Part B, chosen in D128).** Only on a live seller's
+(consigned) listing; house stock takes none. `POST /api/v1/listings/{id}/offers/`
+(`amount_minor`, Idempotency-Key): at least half the asking price and below it; one open
+offer per buyer per piece; 3 in 24 hours. The seller accepts, counters or declines
+(`POST /api/v1/offers/{id}/accept|counter|decline/`); the buyer answers a counter the
+same way, or withdraws her own open offer. Offers expire after 24 hours (job
+`expire_offers`). Accepting locks the listing and reserves it for that buyer for 24 hours
+at the offer price (`listing_reservations`); checkout then charges her that price and
+refuses everyone else (409 `listing_reserved`); paying expires the other open offers;
+unpaid, `lapse_unpaid_reservations` reopens it. Her lowest price (`floor_minor`, set with
+`PUT /api/v1/listings/{id}/offer-settings/` with `auto_accept_at_lowest`) is never shown to
+buyers: an offer below it reads as "The seller didn't accept this offer". The seller sees
+what she'd receive after the 25% fee; a seller's sale records Samwab's commission on the
+order item. Each buyer and seller share one conversation per piece
+(`GET /api/v1/conversations/`, `GET|POST /api/v1/conversations/{id}/messages/`): offers,
+counters, Samwab's lines and free text. Until the ML moderation exists, Django blocks
+messages that share a phone number, email, link, social handle or an outside payment
+(not delivered; the sender sees why; 3 blocks in 7 days are audited). Emails: new offer,
+counter, accepted (both), declined, and new messages (at most one an hour per sender).
+The public listing gains `offers` (`accepted`, `minimum`, `reserved`). Admin: Intake,
+"Offers" and "Conversations" (read only).
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -2386,6 +2408,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E42 | 9 Dec 2026 | The sell flow's step 5: a price range for each accepted bag from past sales of its design and grade, moved by what comes with it (`price_recommendations`, versioned `price_adjustment_rules`); too few sales → a reviewer sets it in the admin ("Seller prices"); staff confirm the grade when accepting; `price` in the seller's status; payout preview at her price (25% fee) |
 | E43 | 9 Dec 2026 | The sell flow's step 6: a seller lists her accepted bag (`POST …/list/`: price, optional lowest price, five agreement points, signed consignment agreement); it becomes a consigned piece with her public photos and a live listing from her home (`fee_bps`, `agreement_acceptance`, `agreed_points` on listings); buyers see "checked by Samwab"; checkout waits for seller shipping (`DJANGO_SELLER_HELD_SALES_OPEN`) |
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
+| E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).
