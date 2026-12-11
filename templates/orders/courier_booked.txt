@@ -1,0 +1,7 @@
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, here{% else %}Here{% endif %} is your courier booking for order {{ order.order_number }}: {{ carrier }} collects {% for title in titles %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}{{ title }}{% endfor %} from {{ vault }} on {{ pickup }}.
+
+At the hand-over, staff ask for order number {{ order.order_number }}{% if agent_name %} and check {{ agent_name }}’s photo ID{% endif %}. The hand-over is filmed; the seal number goes on the receipt.
+{% if address %}
+Pick up from: {{ address|join:", " }}{% if hours %} · {{ hours }}{% endif %}
+{% endif %}
+You can change this until the courier arrives. We email you when it is handed over.{% endblock %}

@@ -80,6 +80,13 @@ class AlreadyHandedOverError(ConflictError):
     message = "This order is already with your courier, so the booking can't change now."
 
 
+class CollectionOutsideHoursError(AppError):
+    """Build E46: the pickup falls outside the vault's hand-over hours."""
+
+    code = "collection_outside_hours"
+    message = "Please choose a time when the vault hands over."
+
+
 class CollectionTimePastError(AppError):
     code = "collection_time_past"
     message = "Please choose a collection time in the future."

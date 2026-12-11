@@ -283,6 +283,70 @@ def unsent_refund_notices() -> Any:
     ).order_by("id")
 
 
+# ---------- "Your courier booking" (build E46: "We have emailed you a copy.") ----------
+
+
+def render_courier_booked(shipment: Shipment) -> tuple[str, str, str]:
+    from apps.shop.orders import vault_hours
+
+    order = shipment.order
+    items = list(order.items.select_related("piece").order_by("position"))
+    local = shipment.booked_collection_at.astimezone(vault_hours.zone())
+    pickup = f"{local:%a} {local.day} {local:%b}, {local:%H:%M}"
+    context: dict[str, Any] = {
+        "order": order,
+        "first_name": order.buyer.first_name,
+        "titles": [item.piece.title for item in items],
+        "carrier": shipment.carrier,
+        "pickup": pickup,
+        "vault": str(settings.VAULT_NAME),
+        "agent_name": shipment.booked_agent_name,
+        "address": vault_address_lines(),
+        "hours": vault_hours.hours_text(),
+        "preheader": f"{shipment.carrier} collects on {pickup}.",
+        "eyebrow": f"Order {order.order_number}",
+        "heading": "Your courier is booked.",
+        "hero_url": core_emails.photo_url(items[0].piece) if items else "",
+        "hero_alt": items[0].piece.title if items else "",
+        "button_url": _order_url(order),
+        "button_label": "See your booking",
+        "rows": [
+            {"label": "Courier", "value": shipment.carrier},
+            {"label": "Pickup", "value": pickup},
+            {"label": "Tracking number", "value": shipment.tracking_number or "Not given yet"},
+            {"label": "Person collecting", "value": shipment.booked_agent_name or "Not given yet"},
+        ],
+    }
+    subject = f"Your courier booking for order {order.order_number}"
+    text, html = core_emails.render("orders/courier_booked", context)
+    return subject, text, html
+
+
+def send_courier_booked(shipment_id: Any) -> bool:
+    """A copy of her booking, after each save. A mail outage never undoes the booking
+    (logged; she sees the booking on her order page)."""
+    shipment = Shipment.objects.select_related("order__buyer").filter(pk=shipment_id).first()
+    if shipment is None or shipment.booked_collection_at is None:
+        return False
+    subject, text, html = render_courier_booked(shipment)
+    message = EmailMultiAlternatives(
+        subject,
+        text,
+        settings.DEFAULT_FROM_EMAIL,
+        [shipment.order.buyer.email],
+        reply_to=[settings.SUPPORT_EMAIL] if settings.SUPPORT_EMAIL else None,
+    )
+    message.attach_alternative(html, "text/html")
+    try:
+        deliver(message)
+    except Exception:
+        logger.exception(
+            "order %s: could not send the courier booking copy", shipment.order.order_number
+        )
+        return False
+    return True
+
+
 # ---------- Returns (build E34, Figma Emails 04 and 05) ----------
 
 
