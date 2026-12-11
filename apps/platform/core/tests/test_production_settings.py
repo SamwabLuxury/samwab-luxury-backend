@@ -22,6 +22,7 @@ def load(monkeypatch: pytest.MonkeyPatch) -> Iterator[Load]:
         "RENDER_EXTERNAL_HOSTNAME",
         "DJANGO_ALLOWED_HOSTS",
         "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "DJANGO_FRONTEND_URL",
         "DJANGO_EMAIL_TO_LOGS",
         "RESEND_API_KEY",
     ):
@@ -229,3 +230,40 @@ def test_with_a_resend_key_production_sends_through_resend(load: Load) -> None:
         "OPTIONS": {"api_key": "re_made_up"},
     }
     assert settings.SILENCED_SYSTEM_CHECKS == ["security.W021"]  # nothing to silence
+
+
+# ---------- the website's own address is always trusted (D134) ----------
+
+
+def test_the_website_is_trusted_even_when_the_list_names_only_the_api(load: Load) -> None:
+    settings = load(
+        DATABASE_URL=POOLED,
+        DJANGO_FRONTEND_URL="https://samwabluxury.com",
+        DJANGO_CSRF_TRUSTED_ORIGINS="https://api.samwabluxury.com",
+    )
+
+    assert settings.CSRF_TRUSTED_ORIGINS == [
+        "https://api.samwabluxury.com",
+        "https://samwabluxury.com",
+        "https://www.samwabluxury.com",
+    ]
+
+
+def test_the_website_is_not_listed_twice(load: Load) -> None:
+    settings = load(
+        DATABASE_URL=POOLED,
+        DJANGO_FRONTEND_URL="https://www.samwabluxury.com/",
+        DJANGO_CSRF_TRUSTED_ORIGINS="https://samwabluxury.com,https://api.samwabluxury.com",
+    )
+
+    assert sorted(settings.CSRF_TRUSTED_ORIGINS) == [
+        "https://api.samwabluxury.com",
+        "https://samwabluxury.com",
+        "https://www.samwabluxury.com",
+    ]
+
+
+def test_a_website_address_without_https_adds_nothing(load: Load) -> None:
+    settings = load(DATABASE_URL=POOLED, DJANGO_FRONTEND_URL="http://localhost:3000")
+
+    assert settings.CSRF_TRUSTED_ORIGINS == []

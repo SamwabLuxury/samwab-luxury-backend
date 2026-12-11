@@ -4,6 +4,7 @@ Everything sensitive comes from environment variables, set in Render's dashboard
 """
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -68,6 +69,24 @@ RENDER_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default="")
 if RENDER_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_HOSTNAME)
     CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOSTNAME}")
+
+
+def site_origins(url: str) -> list[str]:
+    """The website's own origins: https://samwabluxury.com and its www twin (or the reverse)."""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        return []
+    host = parts.hostname
+    twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
+    return [f"https://{host}", f"https://{twin}"]
+
+
+# The website's sign-in, checkout and every other change reach Django through the site's own
+# address, so it is always trusted, whatever DJANGO_CSRF_TRUSTED_ORIGINS lists (D134: setting
+# that variable to the API's address alone locked every customer out).
+for _origin in site_origins(env("DJANGO_FRONTEND_URL", default="")):
+    if _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
 
 # ---------- Photo service (build E38) ----------
 # Optional until the sell flow goes live; once the service address is set, the
