@@ -1,5 +1,6 @@
 {% autoescape off %}{% block content %}{% endblock content %}
 
 Samwab
-{{ company }} · {{ site_name }}
+{{ company }} · {{ site_name }}{% if company_address %}
+{{ company_address }}{% endif %}
 {% endautoescape %}

@@ -12,7 +12,8 @@ Returns: {{ returns_url }}{% endif %}{% if concierge_url %}
 Concierge on WhatsApp: {{ concierge_url }}{% endif %}
 
 Samwab
-{{ company }} · {{ site_name }}
+{{ company }} · {{ site_name }}{% if company_address %}
+{{ company_address }}{% endif %}
 Passports only open on {{ site_name }}. Samwab Luxury is not affiliated with any house whose pieces we sell.{% if unsubscribe_url %}
 
 You get this because you joined the Samwab list. Unsubscribe: {{ unsubscribe_url }}{% endif %}

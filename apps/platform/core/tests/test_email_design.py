@@ -63,6 +63,9 @@ def assert_in_the_frame(message: Any, *, preheader: str) -> None:
     assert preheader in html  # the inbox preview line
     assert "SAMWAB Luxury, LLC" in text
     assert "samwabluxury.com" in text
+    # The LLC's address on every email, so receipts carry it (the lead, 11 Dec).
+    assert "1086 Sapphire Ln, Pingree Grove, IL 60140" in text
+    assert "1086 Sapphire Ln, Pingree Grove, IL 60140" in html
     for part in (message.subject, text, html):
         assert "onrender" not in part
 

@@ -4,7 +4,7 @@ The frame (``templates/emails/base.html`` and ``base.txt``): the S monogram and
 SAMWAB wordmark, an optional photo of the piece, a small gold label, a serif heading,
 the message, an optional dark button, optional rows of label and value, and the sand
 footer (Track an order · Returns · Concierge on WhatsApp, the passports line, the
-company). Each email template extends the frame and fills ``content``; the values
+company and its address). Each email template extends the frame and fills ``content``; the values
 below come from ``site_context`` and the caller's context:
 
 - ``preheader``: the inbox preview line; ``eyebrow``: the gold label;
@@ -34,6 +34,7 @@ def site_context() -> dict[str, Any]:
         "site_url": site_url,
         "site_name": urlsplit(site_url).netloc or site_url,
         "company": settings.COMPANY_LEGAL_NAME,
+        "company_address": settings.COMPANY_ADDRESS,
         "support_email": settings.SUPPORT_EMAIL,
         "orders_url": f"{site_url}/account/orders",
         "returns_url": settings.RETURNS_PAGE_URL,
