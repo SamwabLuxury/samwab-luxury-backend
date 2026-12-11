@@ -18,11 +18,12 @@ from django.utils import timezone
 from apps.inventory.pieces import services as pieces
 from apps.inventory.pieces.enums import CustodyStatus
 from apps.platform.audit import services as audit
-from apps.shop.orders import emails, services
+from apps.shop.orders import emails, services, vault_hours
 from apps.shop.orders.enums import DeliveryChoice, OrderStatus, ShipmentDirection, ShipmentStatus
 from apps.shop.orders.exceptions import (
     AgentNameRequiredError,
     AlreadyHandedOverError,
+    CollectionOutsideHoursError,
     CollectionTimePastError,
     CourierAgentMismatchError,
     CourierNotNeededYetError,
@@ -64,6 +65,8 @@ def book(
         raise CourierNotNeededYetError()
     if collection_at <= timezone.now():
         raise CollectionTimePastError()
+    if not vault_hours.is_open_at(collection_at):
+        raise CollectionOutsideHoursError(vault_hours.outside_hours_message(collection_at))
     before = audit.snapshot(shipment) if shipment else None
     if shipment is None:
         shipment = Shipment(order=order, direction=ShipmentDirection.VAULT_TO_BUYER)
@@ -75,6 +78,8 @@ def book(
     shipment.full_clean()
     shipment.save()
     audit.record_saved(shipment, before=before, by=by)
+    saved = shipment.pk
+    transaction.on_commit(lambda: emails.send_courier_booked(saved))  # E46: "a copy"
     return shipment
 
 

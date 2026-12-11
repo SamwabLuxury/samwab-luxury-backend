@@ -1762,6 +1762,16 @@ counter, accepted (both), declined, and new messages (at most one an hour per se
 The public listing gains `offers` (`accepted`, `minimum`, `reserved`). Admin: Intake,
 "Offers" and "Conversations" (read only).
 
+**Courier pickups follow the vault's hours (build E46; Figma "08b · Book your courier",
+D130).** `DJANGO_VAULT_HANDOVER_HOURS` (JSON; default Mon–Fri 10:00–18:00, Sat 10:00–14:00,
+Sunday closed) in `DJANGO_VAULT_TIMEZONE` (default `America/Chicago`); `"{}"` allows any
+time. A booking outside them is refused (422 `collection_outside_hours`, "It's 15:20 now.
+Today the vault hands over until 18:00." or "The vault hands over Mon–Fri …"). A paid
+order with her own courier gains `hand_over`: vault, place, address (null until
+`DJANGO_VAULT_ADDRESS_*` is set), timezone, hours in words and the next 5 open days (today
+first while open) for the day chips. Each saved booking emails her a copy ("Your courier
+booking for order …"). Tests allow any time unless a test switches the hours on.
+
 ### Listings
 
 A listing offers one piece for sale at an asking price. This build lists
@@ -2409,6 +2419,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E43 | 9 Dec 2026 | The sell flow's step 6: a seller lists her accepted bag (`POST …/list/`: price, optional lowest price, five agreement points, signed consignment agreement); it becomes a consigned piece with her public photos and a live listing from her home (`fee_bps`, `agreement_acceptance`, `agreed_points` on listings); buyers see "checked by Samwab"; checkout waits for seller shipping (`DJANGO_SELLER_HELD_SALES_OPEN`) |
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
+| E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

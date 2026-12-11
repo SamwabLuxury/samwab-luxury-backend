@@ -31,3 +31,7 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
+
+# Courier pickups may be at any time in tests (many tests book "tomorrow, now"); the
+# hand-over hours have their own tests with the hours switched on (build E46).
+VAULT_HANDOVER_HOURS = {}

@@ -151,6 +151,12 @@ class ReturnRequestSerializer(serializers.Serializer[OrderReturn]):
         }
 
 
+def _handover_hours() -> str:
+    from apps.shop.orders import vault_hours
+
+    return vault_hours.hours_text()
+
+
 class CollectionSerializer(serializers.Serializer[Order]):
     """Collecting in person at the vault (build E34)."""
 
@@ -179,7 +185,7 @@ class CollectionSerializer(serializers.Serializer[Order]):
         return {
             "vault": str(settings.VAULT_NAME),
             "address": (vault_address_lines() or None) if paid else None,
-            "hours": settings.VAULT_HOURS or None,
+            "hours": settings.VAULT_HOURS or _handover_hours() or None,
             "status": status,
             "collection_at": (
                 when.to_representation(shipment.booked_collection_at) if shipment else None
@@ -348,6 +354,52 @@ def refund_status(provider_status: str) -> str:
     return "pending"
 
 
+class OpenDaySerializer(serializers.Serializer[Any]):
+    date = serializers.DateField()
+    opens_at = serializers.DateTimeField()
+    closes_at = serializers.DateTimeField()
+
+
+class HandOverSerializer(serializers.Serializer[Order]):
+    """Where and when her courier collects (build E46; Figma "Book your courier")."""
+
+    vault = serializers.CharField(help_text="Vault 1")
+    place = serializers.CharField(help_text="Illinois")
+    address = serializers.ListField(
+        child=serializers.CharField(), allow_null=True, help_text="Null until the owners set it."
+    )
+    timezone = serializers.CharField(help_text="America/Chicago: times below are in it.")
+    hours = serializers.CharField(
+        allow_blank=True,
+        help_text="Such as Mon-Fri 10:00-18:00, Sat 10:00-14:00 (empty: any time).",
+    )
+    open_days = OpenDaySerializer(
+        many=True, help_text="The next days a courier can collect, today first if still open."
+    )
+
+    def to_representation(self, order: Order) -> dict[str, Any]:
+        from apps.shop.orders import vault_hours
+        from apps.shop.orders.emails import vault_address_lines
+
+        when = serializers.DateTimeField()
+        place = str(settings.VAULT_PLACE).split(",")[0].strip()
+        return {
+            "vault": str(settings.VAULT_NAME),
+            "place": place,
+            "address": vault_address_lines() or None,
+            "timezone": str(settings.VAULT_TIMEZONE),
+            "hours": vault_hours.hours_text(),
+            "open_days": [
+                {
+                    "date": day.day.isoformat(),
+                    "opens_at": when.to_representation(day.opens_at),
+                    "closes_at": when.to_representation(day.closes_at),
+                }
+                for day in vault_hours.next_open_days()
+            ],
+        }
+
+
 class OrderSerializer(serializers.ModelSerializer[Order]):
     """One order for the pieces in her bag, paid once (build E27). The buyer sees
     ``tax`` and ``amount_due``; a seller sees only her own pieces, with her share."""
@@ -364,6 +416,10 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     )
     courier = serializers.SerializerMethodField(
         help_text="Her courier: the booking, then the hand-over (build E31); null until she books."
+    )
+    hand_over = serializers.SerializerMethodField(
+        help_text="Where and when her courier collects: vault, address, hours, the next open "
+        "days (E46); null unless she sends her own courier and has paid."
     )
     tax_details = serializers.SerializerMethodField(
         help_text="Where and at what rate sales tax was charged; null when none was."
@@ -422,6 +478,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             "delivery_choice",
             "delivering_to",
             "courier",
+            "hand_over",
             "acquisition_source",
             "bring_in_deadline",
             "return_window_ends_at",
@@ -487,6 +544,12 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             if shipment.direction == ShipmentDirection.VAULT_TO_BUYER:
                 return CourierSerializer(shipment).data
         return None
+
+    @extend_schema_field(HandOverSerializer(allow_null=True))
+    def get_hand_over(self, order: Order) -> dict[str, Any] | None:
+        if order.delivery_choice != DeliveryChoice.BUYER_COURIER or order.paid_at is None:
+            return None
+        return HandOverSerializer(order).data
 
     @extend_schema_field(DeliveringToSerializer(allow_null=True))
     def get_delivering_to(self, order: Order) -> dict[str, str] | None:
@@ -585,6 +648,7 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
             hers = (
                 "delivering_to",
                 "courier",
+                "hand_over",
                 "collection",
                 "return_request",
                 "refunds",

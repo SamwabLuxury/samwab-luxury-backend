@@ -349,8 +349,26 @@ VAULT_ADDRESS = {
     "postal_code": env("DJANGO_VAULT_ADDRESS_ZIP", default=""),
     "country": "US",
 }
-# Opening hours shown with the address, such as "Mon to Fri, 10:00 to 17:00".
+# Opening hours shown with the address, such as "Mon to Fri, 10:00 to 17:00". Empty:
+# the hand-over hours below are shown instead.
 VAULT_HOURS = env("DJANGO_VAULT_HOURS", default="")
+# When the vault hands pieces to couriers (build E46; the Figma "Book your courier",
+# D130): day -> [opens, closes] in VAULT_TIMEZONE, or null when closed. A courier
+# pickup must fall inside them. Set DJANGO_VAULT_HANDOVER_HOURS to JSON to change
+# them, or to "{}" to allow any future time.
+VAULT_TIMEZONE = env("DJANGO_VAULT_TIMEZONE", default="America/Chicago")
+VAULT_HANDOVER_HOURS = env.json(
+    "DJANGO_VAULT_HANDOVER_HOURS",
+    default={
+        "mon": ["10:00", "18:00"],
+        "tue": ["10:00", "18:00"],
+        "wed": ["10:00", "18:00"],
+        "thu": ["10:00", "18:00"],
+        "fri": ["10:00", "18:00"],
+        "sat": ["10:00", "14:00"],
+        "sun": None,
+    },
+)
 if VAULT_ADDRESS["line1"] and VAULT_ADDRESS["city"] and VAULT_ADDRESS["postal_code"]:
     DELIVERY_CHOICES_OFFERED.append("collect_in_person")
 
