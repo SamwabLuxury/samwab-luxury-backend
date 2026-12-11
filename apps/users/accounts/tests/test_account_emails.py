@@ -59,6 +59,8 @@ def assert_samwab_email(message: Any) -> None:
     assert f'href="{SITE}"' in html
     assert "SAMWAB Luxury, LLC" in text
     assert "SAMWAB Luxury, LLC" in html
+    assert "1086 Sapphire Ln, Pingree Grove, IL 60140" in text
+    assert "1086 Sapphire Ln, Pingree Grove, IL 60140" in html
 
 
 # ---------- The sign-up code ----------
