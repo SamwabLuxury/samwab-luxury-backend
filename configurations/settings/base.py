@@ -227,6 +227,9 @@ CONCIERGE_WHATSAPP_URL = env("DJANGO_CONCIERGE_WHATSAPP_URL", default="")
 # (the lead, 26 Nov: "SAMWAB Luxury, LLC", Illinois).
 ORDER_PAGE_URL = env("DJANGO_ORDER_PAGE_URL", default=f"{FRONTEND_URL}/account/orders/{{order_id}}")
 COMPANY_LEGAL_NAME = env("DJANGO_COMPANY_LEGAL_NAME", default="SAMWAB Luxury, LLC")
+# The company's address in every email's footer, so receipts carry it (D119; the lead, 11 Dec:
+# the LLC's principal place of business on the Illinois filing, not the registered agent's).
+COMPANY_ADDRESS = env("DJANGO_COMPANY_ADDRESS", default="1086 Sapphire Ln, Pingree Grove, IL 60140")
 # Sales tax (build E22; D46, D67, D69): Stripe Tax works it out from the delivery
 # address and adds it on top of the price. Off until Stripe Tax is set up in the
 # Stripe dashboard (head office address, Illinois registration); then set

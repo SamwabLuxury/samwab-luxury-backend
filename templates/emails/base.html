@@ -27,7 +27,7 @@ tables and inline styles; no web fonts (Georgia and Arial stand in for the desig
       <tr><td align="center" style="background:#e8e0d2;padding:32px 40px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#4f4e49;">
         {% include "emails/logo.html" %}<br><br>
         <a href="{{ orders_url }}" style="color:#2b1712;text-decoration:none;">Track an order</a>{% if returns_url %} &nbsp;·&nbsp; <a href="{{ returns_url }}" style="color:#2b1712;text-decoration:none;">Returns</a>{% endif %}{% if concierge_url %} &nbsp;·&nbsp; <a href="{{ concierge_url }}" style="color:#2b1712;text-decoration:none;">Concierge on WhatsApp</a>{% endif %}<br>
-        <span style="font-size:12px;color:#8c857a;">Passports only open on {{ site_name }}. Samwab Luxury is not affiliated with any house whose pieces we sell.<br>{{ company }} · <a href="{{ site_url }}" style="color:#8c857a;">{{ site_name }}</a></span>
+        <span style="font-size:12px;color:#8c857a;">Passports only open on {{ site_name }}. Samwab Luxury is not affiliated with any house whose pieces we sell.<br>{{ company }} · <a href="{{ site_url }}" style="color:#8c857a;">{{ site_name }}</a>{% if company_address %}<br>{{ company_address }}{% endif %}</span>
         {% if unsubscribe_url %}<br><span style="font-size:12px;color:#8c857a;">You get this because you joined the Samwab list. <a href="{{ unsubscribe_url }}" style="color:#8c857a;">Unsubscribe</a></span>{% endif %}
       </td></tr>
     </table>
