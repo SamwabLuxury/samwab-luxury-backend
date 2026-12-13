@@ -1,7 +1,7 @@
 """The vault's hand-over hours for courier pickups (build E46; Figma "08b · Book your
 courier"; the lead chose the Figma's hours, D130)."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -134,7 +134,16 @@ def test_booking_must_fit_the_hours(
 
 
 @hours
-def test_the_order_shows_the_hand_over(client: Client) -> None:
+def test_the_order_shows_the_hand_over(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A fixed Wednesday morning in Chicago, so the next five open days always hold a Saturday.
+    # (On the real clock, from Saturday 14:00 to Monday they don't, and this test failed.)
+    wednesday = datetime(2026, 12, 9, 17, 0, tzinfo=UTC)
+    real = vault_hours.next_open_days
+    monkeypatch.setattr(
+        vault_hours,
+        "next_open_days",
+        lambda count=5, now=None: real(count, now or wednesday),
+    )
     who, order = paid_order()
     client.force_login(who)
     body = client.get(f"{ORDERS}{order.pk}/").json()["hand_over"]
