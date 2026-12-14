@@ -5,6 +5,7 @@ import time
 import pytest
 from allauth.mfa.models import Authenticator
 from django.core.cache import cache
+from django.test import override_settings
 
 from apps.platform.audit.models import AuditEvent
 from apps.platform.core import encryption
@@ -83,7 +84,25 @@ def test_the_app_code_is_accepted_once(ada: User) -> None:
     assert two_step.check_code(ada, code) is None  # a code seen once is used up
 
 
-def test_the_code_from_the_previous_30_seconds_is_refused(ada: User) -> None:
+def test_a_code_typed_up_to_a_minute_late_still_works_once(ada: User) -> None:
+    """The lead, 14 Dec: codes felt too short; two 30-second steps of grace (MFA_TOTP_TOLERANCE)."""
+    secret, _ = turn_on_two_step(ada)
+    cache.clear()
+    late = totp_code(secret, at=time.time() - 60)
+    assert two_step.check_code(ada, late) == "totp"
+    assert two_step.check_code(ada, late) is None  # still used up after one go
+
+
+def test_a_code_three_minutes_old_is_refused(ada: User) -> None:
+    secret, _ = turn_on_two_step(ada)
+    cache.clear()
+    stale = totp_code(secret, at=time.time() - 180)
+    if stale not in {totp_code(secret, at=time.time() + step * 30) for step in range(-2, 3)}:
+        assert two_step.check_code(ada, stale) is None
+
+
+@override_settings(MFA_TOTP_TOLERANCE=0)
+def test_with_no_grace_only_the_code_on_screen_works(ada: User) -> None:
     secret, _ = turn_on_two_step(ada)
     cache.clear()
     old = totp_code(secret, at=time.time() - 60)

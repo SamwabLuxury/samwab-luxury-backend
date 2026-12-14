@@ -26,7 +26,7 @@ from django.utils import timezone
 from apps.intelligence.ml import services as ml
 from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.models import MlRun
-from apps.inventory.catalog.models import Brand, Category, ProductModel
+from apps.inventory.catalog.models import Brand, CaptureShot, Category, ProductModel
 from apps.inventory.catalog.selectors import active_protocol_for
 from apps.inventory.pieces.photos import PreparedPhoto
 from apps.inventory.submissions import review
@@ -241,6 +241,20 @@ def _refresh_status(submission: SellSubmission) -> None:
         submission.save(update_fields=["status", "updated_at"])
 
 
+# ---------- which photos are needed ----------
+
+# The slot of the bag's date code (catalog.0008). Not every bag has one: the Figma's photo guide
+# says "or tell us there isn't one" (S3), so once she says so, this photo is no longer needed.
+SERIAL_SLOT = "date_code"
+
+
+def needs_photo(submission: SellSubmission, shot: CaptureShot) -> bool:
+    """Whether this slot must have a photo before the check (build E50)."""
+    if shot.code == SERIAL_SLOT and submission.serial_not_found:
+        return False
+    return shot.is_required
+
+
 # ---------- asking for the check ----------
 
 
@@ -257,7 +271,7 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
         return submission
     _require_open(submission)
     found = slots(submission)
-    missing = [s.shot for s in found if s.shot.is_required and s.photo is None]
+    missing = [s.shot for s in found if needs_photo(submission, s.shot) and s.photo is None]
     # Build E41: photos staff asked for again must be new since they asked.
     wanted, asked = review.requested_slots(submission)
     retake = [

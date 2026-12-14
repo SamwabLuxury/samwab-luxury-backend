@@ -194,6 +194,14 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = ""
 MFA_ADAPTER = "apps.users.accounts.mfa_adapter.MFAAdapter"  # stores app keys encrypted
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "Samwab"  # the name shown in the authenticator app
+# How late an authenticator code may be typed (the lead, 14 Dec: "too short"). Apps such as
+# Google Authenticator show a new code every 30 seconds and can't be told otherwise, so instead
+# we accept a few 30-second steps either side of the current one. 2 = a code still works up to
+# a minute after it leaves the screen (and a minute early, for a phone whose clock runs fast).
+# Each code still works only once. Change it on Render with DJANGO_MFA_TOTP_TOLERANCE
+# (0 = only the code on screen now; 4 = two minutes); keep it small, since a bigger window gives
+# a guessed or stolen code longer to work.
+MFA_TOTP_TOLERANCE = env.int("DJANGO_MFA_TOTP_TOLERANCE", default=2)
 
 # ---------- Signed-in devices (allauth.usersessions, build E35) ----------
 # GET /_allauth/browser/v1/auth/sessions lists them; DELETE signs chosen ones out
