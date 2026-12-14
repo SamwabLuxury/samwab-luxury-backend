@@ -141,10 +141,13 @@ class FakeService:
     headers: list[dict[str, str]] = field(default_factory=list)
     answer: Answer = field(default_factory=lambda: Answer(202, {"status": "accepted"}))
     unreachable: bool = False
+    timeouts: list[float] = field(default_factory=list)
+    pings: list[str] = field(default_factory=list)
 
-    def __call__(self, url: str, body: bytes, headers: dict[str, str]) -> Answer:
+    def __call__(self, url: str, body: bytes, headers: dict[str, str], timeout: float) -> Answer:
         if self.unreachable:
             raise OSError("connection refused")
+        self.timeouts.append(timeout)
         self.sent.append({"url": url, **json.loads(body)})
         self.headers.append({**headers, "_body": body.decode()})
         return self.answer

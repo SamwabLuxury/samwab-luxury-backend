@@ -1,0 +1,118 @@
+"""Feeding the truth back to the photo service (build E51; the ML team's guide,
+section 7): it is how her models improve.
+
+An outcome is saved with the change that makes it known (her confirmed design,
+a staff decision) and sent by the 5-minute job ``send_ml_outcomes``, up to 500 a
+call. While the service is away they wait; a refusal (4xx) is kept with its error
+and never resent. LegitApp, Entrupy and buyer-dispute outcomes come with those builds.
+"""
+
+import logging
+import time
+
+from django.db.models import F
+from django.utils import timezone
+
+from apps.intelligence.ml import client, services
+from apps.intelligence.ml.enums import Authenticity, OutcomeSource, RunStatus, RunStep
+from apps.intelligence.ml.models import MlOutcome, MlRun
+from apps.inventory.catalog.models import ProductModel
+from apps.inventory.submissions.models import SellSubmission
+from apps.platform.core.jobs import Counts
+
+logger = logging.getLogger(__name__)
+
+BATCH = 500
+# A refused outcome is marked with this many attempts, so it is never picked again.
+GIVE_UP = 99
+
+
+def _latest(submission: SellSubmission, step: str) -> MlRun | None:
+    return (
+        MlRun.objects.filter(submission=submission, step=step, status=RunStatus.DONE)
+        .order_by("-finished_at")
+        .first()
+    )
+
+
+def seller_confirmed(submission: SellSubmission, design: ProductModel) -> MlOutcome | None:
+    """She confirmed (or chose) her bag's design: the truth for the identify run."""
+    run = _latest(submission, RunStep.IDENTIFY)
+    if run is None:
+        return None
+    return MlOutcome.objects.create(
+        run=run,
+        step=RunStep.IDENTIFY,
+        source=OutcomeSource.SELLER_CONFIRMED,
+        brand=design.brand.slug,
+        model=design.slug,
+    )
+
+
+def staff_decided(submission: SellSubmission, *, accepted: bool) -> MlOutcome | None:
+    """Staff accepted or declined at review: the truth for the originality run.
+
+    The staff note is never sent (it may name people).
+    """
+    run = _latest(submission, RunStep.ORIGINALITY)
+    if run is None:
+        return None
+    design = submission.confirmed_product_model
+    return MlOutcome.objects.create(
+        run=run,
+        step=RunStep.ORIGINALITY,
+        source=OutcomeSource.STAFF,
+        brand=design.brand.slug if design else "",
+        model=design.slug if design else "",
+        authenticity=Authenticity.AUTHENTIC if accepted else Authenticity.NOT_AUTHENTIC,
+    )
+
+
+def send_waiting(until: float) -> Counts:
+    """The 5-minute job: send waiting outcomes in batches."""
+    counts: Counts = {"sent": 0, "failed": 0, "left": 0}
+    if not client.is_configured():
+        return {"not_configured": 1}
+    while True:
+        waiting = list(
+            MlOutcome.objects.filter(sent_at__isnull=True, attempts__lt=GIVE_UP)
+            .select_related("run")
+            .order_by("created_at")[:BATCH]
+        )
+        if not waiting:
+            return counts
+        if time.monotonic() >= until:
+            counts["left"] += len(waiting)
+            return counts
+        ids = [outcome.pk for outcome in waiting]
+        try:
+            answer = client.send_outcomes(
+                [outcome.as_payload() for outcome in waiting], timeout=services.JOB_TIMEOUT
+            )
+        except OSError:
+            logger.warning("photo service unreachable for %s outcomes", len(waiting))
+            MlOutcome.objects.filter(pk__in=ids).update(attempts=_plus_one())
+            counts["left"] += len(waiting)
+            return counts
+        if 200 <= answer.status < 300:
+            MlOutcome.objects.filter(pk__in=ids).update(
+                sent_at=timezone.now(), attempts=_plus_one(), error="", updated_at=timezone.now()
+            )
+            counts["sent"] += len(waiting)
+            continue
+        if 400 <= answer.status < 500:
+            MlOutcome.objects.filter(pk__in=ids).update(
+                attempts=GIVE_UP,
+                error=f"refused {answer.status}: {services.short(answer.body)}"[:300],
+                updated_at=timezone.now(),
+            )
+            counts["failed"] += len(waiting)
+            continue
+        logger.warning("photo service answered %s for outcomes", answer.status)
+        MlOutcome.objects.filter(pk__in=ids).update(attempts=_plus_one())
+        counts["left"] += len(waiting)
+        return counts
+
+
+def _plus_one() -> F:
+    return F("attempts") + 1  # type: ignore[return-value]

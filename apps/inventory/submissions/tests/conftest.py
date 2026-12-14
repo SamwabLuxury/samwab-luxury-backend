@@ -15,4 +15,6 @@ def service(settings: Any, monkeypatch: pytest.MonkeyPatch) -> FakeService:
     settings.ML_CALLBACK_URL = CALLBACK
     fake = FakeService()
     monkeypatch.setattr(ml_client, "transport", fake)
+    monkeypatch.setattr(ml_client, "pinger", fake.pings.append)
+    ml_client.forget_last_wake()
     return fake

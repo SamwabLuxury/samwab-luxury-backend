@@ -64,6 +64,7 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "send_waiting_return_emails",  # build E34
         "send_waiting_sell_emails",  # build E45 (sell-flow emails)
         "resend_stuck_ml_runs",  # build E38 (the photo service)
+        "send_ml_outcomes",  # build E51 (what turned out true, back to the photo service)
         "expire_offers",  # build E44 (offers)
         "lapse_unpaid_reservations",  # build E44
     ]
@@ -135,6 +136,11 @@ def test_one_call_does_them_all(
                 "status": "done",
                 "counts": {"not_configured": 1},
             },
+            {
+                "job": "send_ml_outcomes",
+                "status": "done",
+                "counts": {"not_configured": 1},
+            },
             {"job": "expire_offers", "status": "done", "counts": {"expired": 0, "left": 0}},
             {
                 "job": "lapse_unpaid_reservations",
@@ -166,6 +172,7 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"sent": 0, "left": 0},
         {"sent": 0, "failed": 0, "left": 0},  # sell-flow emails (E45)
         {"not_configured": 1},  # no photo service set in tests
+        {"not_configured": 1},  # outcomes: likewise
         {"expired": 0, "left": 0},  # offers (E44)
         {"lapsed": 0, "left": 0},
     ]

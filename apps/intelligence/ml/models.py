@@ -8,7 +8,13 @@ came back, for audit and retraining.
 
 from django.db import models
 
-from apps.intelligence.ml.enums import RunStatus, RunStep, VersionStatus
+from apps.intelligence.ml.enums import (
+    Authenticity,
+    OutcomeSource,
+    RunStatus,
+    RunStep,
+    VersionStatus,
+)
 from apps.platform.core.models import BaseModel
 
 
@@ -278,3 +284,47 @@ class OriginalityAssessment(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.get_decision_display()} by {self.decided_by}"
+
+
+class MlOutcome(BaseModel):
+    """What turned out to be true about an earlier run, waiting to go to the photo
+    service's ``POST /v1/outcomes`` (build E51; the guide, section 7). Sent in
+    batches by the 5-minute job; a refused one keeps its error and is not resent.
+    Never personal data: no names, emails or staff notes."""
+
+    run = models.ForeignKey(MlRun, on_delete=models.CASCADE, related_name="outcomes")
+    step = models.CharField(max_length=20, choices=RunStep.choices)
+    source = models.CharField(max_length=20, choices=OutcomeSource.choices)
+    brand = models.CharField(max_length=80, blank=True, help_text="The true brand's slug.")
+    model = models.CharField(max_length=120, blank=True, help_text="The true design's slug.")
+    authenticity = models.CharField(max_length=20, choices=Authenticity.choices, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        db_table = "ml_outcomes"
+        ordering = ("-created_at",)
+        verbose_name = "outcome sent to the photo service"
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(source__in=OutcomeSource.values), name="ml_outcomes_source_known"
+            ),
+        )
+        indexes = (models.Index(fields=("sent_at", "attempts"), name="ml_outcomes_waiting_idx"),)
+
+    def __str__(self) -> str:
+        return f"{self.source} outcome for {self.step} job {self.run_id}"
+
+    def as_payload(self) -> dict[str, str]:
+        found = {
+            "run_id": str(self.run_id),
+            "step": self.step,
+            "source": self.source,
+            "submission_id": str(self.run.submission_id),
+        }
+        for name in ("brand", "model", "authenticity", "note"):
+            if getattr(self, name):
+                found[name] = getattr(self, name)
+        return found

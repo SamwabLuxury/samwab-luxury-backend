@@ -20,6 +20,22 @@ class RunStatus(models.TextChoices):
 FINISHED = (RunStatus.DONE, RunStatus.FAILED)
 
 
+class OutcomeSource(models.TextChoices):
+    """Who knows the truth an outcome reports (the guide, section 7)."""
+
+    SELLER_CONFIRMED = "seller_confirmed", "Seller confirmed"
+    STAFF = "staff", "Staff"
+    LEGITAPP = "legitapp", "LegitApp"
+    ENTRUPY = "entrupy", "Entrupy"
+    BUYER_DISPUTE = "buyer_dispute", "Buyer dispute"
+
+
+class Authenticity(models.TextChoices):
+    AUTHENTIC = "authentic", "Authentic"
+    NOT_AUTHENTIC = "not_authentic", "Not authentic"
+    INCONCLUSIVE = "inconclusive", "Inconclusive"
+
+
 class VersionStatus(models.TextChoices):
     SHADOW = "shadow", "Shadow"
     LIVE = "live", "Live"

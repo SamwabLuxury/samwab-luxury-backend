@@ -257,9 +257,17 @@ def test_a_photo_is_kept_cleaned_and_sent_for_its_quality_check(
         "category": "bags",
         "claimed_brand": "chanel",
         "claimed_model": "classic-flap-medium",
+        "department": job["context"]["department"],
         "production_year": None,
+        "condition_grade": None,
+        "size_label": None,
+        "material": None,
+        "accessories": [],
         "serial_code": None,
-        "training_consent": False,
+        "seller_account_age_days": 0,
+        "seller_past_rejections": 0,
+        # Build E51: true on every job (the lead, 14 Dec: the terms of use cover it).
+        "training_consent": True,
     }
 
 
