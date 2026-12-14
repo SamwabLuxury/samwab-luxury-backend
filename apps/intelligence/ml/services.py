@@ -35,9 +35,15 @@ from apps.inventory.submissions.models import SellSubmission
 logger = logging.getLogger(__name__)
 
 # A run is sent again if the service has not accepted it after this long, or has
-# not answered within RUNNING_TIMEOUT; after MAX_ATTEMPTS sends it fails.
+# not answered within RUNNING_TIMEOUT (the guide: 5 minutes after a 202, same
+# run_id); after MAX_ATTEMPTS sends it fails.
 RESEND_AFTER = timedelta(minutes=2)
-RUNNING_TIMEOUT = timedelta(minutes=15)
+RUNNING_TIMEOUT = timedelta(minutes=5)
+# How long a send waits for the service's 202. Inside a seller's own request
+# briefly, so a sleeping service (about a minute to wake) never holds her upload;
+# the 5-minute job waits the guide's 90 s.
+IN_REQUEST_TIMEOUT = 10
+JOB_TIMEOUT = client.LONG_TIMEOUT
 MAX_ATTEMPTS = 5
 # The service refuses jobs with more photos than this (too_many_images).
 MAX_IMAGES = 40
@@ -66,7 +72,7 @@ def start_run(
     return run
 
 
-def send(run_id: Any) -> str:
+def send(run_id: Any, *, timeout: float = IN_REQUEST_TIMEOUT) -> str:
     """Send (or resend) a run. Returns what happened, for the job counts.
 
     Never raises for the service being away: the run stays queued and is resent.
@@ -82,7 +88,7 @@ def send(run_id: Any) -> str:
         run.save(update_fields=["attempts", "last_sent_at", "updated_at"])
         payload = run.request
     try:
-        answer = client.send_job(payload)
+        answer = client.send_job(payload, timeout=timeout)
     except OSError:
         logger.warning("photo service unreachable for run %s", run_id)
         return "unreachable"
@@ -93,13 +99,13 @@ def send(run_id: Any) -> str:
         return "sent"
     if answer.status == 422:
         # A body the service will never take: resending cannot help.
-        fail(run_id, error=f"refused: {_short(answer.body)}")
+        fail(run_id, error=f"refused: {short(answer.body)}")
         return "refused"
     logger.warning("photo service answered %s for run %s", answer.status, run_id)
     return "unreachable"
 
 
-def _short(body: dict[str, Any]) -> str:
+def short(body: dict[str, Any]) -> str:
     return json.dumps(body, sort_keys=True)[:250]
 
 

@@ -189,6 +189,11 @@ def staff_decide(
         threshold_set=model.threshold_set if model is not None else None,
     )
     _move(submission, _AFTER_MODEL[decision])  # type: ignore[index]
+    if decision in (AssessmentDecision.ACCEPT, AssessmentDecision.DECLINE):
+        # Build E51: a staff decision is the truth for the originality run.
+        from apps.intelligence.ml import outcomes
+
+        outcomes.staff_decided(submission, accepted=decision == AssessmentDecision.ACCEPT)
     audit.record(
         "staff_decided",
         submission,
@@ -221,7 +226,8 @@ def retaken_since(photo: SubmissionPhoto | None, asked: OriginalityAssessment) -
 SENTENCES = {
     "photos_complete": "All required photos were clear",
     "matches_reference_model": "It matches our reference photos of the {model}",
-    "details_consistent": "The details we check are consistent with an authentic piece",
+    # Never "authentic": that verdict is LegitApp's or Entrupy's (the ML guide, rule 9).
+    "details_consistent": "The details we check match what we expect for this model",
     "serial_format_consistent": "The date code is in the format we expect for the {model}{year}",
     "details_inconsistent": "Some details don't match what we expect from this model",
     "needs_more_evidence": "Some photos didn't show enough detail",

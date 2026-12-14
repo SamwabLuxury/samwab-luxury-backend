@@ -25,7 +25,7 @@ def resend_stuck_runs(until: float) -> Counts:
             services.fail(run_id, error="no_answer")
             counts["failed"] += 1
             continue
-        outcome = services.send(run_id)
+        outcome = services.send(run_id, timeout=services.JOB_TIMEOUT)
         if outcome == "sent":
             counts["sent"] += 1
         elif outcome == "refused":
@@ -33,3 +33,10 @@ def resend_stuck_runs(until: float) -> Counts:
         else:
             counts["unreachable"] += 1
     return counts
+
+
+def send_outcomes(until: float) -> Counts:
+    """Send what turned out to be true to the photo service (build E51)."""
+    from apps.intelligence.ml import outcomes
+
+    return outcomes.send_waiting(until)

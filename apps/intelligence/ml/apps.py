@@ -14,3 +14,4 @@ class MlConfig(AppConfig):
         from apps.platform.core import jobs
 
         jobs.register("resend_stuck_ml_runs", ml_jobs.resend_stuck_runs)
+        jobs.register("send_ml_outcomes", ml_jobs.send_outcomes)

@@ -23,6 +23,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
 
+from apps.intelligence.ml import client as ml_client
 from apps.intelligence.ml import services as ml
 from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.models import MlRun
@@ -116,6 +117,8 @@ def start_submission(
         training_consent=_training_consent(seller),
     )
     audit.record_saved(submission, before=None, by=seller, exclude=("serial_code",))
+    # Build E51: the photo service sleeps when idle; wake it so it's up by her first photo.
+    transaction.on_commit(ml_client.wake)
     return submission
 
 
@@ -206,15 +209,32 @@ def _image(photo: SubmissionPhoto) -> dict[str, Any]:
 
 
 def _context(submission: SellSubmission) -> dict[str, Any]:
+    """What a job knows about the bag and the seller (the ML team's guide, section 4).
+
+    ``training_consent`` is true on every job (the lead, 14 Dec 2026: the terms of use
+    cover it). Nothing that identifies her: no name, email or address.
+    """
     brand = submission.confirmed_brand or submission.claimed_brand
     design = submission.confirmed_product_model or submission.claimed_product_model
+    seller = submission.seller
     return {
         "category": submission.category.slug,
         "claimed_brand": brand.slug if brand else None,
         "claimed_model": design.slug if design else None,
+        "department": design.department if design and design.department else None,
         "production_year": submission.production_year,
+        "condition_grade": submission.declared_condition or None,
+        "size_label": submission.size_label or None,
+        "material": submission.material or None,
+        "accessories": list(submission.completeness or []),
         "serial_code": submission.serial_code or None,
-        "training_consent": submission.training_consent,
+        "seller_account_age_days": (timezone.now() - seller.created_at).days,
+        "seller_past_rejections": SellSubmission.objects.filter(
+            seller=seller, status=SubmissionStatus.DECLINED
+        )
+        .exclude(pk=submission.pk)
+        .count(),
+        "training_consent": True,
     }
 
 
@@ -417,6 +437,10 @@ def confirm_design(submission: SellSubmission, *, design: ProductModel, by: User
     # Build E41: the originality check runs against the design she confirmed. A
     # second confirmation sends a new run; only the newest run's answer counts.
     review.start_originality(submission)
+    # Build E51: her confirmation is the truth for the identify run.
+    from apps.intelligence.ml import outcomes
+
+    outcomes.seller_confirmed(submission, design)
     return submission
 
 
