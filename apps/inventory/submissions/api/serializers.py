@@ -9,7 +9,7 @@ from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.services import latest_finished
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import Brand, Category, ProductModel
-from apps.inventory.submissions import review
+from apps.inventory.submissions import review, services
 from apps.inventory.submissions.enums import (
     OPEN_FOR_PHOTOS,
     Completeness,
@@ -417,7 +417,7 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
     missing = [
         slot.shot.code
         for slot in found
-        if (slot.shot.is_required or slot.shot.code in again)
+        if (services.needs_photo(submission, slot.shot) or slot.shot.code in again)
         and states[slot.shot.code] in ("missing", "retake")
     ]
     any_retake = any(state == "retake" for state in states.values())
