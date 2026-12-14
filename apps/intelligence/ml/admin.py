@@ -15,6 +15,7 @@ from django.utils.safestring import SafeString
 from apps.intelligence.ml.models import (
     ImageEmbedding,
     MlModelVersion,
+    MlOutcome,
     MlRun,
     OriginalityAssessment,
     OriginalityThresholdSet,
@@ -188,6 +189,37 @@ class OriginalityAssessmentAdmin(ModelAdmin):  # type: ignore[type-arg]
         "overrides",
         "staff_note",
         "ml_run",
+        "created_at",
+    )
+    readonly_fields = fields
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+@admin.register(MlOutcome)
+class MlOutcomeAdmin(ModelAdmin):  # type: ignore[type-arg]
+    """Read only: what turned out to be true, sent back to the photo service (E51)."""
+
+    list_display = ("created_at", "step", "source", "brand", "model", "authenticity", "sent_at")
+    list_filter = ("source", "step", "authenticity")
+    fields = (
+        "run",
+        "step",
+        "source",
+        "brand",
+        "model",
+        "authenticity",
+        "note",
+        "sent_at",
+        "attempts",
+        "error",
         "created_at",
     )
     readonly_fields = fields
