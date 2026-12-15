@@ -106,6 +106,7 @@ NAVIGATION: list[dict[str, Any]] = [
         "items": [
             item("Refunds", "currency_exchange", "orders", "orderrefund"),
             item("Past sales (price research)", "query_stats", "catalog", "comparablesale"),
+            item("Price candidates (to approve)", "fact_check", "pricing", "comparablecandidate"),
         ],
     },
     {

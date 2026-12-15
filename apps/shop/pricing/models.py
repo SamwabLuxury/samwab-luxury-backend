@@ -171,3 +171,104 @@ class PriceRecommendation(BaseModel):
 
     def money(self, minor: int) -> Money:
         return Money(minor, self.currency)
+
+
+class CandidateKind(models.TextChoices):
+    """What a candidate's price is (the ML guide, section 10)."""
+
+    SOLD = "sold", "Sold price"
+    ASKING = "asking", "Asking price"
+
+
+class CandidateStatus(models.TextChoices):
+    PENDING = "pending", "To decide"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+
+class ComparableCandidate(BaseModel):
+    """A sale the ML team's weekly price job found elsewhere (build E52), waiting for
+    staff before it becomes a past sale (``ComparableSale``). Asking prices are kept
+    apart and never become past sales. One row per ``source_listing_id``: the same
+    sale seen again later updates a pending row and leaves a decided one alone.
+
+    The brand, design and category are matched from the job's slugs; a slug we don't
+    know leaves them empty for staff to choose, and the slugs stay as they came.
+    """
+
+    kind = models.CharField(max_length=10, choices=CandidateKind.choices)
+    status = models.CharField(
+        max_length=10, choices=CandidateStatus.choices, default=CandidateStatus.PENDING
+    )
+    source_listing_id = models.CharField(max_length=200, unique=True)
+    brand_slug = models.CharField(max_length=80, blank=True)
+    product_model_slug = models.CharField(max_length=120, blank=True)
+    category_slug = models.CharField(max_length=80, blank=True)
+    brand = models.ForeignKey(
+        "catalog.Brand", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    product_model = models.ForeignKey(
+        "catalog.ProductModel",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="design",
+    )
+    category = models.ForeignKey(
+        "catalog.Category", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    condition_grade = models.CharField(max_length=20, blank=True)
+    price_minor = models.PositiveBigIntegerField(help_text="US cents.")
+    currency = models.CharField(max_length=3, default=DEFAULT_CURRENCY, editable=False)
+    sold_on = models.DateField(help_text="For an asking price: the day it was seen.")
+    source = models.CharField(max_length=40, default="marketplace")
+    source_url = models.URLField(max_length=2000, blank=True)
+    accessories = models.JSONField(default=list, blank=True)
+    match_confidence = models.FloatField(null=True, blank=True)
+    raw_title = models.CharField(max_length=500, blank=True)
+    agent_version = models.CharField(max_length=80, blank=True)
+    times_seen = models.PositiveIntegerField(default=1)
+    last_seen_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    comparable_sale = models.OneToOneField(
+        "catalog.ComparableSale",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="candidate",
+    )
+
+    class Meta:
+        db_table = "comparable_candidates"
+        ordering = ("-created_at",)
+        verbose_name = "price candidate"
+        indexes = (models.Index(fields=("status", "-created_at"), name="candidates_queue_idx"),)
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(kind__in=CandidateKind.values), name="candidates_kind_known"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=CandidateStatus.values),
+                name="candidates_status_known",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price_minor__gt=0), name="candidates_price_above_0"
+            ),
+            # An asking price is never a past sale.
+            models.CheckConstraint(
+                condition=~models.Q(kind=CandidateKind.ASKING, status=CandidateStatus.APPROVED),
+                name="candidates_asking_never_approved",
+            ),
+        )
+
+    def __str__(self) -> str:
+        what = " ".join(part for part in (self.brand_slug, self.product_model_slug) if part)
+        return f"{what or 'Unplaced'} at {Money(self.price_minor, self.currency)}"
+
+    @property
+    def price(self) -> Money:
+        return Money(self.price_minor, self.currency)
