@@ -10,7 +10,8 @@ from decimal import Decimal
 from typing import Any
 
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.db import models
 from django.db.models import Max, QuerySet
 from django.http import HttpRequest
 from django.utils import timezone
@@ -21,8 +22,11 @@ from apps.inventory.catalog.models import ComparableSale
 from apps.platform.core.admin_badges import GOOD, WAITING, status_column
 from apps.platform.core.admin_look import DecimalInput, ModelAdmin
 from apps.platform.core.money import Money
-from apps.shop.pricing import services
+from apps.shop.pricing import candidates, services
+from apps.shop.pricing.exceptions import CandidateNotApprovableError
 from apps.shop.pricing.models import (
+    CandidateStatus,
+    ComparableCandidate,
     PriceAdjustmentRules,
     PriceRecommendation,
     RecommendationStatus,
@@ -255,3 +259,159 @@ class PriceAdjustmentRulesAdmin(ModelAdmin):  # type: ignore[type-arg]
             obj.version = (highest or 0) + 1
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
+
+
+# ---------- Build E52: the price job's candidates ----------
+
+
+@admin.register(ComparableCandidate)
+class ComparableCandidateAdmin(ModelAdmin):  # type: ignore[type-arg]
+    """Money, "Price candidates (to approve)": sales the ML team's weekly price job
+    found elsewhere. Approve one to make it a past sale (source: marketplace); reject
+    the rest. Asking prices are shown for reference and never become past sales.
+    Staff may place a candidate whose brand or design we didn't recognise."""
+
+    list_display = (
+        "found",
+        "kind_shown",
+        "grade_shown",
+        "price_shown",
+        "sold_on",
+        "confidence",
+        "status_shown",
+        "source_link",
+    )
+    list_filter = ("status", "kind", "brand")
+    search_fields = ("raw_title", "brand_slug", "product_model_slug", "source_listing_id")
+    list_select_related = ("brand", "product_model")
+    date_hierarchy = "sold_on"
+    actions = ("approve_selected", "reject_selected")
+    autocomplete_fields = ("brand", "product_model", "category")
+    fields = (
+        "kind",
+        "status",
+        "raw_title",
+        "brand",
+        "product_model",
+        "category",
+        "brand_slug",
+        "product_model_slug",
+        "category_slug",
+        "condition_grade",
+        "price_shown",
+        "sold_on",
+        "accessories",
+        "match_confidence",
+        "source",
+        "source_url",
+        "source_listing_id",
+        "agent_version",
+        "times_seen",
+        "last_seen_at",
+        "decided_by",
+        "decided_at",
+        "comparable_sale",
+    )
+    readonly_fields = tuple(
+        name for name in fields if name not in ("brand", "product_model", "category")
+    )
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[ComparableCandidate]:
+        return (
+            super()
+            .get_queryset(request)
+            .order_by(
+                # The queue first: what is still to decide, newest first.
+                models.Case(
+                    models.When(status=CandidateStatus.PENDING, then=0),
+                    default=1,
+                    output_field=models.IntegerField(),
+                ),
+                "-created_at",
+            )
+        )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> tuple[str, ...]:
+        # Only a pending candidate can be placed (brand, design, category).
+        if obj is not None and obj.status != CandidateStatus.PENDING:
+            return self.fields
+        return self.readonly_fields
+
+    @admin.display(description="Sale")
+    def found(self, obj: ComparableCandidate) -> str:
+        if obj.product_model:
+            return f"{obj.product_model.brand.name} {obj.product_model.name}"
+        slugs = " / ".join(part for part in (obj.brand_slug, obj.product_model_slug) if part)
+        return f"Not placed ({slugs or 'no design'}): {obj.raw_title}"[:120]
+
+    @admin.display(description="Kind", ordering="kind")
+    def kind_shown(self, obj: ComparableCandidate) -> str:
+        return obj.get_kind_display()
+
+    @admin.display(description="Grade", ordering="condition_grade")
+    def grade_shown(self, obj: ComparableCandidate) -> str:
+        return obj.condition_grade.replace("_", " ").capitalize() or "—"
+
+    @admin.display(description="Price", ordering="price_minor")
+    def price_shown(self, obj: ComparableCandidate) -> str:
+        return _dollars(obj.price_minor)
+
+    @admin.display(description="Match", ordering="match_confidence")
+    def confidence(self, obj: ComparableCandidate) -> str:
+        return "—" if obj.match_confidence is None else f"{obj.match_confidence:.0%}"
+
+    status_shown = status_column(
+        "status",
+        {CandidateStatus.PENDING: WAITING, CandidateStatus.APPROVED: GOOD},
+        "Status",
+    )
+
+    @admin.display(description="Listing")
+    def source_link(self, obj: ComparableCandidate) -> SafeString | str:
+        if not obj.source_url:
+            return "—"
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener noreferrer">Open</a>', obj.source_url
+        )
+
+    def _decide(
+        self, request: HttpRequest, queryset: QuerySet[ComparableCandidate], how: str
+    ) -> None:
+        done, refused = 0, []
+        for found in queryset:
+            try:
+                if how == "approve":
+                    candidates.approve(found, by=request.user)  # type: ignore[arg-type]
+                else:
+                    candidates.reject(found, by=request.user)  # type: ignore[arg-type]
+                done += 1
+            except CandidateNotApprovableError as error:
+                refused.append(f"{found}: {error.message}")
+        word = "approved as a past sale" if how == "approve" else "rejected"
+        if done:
+            self.message_user(request, f"{done} {word}.", messages.SUCCESS)
+        if refused:
+            self.message_user(
+                request,
+                f"{len(refused)} not {'approved' if how == 'approve' else 'rejected'}: "
+                + "; ".join(refused),
+                messages.WARNING,
+            )
+
+    @admin.action(description="Approve: make past sales", permissions=("change",))
+    def approve_selected(
+        self, request: HttpRequest, queryset: QuerySet[ComparableCandidate]
+    ) -> None:
+        self._decide(request, queryset, "approve")
+
+    @admin.action(description="Reject", permissions=("change",))
+    def reject_selected(
+        self, request: HttpRequest, queryset: QuerySet[ComparableCandidate]
+    ) -> None:
+        self._decide(request, queryset, "reject")
