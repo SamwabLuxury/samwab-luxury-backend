@@ -225,10 +225,14 @@ def test_drop_emails_carry_one_click_unsubscribe_headers() -> None:
     listings.announce_drop(drop_with_lots(), by=make_staff("x@samwab.com"))
 
     [message] = mail.outbox
-    token = tokens.unsubscribe_token("ada@example.com")
-    assert message.extra_headers["List-Unsubscribe"] == (
-        f"<{SITE}/api/v1/mailing-list/one-click/{token}/>"
-    )
+    # The token carries the second it was signed, so read it back rather than
+    # signing a second one (which can land in the next second and differ).
+    header = message.extra_headers["List-Unsubscribe"]
+    prefix = f"<{SITE}/api/v1/mailing-list/one-click/"
+    assert header.startswith(prefix)
+    assert header.endswith("/>")
+    token = header.removeprefix(prefix).removesuffix("/>")
+    assert tokens.email_from_unsubscribe(token) == "ada@example.com"
     assert message.extra_headers["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
 
 
