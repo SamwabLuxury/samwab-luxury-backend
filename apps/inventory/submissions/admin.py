@@ -25,6 +25,7 @@ from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.submissions import review
 from apps.inventory.submissions.models import (
     BagToReview,
+    CaptureSession,
     SellEmail,
     SellSubmission,
     SubmissionPhoto,
@@ -63,7 +64,16 @@ def bag_name(submission: SellSubmission) -> str:
 
 class SubmissionPhotoInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
     model = SubmissionPhoto
-    fields = ("picture", "slot", "quality", "quality_reason", "current", "size", "created_at")
+    fields = (
+        "picture",
+        "slot",
+        "quality",
+        "quality_reason",
+        "current",
+        "live",
+        "size",
+        "created_at",
+    )
     readonly_fields = fields
     extra = 0
     ordering = ("capture_shot__sort_order", "-created_at")
@@ -92,6 +102,73 @@ class SubmissionPhotoInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
     def size(self, photo: SubmissionPhoto) -> str:
         return f"{photo.width} × {photo.height} ({photo.original_format})"
 
+    @admin.display(description="Live camera")
+    def live(self, photo: SubmissionPhoto) -> str:
+        """Build E54: the stamp of a live photo; an upload says so."""
+        return photo.stamp or "Uploaded"
+
+
+class CaptureSessionInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
+    """Build E54: her live camera sessions. The first photo shows the code on paper; the
+    random checks' photos are here to compare with her bag photos."""
+
+    model = CaptureSession
+    fields = ("code", "phone", "started", "ended", "photos_taken", "random_checks")
+    readonly_fields = fields
+    extra = 0
+    verbose_name = "camera session"
+    verbose_name_plural = "camera sessions (live photos)"
+
+    @admin.display(description="Phone")
+    def phone(self, session: CaptureSession) -> str:
+        if session.paired_at is None:
+            return "Never paired"
+        return f"{session.device_label or 'Phone'}, paired {_when(session.paired_at)}"
+
+    @admin.display(description="Started")
+    def started(self, session: CaptureSession) -> str:
+        return _when(session.created_at)
+
+    @admin.display(description="Ended")
+    def ended(self, session: CaptureSession) -> str:
+        if session.ended_at is not None:
+            return _when(session.ended_at)
+        return "Ran out" if timezone.now() >= session.expires_at else "Open"
+
+    @admin.display(description="Random checks")
+    def random_checks(self, session: CaptureSession) -> SafeString:
+        lines = []
+        for check in session.pose_checks.all():
+            missed = f", missed {check.missed}×" if check.missed else ""
+            if check.file:
+                url = default_storage.url(check.file.name)
+                lines.append(
+                    format_html(
+                        '<div>{}. {}{} <a href="{}" target="_blank" rel="noopener">{}</a></div>',
+                        check.number,
+                        check.prompt,
+                        missed,
+                        url,
+                        thumbnail(url, check.prompt, 48),
+                    )
+                )
+            else:
+                lines.append(
+                    format_html(
+                        "<div>{}. {} ({}{})</div>",
+                        check.number,
+                        check.prompt,
+                        check.get_status_display(),
+                        missed,
+                    )
+                )
+        return format_html("{}", SafeString("".join(lines))) if lines else SafeString("None")
+
+
+def _when(at: Any) -> str:
+    local = timezone.localtime(at)
+    return f"{local.day} {local:%b %H:%M}"  # no %-d: Windows has none
+
 
 @admin.register(SellSubmission)
 class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
@@ -100,7 +177,7 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
     list_select_related = ("seller", "category", "claimed_brand", "claimed_product_model")
     search_fields = ("seller__email", "claimed_product_model__name", "claimed_brand__name")
     ordering = ("-created_at",)
-    inlines = (SubmissionPhotoInline,)
+    inlines = (SubmissionPhotoInline, CaptureSessionInline)
     state = status_column("status", TONES["submission_status"], "Status")
     fieldsets = (
         (None, {"fields": ("seller", "state", "category", "capture_protocol", "jobs")}),

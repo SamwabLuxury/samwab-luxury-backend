@@ -1,4 +1,9 @@
-from apps.platform.core.exceptions import AppError, ConflictError
+from apps.platform.core.exceptions import (
+    AppError,
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+)
 
 
 class EmailNotVerifiedError(AppError):
@@ -75,3 +80,58 @@ class FloorAboveAskError(AppError):
 class AgreementPointsMissingError(AppError):
     code = "agreement_points_missing"
     message = "Please tick each point of the agreement to list your bag."
+
+
+# ---------- live camera (build E54) ----------
+
+
+class LiveCameraOnlyError(ConflictError):
+    code = "live_camera_only"
+    message = "Photos are taken live with the Samwab camera on your phone. Uploads aren't used."
+
+
+class LivePhotosNeededError(AppError):
+    code = "live_photos_needed"
+
+
+class CameraLinkInvalidError(NotFoundError):
+    code = "camera_link_invalid"
+    message = "This camera link isn't valid. Scan the code on your computer again."
+
+
+class CameraAlreadyPairedError(ConflictError):
+    code = "camera_already_paired"
+    message = (
+        "Another phone is already the camera for this session. To use this phone, end the "
+        "session on your computer and start a new one."
+    )
+
+
+class CameraSessionOverError(AppError):
+    status_code = 410
+    code = "camera_session_over"
+    message = "This camera session has ended. Start a new one on your computer."
+
+
+class CameraKeyInvalidError(PermissionDeniedError):
+    code = "camera_key_invalid"
+    message = "This phone isn't the camera for a session any more. Scan the code again."
+
+
+class CodePhotoFirstError(ConflictError):
+    code = "code_photo_first"
+
+
+class PoseCheckDueError(ConflictError):
+    code = "pose_check_due"
+    message = "Take the random check first. It's on your screen now."
+
+
+class PoseCheckNotAskedError(ConflictError):
+    code = "pose_check_not_asked"
+    message = "There's no random check to take right now."
+
+
+class PoseCheckMissedError(ConflictError):
+    code = "pose_check_missed"
+    message = "That took too long, so we'll ask for a new check. Take it as soon as it appears."

@@ -53,3 +53,12 @@ class Completeness(models.TextChoices):
     RECEIPT = "receipt", "Receipt"
     AUTHENTICITY_CARD = "authenticity_card", "Authenticity card"
     PADLOCK_KEYS = "padlock_keys", "Padlock and keys"
+
+
+class PoseCheckStatus(models.TextChoices):
+    """A random check in a live camera session (build E54; the Figma's S4.3)."""
+
+    WAITING = "waiting", "Not asked yet"
+    ASKED = "asked", "Asked on her phone"
+    DONE = "done", "Taken in time"
+    MISSED = "missed", "Missed (asked again)"

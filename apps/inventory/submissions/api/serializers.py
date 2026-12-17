@@ -175,6 +175,7 @@ def photo_body(photo: SubmissionPhoto, slot_name: str, asked_again: bool = False
         "quality_status": photo.quality_status,
         "reason": photo.quality_reason or None,
         "message": photo_fix(photo.quality_reason, slot_name) if retake else None,
+        "stamp": photo.stamp or None,
     }
     if asked_again and not retake:
         body["reason"] = "needs_more_evidence"
@@ -217,6 +218,11 @@ class SlotPhotoSerializer(serializers.Serializer):  # type: ignore[type-arg]
     quality_status = serializers.ChoiceField(choices=QualityStatus.choices)
     reason = serializers.CharField(allow_null=True, help_text="A QualityReason code.")
     message = serializers.CharField(allow_null=True, help_text="The slot and the fix, in words.")
+    stamp = serializers.CharField(
+        allow_null=True,
+        help_text="Build E54: shown on a live camera photo, such as 7K4Q · 12 DEC 14:07 · "
+        "SAMWAB CAMERA (session code, our server's time in Chicago). Null for an upload.",
+    )
 
 
 class SlotSerializer(serializers.Serializer):  # type: ignore[type-arg]
