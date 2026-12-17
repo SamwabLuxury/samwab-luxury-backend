@@ -38,8 +38,19 @@ _FLAG_WORDS = {
     "price_job_failed": "the price service failed, so past sales were used",
     "price_job_unreadable": "the price service's answer couldn't be read, so past sales were used",
     "price_job_late": "the price service didn't answer in time, so past sales were used",
+    "price_job_no_range": "the price service had too little data, so past sales were used",
     "ebay_far_from_model": "eBay far from the service's model",
 }
+
+
+def _about(market: dict[str, Any]) -> str:
+    """ "(34 listings, fetched 2026-12-17)": how many eBay listings and when (build E53a)."""
+    parts = []
+    if "count" in market:
+        parts.append(f"{market['count']} listings")
+    if "fetched_at" in market:
+        parts.append(f"fetched {market['fetched_at'][:10]}")
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 def _dollars(minor: int | None) -> str:
@@ -195,8 +206,7 @@ class PriceRecommendationAdmin(ModelAdmin):  # type: ignore[type-arg]
         if market:
             lines.append(
                 f"{market['label']}: {_dollars(market['low_minor'])} – "
-                f"{_dollars(market['high_minor'])}"
-                + (f" ({market['listings']} listings)" if "listings" in market else "")
+                f"{_dollars(market['high_minor'])}" + _about(market)
             )
         model = found.model_range or {}
         if model:
