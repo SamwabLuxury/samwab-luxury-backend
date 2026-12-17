@@ -11,10 +11,12 @@ How it runs:
 
 1. When staff (or the model) accept a bag, ``ask`` saves a ``pending`` range and
    sends the job. The seller sees "working out your price" and no email yet.
-2. ``take`` reads the answer (the webhook) into that same row.
-3. If the job failed, its answer can't be read, or nothing came within
-   ``PRICE_WAIT``, the range is worked out from our past sales as before
-   (``comparables_v1``), with a flag saying why.
+2. ``take`` reads the answer (the webhook) into that same row: the ``price`` object of
+   the result, used only when its ``status`` is ``ok`` (the ML team, 17 Dec, with a
+   real sample; build E53a).
+3. If the job failed, it had no range (``insufficient_data``), its answer can't be
+   read, or nothing came within ``PRICE_WAIT``, the range is worked out from our past
+   sales as before (``comparables_v1``), with a flag saying why.
 4. Either way, once the range is settled the seller gets the "passed our check" email,
    with her range when there is one. A staff-set range still wins over all of this.
 """
@@ -44,6 +46,7 @@ MAX_MINOR = 100_000_000
 # Flags for why our past sales set the range instead (shown to staff only).
 JOB_FAILED = "price_job_failed"
 JOB_UNREADABLE = "price_job_unreadable"
+JOB_NO_RANGE = "price_job_no_range"
 JOB_LATE = "price_job_late"
 
 
@@ -75,7 +78,18 @@ def _context(submission: SellSubmission, grade: str) -> dict[str, Any]:
     context = job_context(submission)
     context.pop("serial_code", None)  # pricing never needs it
     context["condition_grade"] = grade
+    # Build E53a (the ML team): she reads the material from the title when it is empty.
+    context["listing_title"] = _listing_title(submission)
     return context
+
+
+def _listing_title(submission: SellSubmission) -> str:
+    from apps.inventory.submissions.going_live import listing_title
+
+    design = submission.confirmed_product_model
+    brand = design.brand.name if design is not None else ""
+    title = listing_title(submission)
+    return f"{brand} {title}".strip() if brand and not title.startswith(brand) else title
 
 
 def ask(submission: SellSubmission, grade: str) -> PriceRecommendation:
@@ -108,8 +122,8 @@ def take(run: MlRun) -> None:
         _from_past_sales(found, JOB_FAILED)
         return
     answer = read(run.response or {})
-    if answer is None:
-        _from_past_sales(found, JOB_UNREADABLE)
+    if isinstance(answer, str):
+        _from_past_sales(found, answer)
         return
     for field, value in answer.items():
         setattr(found, field, value)
@@ -146,22 +160,23 @@ def settle_late(until: float) -> Counts:
     return counts
 
 
-def read(result: dict[str, Any]) -> dict[str, Any] | None:
-    """The fields of a range from the job's answer, or ``None`` if it can't be read.
+def read(result: dict[str, Any]) -> dict[str, Any] | str:
+    """The fields of a range from the job's answer, or why our past sales should set it.
 
-    Takes the price fields at the top of the answer or under ``"price"``. Prices are
-    whole US cents. Never raises.
+    The ML team's shape (17 Dec 2026, build E53a): everything under ``"price"``; a range
+    only when ``price.status`` is ``"ok"``; ``"insufficient_data"`` has no range
+    (``JOB_NO_RANGE``: our past sales then); with ``specialist_check`` the range is her
+    model's and eBay is only in ``market_asking``. Fields may be missing when empty.
+    Prices are whole US cents. Returns a flag instead of fields when past sales should
+    set the range. Never raises.
     """
-    body = result.get("price") if isinstance(result.get("price"), dict) else result
+    body = result.get("price")
     if not isinstance(body, dict):
-        return None
+        return JOB_UNREADABLE
     if str(body.get("currency") or DEFAULT_CURRENCY).upper() != DEFAULT_CURRENCY:
-        return None
-    method = str(body.get("method") or "")[:40]
-    if not method:
-        return None
+        return JOB_UNREADABLE
     fields: dict[str, Any] = {
-        "method": method,
+        "method": str(body.get("method") or "")[:40],
         "market_asking": _market(body.get("market_asking")),
         "model_range": _range_or_empty(body.get("model_range")),
         "flags": [str(flag)[:60] for flag in body.get("flags") or [] if isinstance(flag, str)][:10],
@@ -171,6 +186,8 @@ def read(result: dict[str, Any]) -> dict[str, Any] | None:
         "adjustment_rules": None,
     }
     if body.get("specialist_check") is True:
+        if not fields["model_range"]:  # her low / typical / high are her model's here
+            fields["model_range"] = _range_or_empty(body)
         return {
             **fields,
             "status": RecommendationStatus.PRICES_DISAGREE,
@@ -178,9 +195,11 @@ def read(result: dict[str, Any]) -> dict[str, Any] | None:
             "typical_minor": None,
             "high_minor": None,
         }
+    if body.get("status") == "insufficient_data":
+        return JOB_NO_RANGE
     found = _range(body)
-    if found is None:
-        return None
+    if body.get("status") != "ok" or found is None or not fields["method"]:
+        return JOB_UNREADABLE
     low, typical, high = found
     return {
         **fields,
@@ -214,7 +233,10 @@ def _range_or_empty(body: Any) -> dict[str, int]:
 
 
 def _market(body: Any) -> dict[str, Any]:
-    """eBay's asking range with the service's label; empty if either is missing."""
+    """eBay's asking range with the service's label; empty if either is missing.
+
+    Keeps ``count`` (listings matched), ``typical_minor``, ``condition``, ``source`` and
+    ``fetched_at`` when sent (build E53a)."""
     if not isinstance(body, dict):
         return {}
     low, high = _cents(body.get("low_minor")), _cents(body.get("high_minor"))
@@ -222,9 +244,15 @@ def _market(body: Any) -> dict[str, Any]:
     if low is None or high is None or low > high or not label:
         return {}
     market: dict[str, Any] = {"low_minor": low, "high_minor": high, "label": label}
-    count = body.get("listings")
+    count = body.get("count")
     if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
-        market["listings"] = count
+        market["count"] = count
+    typical = _cents(body.get("typical_minor"))
+    if typical is not None and low <= typical <= high:
+        market["typical_minor"] = typical
+    for name in ("condition", "source", "fetched_at"):
+        if isinstance(body.get(name), str) and body[name].strip():
+            market[name] = body[name].strip()[:40]
     return market
 
 

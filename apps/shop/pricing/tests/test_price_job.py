@@ -57,30 +57,56 @@ def accept(
     return submission
 
 
-def answer(client: Client, commits: Any, **body: Any) -> Any:
+def answer(client: Client, commits: Any, price: dict[str, Any] | None = None, **top: Any) -> Any:
+    """The service's webhook for the price run: ``price`` is its ``"price"`` object."""
     run = MlRun.objects.get(step="price")
-    result = {
+    result: dict[str, Any] = {
         "run_id": str(run.pk),
         "step": "price",
         "status": "done",
-        "model_versions": {"price": "price-agent-0.3.0"},
-        **body,
+        "model_versions": {
+            "price": "pc-2026-12-10",
+            "embedder": "open_clip:Marqo/marqo-fashionSigLIP",
+            "market_asking": "ebay-asking-0.1.0",
+        },
+        **top,
     }
+    if price is not None:
+        result["price"] = price
     with commits(execute=True):
         return post_result(client, result)
 
 
-EBAY = {
+# The ML team's real shape (17 Dec 2026), with our own numbers.
+EBAY: dict[str, Any] = {
+    "status": "ok",
     "method": "ebay_asking_v1",
+    "currency": "USD",
     "low_minor": 690000,
     "typical_minor": 740000,
     "high_minor": 810000,
-    "currency": "USD",
-    "market_asking": {"low_minor": 690000, "high_minor": 810000, "label": LABEL, "listings": 34},
-    "model_range": {"low_minor": 650000, "typical_minor": 700000, "high_minor": 760000},
+    "suggested_lowest_minor": 690000,
+    "adjustments": [],
+    "market_asking": {
+        "source": "ebay",
+        "label": LABEL,
+        "count": 34,
+        "low_minor": 690000,
+        "typical_minor": 740000,
+        "high_minor": 810000,
+        "condition": "excellent",
+        "fetched_at": "2026-12-17T11:40:02+00:00",
+    },
+    "model_range": {
+        "method": "gbm_quantile_catalog_v1",
+        "low_minor": 650000,
+        "typical_minor": 700000,
+        "high_minor": 760000,
+    },
     "specialist_check": False,
     "flags": [],
 }
+MODEL = {"low_minor": 650000, "typical_minor": 700000, "high_minor": 760000}
 
 
 # ---------- sending ----------
@@ -96,6 +122,8 @@ def test_accepting_asks_the_price_service_and_waits(
     assert job["context"]["claimed_model"] == "classic-flap-medium"
     assert job["context"]["training_consent"] is True
     assert "serial_code" not in job["context"]
+    # She reads the material from the title when it is empty (build E53a).
+    assert job["context"]["listing_title"].startswith("Chanel Classic Flap")
     found = PriceRecommendation.objects.get()
     assert (found.status, found.method, found.ml_run_id) == (
         RecommendationStatus.PENDING,
@@ -153,7 +181,7 @@ def test_an_ebay_range_is_shown_as_asking_prices(
 ) -> None:
     submission = accept(client, django_capture_on_commit_callbacks)
 
-    assert answer(client, django_capture_on_commit_callbacks, **EBAY).status_code == 200
+    assert answer(client, django_capture_on_commit_callbacks, price=EBAY).status_code == 200
 
     body = price(client, submission)
     assert body == {
@@ -169,9 +197,9 @@ def test_an_ebay_range_is_shown_as_asking_prices(
     }
     assert "sold" not in body["message"].lower()
     found = PriceRecommendation.objects.get()
-    assert found.model_version == "price-agent-0.3.0"
-    assert found.model_range == EBAY["model_range"]
-    assert found.market_asking["listings"] == 34
+    assert found.model_version == "pc-2026-12-10"
+    assert found.model_range == MODEL
+    assert found.market_asking == {**EBAY["market_asking"], "label": LABEL}
     assert not ComparableSale.objects.exists()  # asking prices never become past sales
     assert (
         AuditEvent.objects.filter(action="pricing.pricerecommendation.price_recommended").count()
@@ -183,8 +211,8 @@ def test_the_passed_email_comes_once_with_her_range(
     client: Client, jobs_on: FakeService, django_capture_on_commit_callbacks: Any
 ) -> None:
     accept(client, django_capture_on_commit_callbacks)
-    answer(client, django_capture_on_commit_callbacks, **EBAY)
-    answer(client, django_capture_on_commit_callbacks, **EBAY)  # a repeat changes nothing
+    answer(client, django_capture_on_commit_callbacks, price=EBAY)
+    answer(client, django_capture_on_commit_callbacks, price=EBAY)  # a repeat changes nothing
 
     [message] = mail.outbox
     assert message.subject == "Your Chanel Classic Flap passed our check"
@@ -201,6 +229,7 @@ def test_her_model_alone_says_so(
         client,
         django_capture_on_commit_callbacks,
         price={
+            "status": "ok",
             "method": "price_model_v1",
             "low_minor": 600000,
             "typical_minor": 650000,
@@ -224,7 +253,16 @@ def test_prices_that_disagree_go_to_a_specialist(
     answer(
         client,
         django_capture_on_commit_callbacks,
-        **{**EBAY, "specialist_check": True, "flags": ["ebay_far_from_model"]},
+        price={
+            **EBAY,
+            "method": "gbm_quantile_catalog_v1",
+            "low_minor": 650000,
+            "typical_minor": 700000,
+            "high_minor": 760000,
+            "model_range": {},
+            "specialist_check": True,
+            "flags": ["ebay_far_from_model"],
+        },
     )
 
     body = price(client, submission)
@@ -237,6 +275,7 @@ def test_prices_that_disagree_go_to_a_specialist(
     found = PriceRecommendation.objects.get()
     assert found.status == RecommendationStatus.PRICES_DISAGREE
     assert found.range_minor() is None
+    assert found.model_range == MODEL  # her model's range, for the specialist
     [message] = mail.outbox  # passed, without a range yet
     assert "Set your price" not in message.body
 
@@ -251,31 +290,36 @@ def test_prices_that_disagree_go_to_a_specialist(
 
 
 @pytest.mark.parametrize(
-    ("result", "flag"),
+    ("top", "body", "flag"),
     [
-        ({"status": "failed", "error": "ebay_unavailable"}, "price_job_failed"),
+        ({"status": "failed", "error": "ebay_unavailable"}, None, "price_job_failed"),
+        ({}, {"status": "insufficient_data", "currency": "USD", "flags": []}, "price_job_no_range"),
         (
-            {"method": "ebay_asking_v1", "low_minor": 900, "typical_minor": 800},
+            {"low_minor": 690000, "typical_minor": 740000, "high_minor": 810000},
+            None,
             "price_job_unreadable",
         ),
-        ({**EBAY, "currency": "EUR"}, "price_job_unreadable"),
-        ({**EBAY, "low_minor": True}, "price_job_unreadable"),
-        ({**EBAY, "method": ""}, "price_job_unreadable"),
+        ({}, {**EBAY, "status": None}, "price_job_unreadable"),
+        ({}, {**EBAY, "low_minor": 900, "typical_minor": 800}, "price_job_unreadable"),
+        ({}, {**EBAY, "currency": "EUR"}, "price_job_unreadable"),
+        ({}, {**EBAY, "low_minor": True}, "price_job_unreadable"),
+        ({}, {**EBAY, "method": ""}, "price_job_unreadable"),
     ],
 )
 def test_past_sales_take_over_when_the_answer_is_no_use(
     client: Client,
     jobs_on: FakeService,
     django_capture_on_commit_callbacks: Any,
-    result: dict[str, Any],
+    top: dict[str, Any],
+    body: dict[str, Any] | None,
     flag: str,
 ) -> None:
     submission = accept(client, django_capture_on_commit_callbacks, past=((7000, "excellent"),) * 3)
 
-    answer(client, django_capture_on_commit_callbacks, **result)
+    answer(client, django_capture_on_commit_callbacks, price=body, **top)
 
-    body = price(client, submission)
-    assert (body["status"], body["set_by"]) == ("ready", "recent_sales")
+    response = price(client, submission)
+    assert (response["status"], response["set_by"]) == ("ready", "recent_sales")
     found = PriceRecommendation.objects.get()
     assert (found.method, found.flags, found.grade) == ("comparables_v1", [flag], "excellent")
     assert len(mail.outbox) == 1
@@ -301,7 +345,7 @@ def test_past_sales_take_over_when_the_service_is_late(
     assert PriceRecommendation.objects.get().flags == ["price_job_late"]
     assert len(mail.outbox) == 1
 
-    answer(client, django_capture_on_commit_callbacks, **EBAY)  # too late: nothing changes
+    answer(client, django_capture_on_commit_callbacks, price=EBAY)  # too late: nothing changes
     assert price(client, submission)["status"] == "specialist"
     assert len(mail.outbox) == 1
 
@@ -318,21 +362,33 @@ def test_the_late_job_stops_on_time(
 # ---------- reading ----------
 
 
-def test_reading_takes_the_fields_at_the_top_or_under_price() -> None:
-    top = price_job.read(EBAY)
-    nested = price_job.read({"run_id": "x", "price": EBAY})
+def test_reading_takes_only_the_price_object() -> None:
+    found = price_job.read({"run_id": "x", "price": EBAY})
 
-    assert top == nested
-    assert top is not None and top["status"] == RecommendationStatus.OK
-    assert price_job.read({**EBAY, "price": "not an object"}) == top  # the top is read
-    assert price_job.read({}) is None
-    assert price_job.read({**EBAY, "high_minor": 100_000_001}) is None
+    assert isinstance(found, dict) and found["status"] == RecommendationStatus.OK
+    assert price_job.read(EBAY) == price_job.JOB_UNREADABLE  # never the top level
+    assert price_job.read({"price": "not an object"}) == price_job.JOB_UNREADABLE
+    assert price_job.read({}) == price_job.JOB_UNREADABLE
+    too_dear = {"price": {**EBAY, "high_minor": 100_000_001}}
+    assert price_job.read(too_dear) == price_job.JOB_UNREADABLE
+
+
+def test_missing_fields_are_fine() -> None:
+    """Fields may be missing when empty (no eBay range when too few listings)."""
+    lean = {
+        key: EBAY[key] for key in ("status", "method", "low_minor", "typical_minor", "high_minor")
+    }
+
+    found = price_job.read({"price": lean})
+
+    assert isinstance(found, dict)
+    assert (found["market_asking"], found["model_range"], found["flags"]) == ({}, {}, [])
 
 
 def test_a_market_range_without_its_label_is_dropped() -> None:
-    found = price_job.read({**EBAY, "market_asking": {"low_minor": 1, "high_minor": 2}})
+    found = price_job.read({"price": {**EBAY, "market_asking": {"low_minor": 1, "high_minor": 2}}})
 
-    assert found is not None and found["market_asking"] == {}
+    assert isinstance(found, dict) and found["market_asking"] == {}
 
 
 # ---------- the admin ----------
@@ -349,11 +405,11 @@ def test_staff_see_where_the_range_came_from(
     waiting = client.get(url).content.decode()
     assert "Waiting for the price service" in waiting
 
-    answer(client, django_capture_on_commit_callbacks, **EBAY)
+    answer(client, django_capture_on_commit_callbacks, price=EBAY)
     admin_login(client, staff())
     page = client.get(url).content.decode()
     assert "eBay asking prices now" in page
-    assert LABEL in page and "34 listings" in page
+    assert LABEL in page and "34 listings, fetched 2026-12-17" in page
     assert "Its model: $6,500.00" in page
 
 
@@ -361,7 +417,7 @@ def test_staff_see_why_past_sales_or_a_specialist_took_over(
     client: Client, jobs_on: FakeService, django_capture_on_commit_callbacks: Any
 ) -> None:
     accept(client, django_capture_on_commit_callbacks)
-    answer(client, django_capture_on_commit_callbacks, **{**EBAY, "specialist_check": True})
+    answer(client, django_capture_on_commit_callbacks, price={**EBAY, "specialist_check": True})
     found = PriceRecommendation.objects.get()
     url = f"/admin/pricing/pricerecommendation/{found.pk}/change/"
     admin_login(client, staff())

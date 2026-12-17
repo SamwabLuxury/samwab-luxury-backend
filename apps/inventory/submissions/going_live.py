@@ -54,7 +54,8 @@ AGREEMENT_POINTS = {
 }
 
 
-def _title(submission: SellSubmission) -> str:
+def listing_title(submission: SellSubmission) -> str:
+    """Her listing's title: the design, then colour and material (also sent to the price job)."""
     design = submission.confirmed_product_model
     name = design.name if design is not None else "Bag"
     detail = " ".join(part for part in (submission.colour, submission.material) if part)
@@ -142,7 +143,7 @@ def list_submission(
             product_model=design,
             # The design's department; Women when the catalog has none for it (D126).
             department=design.department or Department.WOMEN,
-            title=_title(found),
+            title=listing_title(found),
             size_label=found.size_label[:20],
             production_year=found.production_year,
             source=Source.CONSIGNED,
