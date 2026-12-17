@@ -404,6 +404,10 @@ ML_CALLBACK_URL = env("DJANGO_ML_CALLBACK_URL", default="")
 # The real embedder's vector length (ML contract Part A6). Vectors of any other
 # length, such as fake mode's 8 numbers, are not stored (build E40).
 ML_EMBEDDING_DIMENSIONS = env.int("DJANGO_ML_EMBEDDING_DIMENSIONS", default=768)
+# Build E53 (the ML team, 17 Dec 2026): an accepted bag's price range comes from the
+# service's price job (live eBay asking prices, its own model as backup); our past-sales
+# range (comparables_v1) is the fallback when the job fails or is late. Off: past sales only.
+ML_PRICE_JOBS = env.bool("DJANGO_ML_PRICE_JOBS", default=True)
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 

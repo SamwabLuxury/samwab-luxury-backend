@@ -165,6 +165,7 @@ def test_same_grade_sales_make_the_range(client: Client, service: FakeService) -
         "message": "Based on 4 sales of the Chanel Classic Flap in Excellent condition "
         "over the last 12 months.",
         "reasons": [],
+        "market_asking": None,
     }
     text = client.get(f"{SELL}{submission.pk}/status/").content.decode()
     assert "auction.example" not in text and "8200" not in text

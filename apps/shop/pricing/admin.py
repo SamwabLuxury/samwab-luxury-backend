@@ -28,9 +28,18 @@ from apps.shop.pricing.models import (
     CandidateStatus,
     ComparableCandidate,
     PriceAdjustmentRules,
+    PriceMethod,
     PriceRecommendation,
     RecommendationStatus,
 )
+
+# Why our past sales set the range instead of the price service (build E53).
+_FLAG_WORDS = {
+    "price_job_failed": "the price service failed, so past sales were used",
+    "price_job_unreadable": "the price service's answer couldn't be read, so past sales were used",
+    "price_job_late": "the price service didn't answer in time, so past sales were used",
+    "ebay_far_from_model": "eBay far from the service's model",
+}
 
 
 def _dollars(minor: int | None) -> str:
@@ -88,7 +97,9 @@ class PriceRecommendationAdmin(ModelAdmin):  # type: ignore[type-arg]
         "bag",
         "state",
         "grade_shown",
+        "source",
         "computed",
+        "service_ranges",
         "adjustments_shown",
         "past_sales",
         "low",
@@ -101,14 +112,21 @@ class PriceRecommendationAdmin(ModelAdmin):  # type: ignore[type-arg]
         "bag",
         "state",
         "grade_shown",
+        "source",
         "computed",
+        "service_ranges",
         "adjustments_shown",
         "past_sales",
         "staff_by",
     )
     state = status_column(
         "status",
-        {RecommendationStatus.OK: GOOD, RecommendationStatus.INSUFFICIENT_DATA: WAITING},
+        {
+            RecommendationStatus.OK: GOOD,
+            RecommendationStatus.INSUFFICIENT_DATA: WAITING,
+            RecommendationStatus.PRICES_DISAGREE: WAITING,
+            RecommendationStatus.PENDING: WAITING,
+        },
         "Range",
     )
 
@@ -155,10 +173,48 @@ class PriceRecommendationAdmin(ModelAdmin):  # type: ignore[type-arg]
     def set_by(self, found: PriceRecommendation) -> str:
         if found.staff_set:
             return "Staff"
-        return "Past sales" if found.status == RecommendationStatus.OK else "—"
+        if found.status != RecommendationStatus.OK:
+            return "—"
+        return dict(PriceMethod.choices).get(found.method, f"Price service ({found.method})")
 
-    @admin.display(description="Worked out from past sales")
+    @admin.display(description="Where the range came from")
+    def source(self, found: PriceRecommendation) -> str:
+        """Build E53: the price job, or our past sales (and why, if the job didn't answer)."""
+        method = dict(PriceMethod.choices).get(found.method, found.method or "—")
+        if found.status == RecommendationStatus.PENDING:
+            return "Waiting for the price service (past sales take over after 3 minutes)."
+        if found.status == RecommendationStatus.PRICES_DISAGREE:
+            return "Price service: eBay and its model disagree by more than 35%. Set it below."
+        flags = ", ".join(_FLAG_WORDS.get(flag, flag) for flag in found.flags)
+        return f"{method}{f' · {flags}' if flags else ''}"
+
+    @admin.display(description="Price service ranges (staff only)")
+    def service_ranges(self, found: PriceRecommendation) -> str:
+        lines = []
+        market = found.market_asking or {}
+        if market:
+            lines.append(
+                f"{market['label']}: {_dollars(market['low_minor'])} – "
+                f"{_dollars(market['high_minor'])}"
+                + (f" ({market['listings']} listings)" if "listings" in market else "")
+            )
+        model = found.model_range or {}
+        if model:
+            lines.append(
+                f"Its model: {_dollars(model['low_minor'])} – {_dollars(model['high_minor'])}, "
+                f"typical {_dollars(model['typical_minor'])}"
+            )
+        return " · ".join(lines) or "None"
+
+    @admin.display(description="Worked out")
     def computed(self, found: PriceRecommendation) -> str:
+        if found.status == RecommendationStatus.OK and found.method != PriceMethod.COMPARABLES:
+            return (
+                f"{_dollars(found.low_minor)} – {_dollars(found.high_minor)}, typical "
+                f"{_dollars(found.typical_minor)} (price service)"
+            )
+        if found.status in (RecommendationStatus.PENDING, RecommendationStatus.PRICES_DISAGREE):
+            return "—"
         if found.status != RecommendationStatus.OK:
             return f"Too few past sales ({len(found.comparable_sales)} found): set it below."
         how = "same grade" if found.same_grade_only else "all grades, adjusted to this grade"

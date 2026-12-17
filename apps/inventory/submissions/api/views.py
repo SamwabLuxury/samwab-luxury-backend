@@ -264,7 +264,7 @@ class ListView(APIView):
         description="Once the bag has passed our check (`accepted`): her asking price, an "
         "optional lowest price, every agreement point ticked and the consignment agreement "
         "signed with her typed name. The bag goes live, shipped from her home, marked "
-        "`checked_by_samwab`; the answer is like `/status/` with `listing_id`. 409 "
+        "`authenticated_before_it_ships`; the answer is like `/status/` with `listing_id`. 409 "
         "`not_ready_to_list`; 422 `floor_above_ask`, `agreement_points_missing` (per point "
         "in `errors`), `signed_name_required`; 409 `legal_document_not_current` when the "
         "version isn't the one in force. Idempotency-Key required.",

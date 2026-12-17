@@ -513,3 +513,17 @@ def test_a_mail_outage_holds_the_email_for_the_jobs(
 
     assert report["send_waiting_refund_emails"]["counts"] == {"sent": 1, "left": 0}
     assert len(mail.outbox) == 1
+
+
+def test_a_bag_that_failed_authentication_has_its_own_reason(client: Client, finance: Any) -> None:
+    """Build E53 (the ML team): the buyer sees why, and we can count them."""
+    order = paid()
+    refund(order, finance, reason="failed_authentication")
+    client.force_login(order.buyer)
+
+    [shown] = client.get(f"/api/v1/orders/{order.pk}/").json()["refunds"]
+
+    assert (shown["reason"], shown["reason_label"]) == (
+        "failed_authentication",
+        "It failed authentication",
+    )
