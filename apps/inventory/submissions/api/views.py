@@ -6,6 +6,7 @@ submissions (another seller's is 404). Never a score, never the serial code.
 
 from typing import Any
 
+from django.conf import settings
 from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
@@ -34,7 +35,11 @@ from apps.inventory.submissions.api.serializers import (
     status_body,
 )
 from apps.inventory.submissions.enums import SubmissionStatus
-from apps.inventory.submissions.exceptions import PriceNotReadyError, PriceNotValidError
+from apps.inventory.submissions.exceptions import (
+    LiveCameraOnlyError,
+    PriceNotReadyError,
+    PriceNotValidError,
+)
 from apps.inventory.submissions.models import SellSubmission
 from apps.platform.core.client_ip import get_client_ip
 from apps.platform.core.exceptions import NotFoundError
@@ -142,7 +147,8 @@ class PhotoUploadView(APIView):
         "is kept as a JPEG; location data is removed). Replaces the slot's earlier photo "
         "and starts its quality check (`quality_status: pending`; read the result from "
         "/status/ or /shots/). 422 `photo_rejected`, 422 `photo_too_small` (under the "
-        "slot's `min_long_edge`), 422 `unknown_slot`, 409 `submission_locked`.",
+        "slot's `min_long_edge`), 422 `unknown_slot`, 409 `submission_locked`. With live "
+        "photos only switched on (build E54), 409 `live_camera_only`: use the camera session.",
         operation_id="sell_photo_upload",
         tags=TAG,
         request={"multipart/form-data": PhotoUploadSerializer},
@@ -150,6 +156,8 @@ class PhotoUploadView(APIView):
     )
     def post(self, request: Request, id: str) -> Response:
         submission = _mine(request, id)
+        if settings.SELL_LIVE_CAMERA_ONLY:
+            raise LiveCameraOnlyError()  # build E54: photos come from the live camera
         incoming = PhotoUploadSerializer(data=request.data)
         incoming.is_valid(raise_exception=True)
         prepared = prepare(incoming.validated_data["photo"])

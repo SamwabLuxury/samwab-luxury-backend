@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.inventory.submissions.api import views
+from apps.inventory.submissions.api import camera, views
 
 app_name = "submissions"
 
@@ -10,6 +10,17 @@ urlpatterns = [
     path("sell/submissions/<str:id>/shots/", views.ShotsView.as_view(), name="shots"),
     path("sell/submissions/<str:id>/photos/", views.PhotoUploadView.as_view(), name="photos"),
     path("sell/submissions/<str:id>/check/", views.CheckView.as_view(), name="check"),
+    # Build E54: the live camera.
+    path("sell/submissions/<str:id>/camera/", camera.CameraView.as_view(), name="camera"),
+    path(
+        "sell/submissions/<str:id>/camera/end/",
+        camera.CameraEndView.as_view(),
+        name="camera_end",
+    ),
+    path("sell/camera/", camera.PhoneView.as_view(), name="camera_phone"),
+    path("sell/camera/pair/", camera.CameraPairView.as_view(), name="camera_pair"),
+    path("sell/camera/photos/", camera.PhonePhotoView.as_view(), name="camera_photos"),
+    path("sell/camera/checks/", camera.PhoneCheckView.as_view(), name="camera_checks"),
     path("sell/submissions/<str:id>/status/", views.StatusView.as_view(), name="status"),
     path(
         "sell/submissions/<str:id>/identification/",

@@ -13,6 +13,14 @@ ROLE_PERMISSIONS: Grants = {
         "sellsubmission": ("view", "review"),
         "bagtoreview": ("view",),
         "submissionphoto": ("view",),
+        # Build E54: her live camera sessions and their random checks.
+        "capturesession": ("view",),
+        "captureposecheck": ("view",),
     },
-    roles.INTAKE_STAFF: {"sellsubmission": ("view",), "submissionphoto": ("view",)},
+    roles.INTAKE_STAFF: {
+        "sellsubmission": ("view",),
+        "submissionphoto": ("view",),
+        "capturesession": ("view",),
+        "captureposecheck": ("view",),
+    },
 }

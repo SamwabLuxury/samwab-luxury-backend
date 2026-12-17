@@ -19,7 +19,12 @@ from apps.inventory.catalog.models import (
     Category,
     ProductModel,
 )
-from apps.inventory.submissions.enums import QualityReason, QualityStatus, SubmissionStatus
+from apps.inventory.submissions.enums import (
+    PoseCheckStatus,
+    QualityReason,
+    QualityStatus,
+    SubmissionStatus,
+)
 from apps.platform.core.fields import EncryptedTextField
 from apps.platform.core.models import BaseModel
 from apps.users.accounts.models import User
@@ -127,6 +132,23 @@ class SubmissionPhoto(BaseModel):
     quality_reason = models.CharField(max_length=20, choices=QualityReason.choices, blank=True)
     quality_metrics = models.JSONField(default=dict, blank=True)
     is_current = models.BooleanField(default=True)
+    # ---------- live camera (build E54) ----------
+    capture_session = models.ForeignKey(
+        "CaptureSession",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="photos",
+        help_text="The live camera session it was taken in; empty for an uploaded photo.",
+    )
+    taken_at = models.DateTimeField(
+        null=True, blank=True, help_text="When our server received it from the live camera."
+    )
+    stamp = models.CharField(
+        max_length=60,
+        blank=True,
+        help_text='Shown on the photo, such as "7K4Q · 12 DEC 14:07 · SAMWAB CAMERA".',
+    )
 
     class Meta:
         db_table = "submission_photos"
@@ -215,3 +237,101 @@ class SellEmail(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} for {self.submission_id}"
+
+
+class CaptureSession(BaseModel):
+    """Thirty minutes of live photos for one bag, from one phone (build E54; the Figma's
+    S3.1-S4.4).
+
+    She starts it on the desktop (or on her phone). The desktop shows a QR code: the
+    pairing link carries a one-time token; the phone that opens it gets its own camera
+    key and can then only take this bag's photos until the session ends. Her first photo
+    shows the session code written on paper next to the bag; twice, at random points, the
+    phone asks for a pose chosen by the server (``CapturePoseCheck``). Only hashes of the
+    token and the key are kept."""
+
+    submission = models.ForeignKey(
+        SellSubmission, on_delete=models.CASCADE, related_name="capture_sessions"
+    )
+    started_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    code = models.CharField(max_length=4, help_text="Written on paper for the first photo.")
+    pair_token_hash = models.CharField(max_length=64, unique=True)
+    camera_key_hash = models.CharField(max_length=64, blank=True)
+    device_label = models.CharField(max_length=40, blank=True, help_text="Such as iPhone.")
+    paired_at = models.DateTimeField(null=True, blank=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    photos_taken = models.PositiveSmallIntegerField(default=0)
+    code_photo = models.ForeignKey(
+        SubmissionPhoto,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The first photo, with the session code on paper.",
+    )
+
+    class Meta:
+        db_table = "capture_sessions"
+        ordering = ("-created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("submission",),
+                condition=models.Q(ended_at__isnull=True),
+                name="capture_sessions_one_open_per_bag",
+            ),
+            models.CheckConstraint(
+                condition=models.lookups.Exact(Length("code"), 4),
+                name="capture_sessions_code_is_4",
+            ),
+            models.UniqueConstraint(
+                fields=("camera_key_hash",),
+                condition=~models.Q(camera_key_hash=""),
+                name="capture_sessions_camera_key_unique",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Session {self.code}"
+
+
+class CapturePoseCheck(BaseModel):
+    """One random check: after ``after_photos`` photos, her phone asks for this pose and
+    she has seconds to take it (build E54)."""
+
+    session = models.ForeignKey(
+        CaptureSession, on_delete=models.CASCADE, related_name="pose_checks"
+    )
+    number = models.PositiveSmallIntegerField(help_text="1 or 2.")
+    pose = models.CharField(max_length=30)
+    prompt = models.CharField(max_length=120)
+    after_photos = models.PositiveSmallIntegerField()
+    status = models.CharField(
+        max_length=10, choices=PoseCheckStatus.choices, default=PoseCheckStatus.WAITING
+    )
+    asked_at = models.DateTimeField(null=True, blank=True)
+    taken_at = models.DateTimeField(null=True, blank=True)
+    missed = models.PositiveSmallIntegerField(default=0, help_text="Times she ran out of time.")
+    file = models.FileField(db_column="storage_key", max_length=500, blank=True)
+    sha256 = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        db_table = "capture_pose_checks"
+        ordering = ("session", "number")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("session", "number"), name="capture_pose_checks_one_per_number"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=PoseCheckStatus.values),
+                name="capture_pose_checks_status_known",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status=PoseCheckStatus.DONE) | ~models.Q(file=""),
+                name="capture_pose_checks_done_has_photo",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Check {self.number}: {self.prompt}"

@@ -1728,6 +1728,24 @@ message). A failed or unreadable answer, or none within 3 minutes (job
 Then the seller gets one "passed" email with her range. Staff still override. The admin's
 "Seller prices" page shows where each range came from and the service's ranges.
 
+**The live camera (build E54; the Figma's S3.1-S4.4).** Sellers' photos are taken live
+in the browser on their phone (`apps/inventory/submissions/camera.py`). On her computer:
+`POST /api/v1/sell/submissions/{id}/camera/` starts a 30-minute session (a 4-character
+code, `pair_url` for the QR code, two random pose checks chosen by the server) and ends
+any open one; `GET` is the monitor (`state` none/waiting/connected/asleep/ended/expired,
+time left, photos taken, the latest photo with its stamp, the checks' progress); `…/camera/end/`.
+On her phone, no sign-in: `POST /api/v1/sell/camera/pair/` trades the QR link's one-time
+token for the phone's camera key (`X-Camera-Key`; only hashes are stored); `GET
+/api/v1/sell/camera/` (read every few seconds: it keeps her computer "connected") gives
+the slots and any random check due (8-second countdown, 30 s allowed; late → a new pose);
+`POST …/camera/photos/` (the first photo of a session is the first slot, with the code
+on paper; a due check comes first) and `POST …/camera/checks/`. Each photo keeps the code
+and our server's time as its `stamp` ("7K4Q · 12 DEC 14:07 · SAMWAB CAMERA", Chicago);
+its quality job gets `session_code`. `DJANGO_SELL_LIVE_CAMERA_ONLY` (off until the camera
+screens are live): uploads answer 409 `live_camera_only`, and the check needs every photo
+from the camera plus one session with its code photo and both checks (422
+`live_photos_needed`). Staff see sessions and check photos on the bag's admin page.
+
 **Labels and verdicts (build E53).** Buyers' label for a seller's bag is
 `authenticated_before_it_ships` (was `checked_by_samwab`: we never call a bag genuine
 ourselves). Refunds can give the reason `failed_authentication` ("It failed
@@ -2353,6 +2371,7 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_ML_WEBHOOK_SECRET` | with the above, secret | Shared with the photo service, both ways (it keeps the same value as `ml-webhook-secret`) |
 | `DJANGO_ML_CALLBACK_URL` | with the above | This backend's own address: `https://api.samwabluxury.com/webhooks/ml/`; the host must be on the service's allow list |
 | `DJANGO_ML_EMBEDDING_DIMENSIONS` | optional | The embedder's vector length (build E40). Default 768; other lengths are not stored |
+| `DJANGO_SELL_LIVE_CAMERA_ONLY` | optional | `false` (default): sellers may still upload photos. `true`: photos only from the live camera, and the check needs a finished camera session (build E54). Turn on once the camera screens are live |
 | `DJANGO_ML_PRICE_JOBS` | optional | `true` (default): accepted bags are priced by the photo service's price job, past sales as fallback (build E53). `false`: past sales only |
 | `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
@@ -2367,7 +2386,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E53, the ML team's price job, the "Authenticated before it ships" label, the failed-authentication refund reason and LegitApp/Entrupy outcomes.
+Last build: E54, the live Samwab camera: sessions with a code, QR pairing, random checks and stamped photos.
 
 ## Build history
 
@@ -2442,6 +2461,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E54 | 17 Dec 2026 | The live camera: sessions (code, QR pairing, camera key), random pose checks, stamps, monitor and phone endpoints; `DJANGO_SELL_LIVE_CAMERA_ONLY`. Migration `submissions.0004_live_camera` |
 | E53 | 17 Dec 2026 | The ML team's price job (eBay asking prices or her model; `pending`, `prices_disagree`, `market_asking`; past sales when it fails or is late, job `settle_late_prices`; `DJANGO_ML_PRICE_JOBS`); buyers' label `authenticated_before_it_ships`; refund reason `failed_authentication`; LegitApp/Entrupy verdicts sent as outcomes. Migrations `pricing.0004`, `orders.0013` |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
