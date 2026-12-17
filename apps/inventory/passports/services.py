@@ -69,12 +69,24 @@ def issue_passport(piece: Piece, *, by: User) -> Passport:
 def verify(piece: Piece, *, by: User) -> Passport:
     """Record that Samwab found the piece authentic, and issue its passport."""
     pieces.set_verification(piece, to=VerificationStatus.VERIFIED, by=by)
+    _tell_photo_service(piece, authentic=True)
     return issue_passport(piece, by=by)
 
 
+@transaction.atomic
 def mark_not_authentic(piece: Piece, *, by: User) -> Piece:
     """Record that the piece is not authentic. It never gets a passport."""
-    return pieces.set_verification(piece, to=VerificationStatus.NOT_AUTHENTIC, by=by)
+    found = pieces.set_verification(piece, to=VerificationStatus.NOT_AUTHENTIC, by=by)
+    _tell_photo_service(found, authentic=False)
+    return found
+
+
+def _tell_photo_service(piece: Piece, *, authentic: bool) -> None:
+    """A seller's bag checked by LegitApp or Entrupy: the verdict teaches the photo
+    service's risk filter (build E53; the ML guide, section 7)."""
+    from apps.intelligence.ml import outcomes
+
+    outcomes.provider_verdict(piece, authentic=authentic)
 
 
 @transaction.atomic

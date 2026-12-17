@@ -86,6 +86,17 @@ class PriceAdjustmentRules(BaseModel):
 class RecommendationStatus(models.TextChoices):
     OK = "ok", "Range ready"
     INSUFFICIENT_DATA = "insufficient_data", "Too few sales: specialist"
+    # Build E53: waiting for the price job's answer (a few minutes at most).
+    PENDING = "pending", "Waiting for the price service"
+    # Build E53: eBay asking prices and the service's model disagree by more than 35%.
+    PRICES_DISAGREE = "prices_disagree", "Prices disagree: specialist"
+
+
+class PriceMethod(models.TextChoices):
+    """Where a range came from. The service may name others; they are kept as sent."""
+
+    COMPARABLES = "comparables_v1", "Our past sales"
+    EBAY_ASKING = "ebay_asking_v1", "eBay asking prices now"
 
 
 class PriceRecommendation(BaseModel):
@@ -120,6 +131,32 @@ class PriceRecommendation(BaseModel):
     )
     staff_note = models.TextField(blank=True)
     staff_set_at = models.DateTimeField(null=True, blank=True)
+    # ---------- the price job (build E53) ----------
+    ml_run = models.ForeignKey(
+        "ml.MlRun",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="price_recommendations",
+        help_text="The price job asked for this range, if any.",
+    )
+    market_asking = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="eBay's asking-price range as the service sent it: {low_minor, high_minor, "
+        "label}. Asking prices, never sales: never a past sale.",
+    )
+    model_range = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="The service's own model range, for comparison: {low_minor, typical_minor, "
+        "high_minor}.",
+    )
+    flags = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Notes such as "ebay_far_from_model", or why we used past sales instead.',
+    )
 
     class Meta:
         db_table = "price_recommendations"

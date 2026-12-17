@@ -98,6 +98,8 @@ class RefundReason(models.TextChoices):
     DAMAGED = "damaged", "Damaged"
     CANNOT_SUPPLY = "cannot_supply", "We could not supply it"
     GOODWILL = "goodwill", "A goodwill gesture"
+    # Build E53 (the ML team): the bag failed LegitApp / Entrupy authentication.
+    FAILED_AUTHENTICATION = "failed_authentication", "It failed authentication"
     OTHER = "other", "Other"
 
 

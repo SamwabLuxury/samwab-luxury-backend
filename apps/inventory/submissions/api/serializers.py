@@ -286,19 +286,37 @@ class PriceReasonSerializer(serializers.Serializer):  # type: ignore[type-arg]
     direction = serializers.ChoiceField(choices=("up", "down"))
 
 
+class MarketAskingSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """eBay's asking-price range now (build E53). Show it with ``label``; never as sales."""
+
+    low = MoneySerializer()
+    high = MoneySerializer()
+    label = serializers.CharField(  # type: ignore[assignment]
+        help_text="Such as Listed on eBay now (asking prices, not sales)."
+    )
+
+
 class PriceSerializer(serializers.Serializer):  # type: ignore[type-arg]
     """The price screen (S11): a suggestion only; she sets any asking price."""
 
     status = serializers.ChoiceField(
-        choices=("ready", "specialist"),
-        help_text="specialist: too few recent sales, a pricing specialist sets the range.",
+        choices=("ready", "pending", "specialist"),
+        help_text="pending: being worked out (a minute or two; read again). specialist: a "
+        "pricing specialist sets the range (too few sales, or prices disagree); see message.",
     )
-    set_by = serializers.ChoiceField(choices=("recent_sales", "specialist"), allow_null=True)
+    set_by = serializers.ChoiceField(
+        choices=("recent_sales", "market_asking", "price_model", "specialist"),
+        allow_null=True,
+        help_text="recent_sales: our past sales. market_asking: what sellers ask on eBay now "
+        "(asking prices, not sales). price_model: the photo service's pricing model. "
+        "specialist: set by our pricing specialist.",
+    )
     low = MoneySerializer(allow_null=True)
     typical = MoneySerializer(allow_null=True)
     high = MoneySerializer(allow_null=True)
     message = serializers.CharField()
     reasons = PriceReasonSerializer(many=True)
+    market_asking = MarketAskingSerializer(allow_null=True)
 
 
 class PayoutPreviewSerializer(serializers.Serializer):  # type: ignore[type-arg]

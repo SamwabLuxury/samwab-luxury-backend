@@ -4,11 +4,13 @@ section 7): it is how her models improve.
 An outcome is saved with the change that makes it known (her confirmed design,
 a staff decision) and sent by the 5-minute job ``send_ml_outcomes``, up to 500 a
 call. While the service is away they wait; a refusal (4xx) is kept with its error
-and never resent. LegitApp, Entrupy and buyer-dispute outcomes come with those builds.
+and never resent. LegitApp and Entrupy verdicts come from staff recording a sold bag's
+check on its piece (build E53); buyer-dispute outcomes come with that build.
 """
 
 import logging
 import time
+from typing import Any
 
 from django.db.models import F
 from django.utils import timezone
@@ -65,6 +67,44 @@ def staff_decided(submission: SellSubmission, *, accepted: bool) -> MlOutcome | 
         brand=design.brand.slug if design else "",
         model=design.slug if design else "",
         authenticity=Authenticity.AUTHENTIC if accepted else Authenticity.NOT_AUTHENTIC,
+    )
+
+
+# The services whose verdicts the photo service learns from, by how staff write them
+# in the piece's "checked with" field (build E53).
+_PROVIDERS = {"legitapp": OutcomeSource.LEGITAPP, "entrupy": OutcomeSource.ENTRUPY}
+
+
+def provider_verdict(piece: Any, *, authentic: bool) -> MlOutcome | None:
+    """Staff recorded LegitApp's or Entrupy's verdict on a bag that came through the sell
+    flow (build E53): the truth for its originality run.
+
+    Only for pieces made from a sell submission and checked with one of the two
+    services (the piece's ``checked_with``); a Samwab-only check sends nothing (staff
+    decisions are already sent at review). The note is the service and its reference."""
+    source = _PROVIDERS.get("".join(str(piece.checked_with or "").lower().split()))
+    if source is None:
+        return None
+    submission = (
+        SellSubmission.objects.filter(piece=piece)
+        .select_related("confirmed_product_model__brand")
+        .first()
+    )
+    if submission is None:
+        return None
+    run = _latest(submission, RunStep.ORIGINALITY)
+    if run is None:
+        return None
+    design = submission.confirmed_product_model
+    note = f"{piece.checked_with} {piece.check_reference}".strip()
+    return MlOutcome.objects.create(
+        run=run,
+        step=RunStep.ORIGINALITY,
+        source=source,
+        brand=design.brand.slug if design else "",
+        model=design.slug if design else "",
+        authenticity=Authenticity.AUTHENTIC if authentic else Authenticity.NOT_AUTHENTIC,
+        note=note[:500],
     )
 
 
