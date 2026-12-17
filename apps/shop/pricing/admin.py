@@ -43,6 +43,12 @@ _FLAG_WORDS = {
 }
 
 
+def _day_time(at: Any) -> str:
+    """ "17 Dec 2026, 14:07" in local time (no %-d: Windows has none)."""
+    local = timezone.localtime(at)
+    return f"{local.day} {local:%b %Y, %H:%M}"
+
+
 def _about(market: dict[str, Any]) -> str:
     """ "(34 listings, fetched 2026-12-17)": how many eBay listings and when (build E53a)."""
     parts = []
@@ -263,11 +269,7 @@ class PriceRecommendationAdmin(ModelAdmin):  # type: ignore[type-arg]
     def staff_by(self, found: PriceRecommendation) -> str:
         if not found.staff_set or found.staff_user is None:
             return "Not yet"
-        when = (
-            timezone.localtime(found.staff_set_at).strftime("%-d %b %Y, %H:%M")
-            if found.staff_set_at
-            else ""
-        )
+        when = _day_time(found.staff_set_at) if found.staff_set_at else ""
         return f"{found.staff_user.email} {when}".strip()
 
     def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:

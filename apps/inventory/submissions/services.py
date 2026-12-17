@@ -41,6 +41,7 @@ from apps.inventory.submissions.exceptions import (
     CategoryNotOfferedError,
     DesignNotInCategoryError,
     EmailNotVerifiedError,
+    LivePhotosNeededError,
     PhotosStillCheckingError,
     PhotoTooSmallError,
     RequiredShotsMissingError,
@@ -155,10 +156,18 @@ def update_details(submission: SellSubmission, *, by: User, **changes: Any) -> S
 
 
 def add_photo(
-    submission: SellSubmission, *, slot: str, photo: PreparedPhoto, by: User
+    submission: SellSubmission,
+    *,
+    slot: str,
+    photo: PreparedPhoto,
+    by: User,
+    live: dict[str, Any] | None = None,
 ) -> SubmissionPhoto:
     """Keep a checked photo (from ``photos.prepare``) for one slot and send it for its
-    quality check. An earlier photo in the slot stays, marked not current."""
+    quality check. An earlier photo in the slot stays, marked not current.
+
+    ``live``: from the live camera (build E54): ``capture_session``, ``taken_at`` and
+    ``stamp`` for the photo row."""
     shot = slot_for(submission, slot)
     if shot is None:
         raise UnknownSlotError()
@@ -187,6 +196,7 @@ def add_photo(
                 width=photo.width,
                 height=photo.height,
                 original_format=(photo.source_format or photo.extension).upper()[:10],
+                **(live or {}),
             )
             locked.training_consent = _training_consent(locked.seller)
             locked.save(update_fields=["training_consent", "updated_at"])
@@ -239,11 +249,18 @@ def _context(submission: SellSubmission) -> dict[str, Any]:
 
 
 def _send_for_quality(submission: SellSubmission, photos: list[SubmissionPhoto]) -> MlRun:
+    context = _context(submission)
+    session = photos[0].capture_session if photos else None
+    if session is not None:
+        # Build E54: the code she wrote on paper for her first live photo, so the service
+        # can check it is there (its retake reason: the code can't be read).
+        context["session_code"] = session.code
+        context["live_capture"] = True
     return ml.start_run(
         submission,
         RunStep.QUALITY,
         images=[_image(photo) for photo in photos],
-        context=_context(submission),
+        context=context,
     )
 
 
@@ -335,6 +352,15 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
         raise RequiredShotsMissingError(message, errors=errors)
     if any(s.photo is not None and s.photo.quality_status == QualityStatus.PENDING for s in found):
         raise PhotosStillCheckingError()
+    if settings.SELL_LIVE_CAMERA_ONLY:
+        from apps.inventory.submissions.camera import live_gaps
+
+        gaps = live_gaps(submission)  # build E54
+        if gaps:
+            raise LivePhotosNeededError(
+                "Finish your photos with the Samwab camera before we check your bag.",
+                errors=gaps,
+            )
 
     SUBMISSION.check(submission.status, SubmissionStatus.CHECKING)
     submission.status = SubmissionStatus.CHECKING

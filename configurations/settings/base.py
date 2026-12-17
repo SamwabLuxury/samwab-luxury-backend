@@ -408,6 +408,11 @@ ML_EMBEDDING_DIMENSIONS = env.int("DJANGO_ML_EMBEDDING_DIMENSIONS", default=768)
 # service's price job (live eBay asking prices, its own model as backup); our past-sales
 # range (comparables_v1) is the fallback when the job fails or is late. Off: past sales only.
 ML_PRICE_JOBS = env.bool("DJANGO_ML_PRICE_JOBS", default=True)
+
+# Build E54 (the Figma's S3.1, agreed on a call): sellers' photos come only from the live
+# Samwab camera (a session with a code, random checks, a stamp). Off until the camera
+# screens are live (F20); then uploads are refused and the check needs camera photos.
+SELL_LIVE_CAMERA_ONLY = env.bool("DJANGO_SELL_LIVE_CAMERA_ONLY", default=False)
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 
@@ -470,6 +475,8 @@ SPECTACULAR_SETTINGS: dict[str, Any] = {
         "QualityStatusEnum": "apps.inventory.submissions.enums.QualityStatus",
         "QualityReasonEnum": "apps.inventory.submissions.enums.QualityReason",
         "CompletenessEnum": "apps.inventory.submissions.enums.Completeness",
+        # Build E54: the live camera session's state on her computer.
+        "CameraStateEnum": "apps.inventory.submissions.camera.STATES",
     },
     "SERVE_INCLUDE_SCHEMA": False,
     # Anyone can read the API description for now. Reviewed in the security build.
