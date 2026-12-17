@@ -65,6 +65,7 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "send_waiting_sell_emails",  # build E45 (sell-flow emails)
         "resend_stuck_ml_runs",  # build E38 (the photo service)
         "send_ml_outcomes",  # build E51 (what turned out true, back to the photo service)
+        "settle_late_prices",  # build E53 (past-sales ranges when the price job is late)
         "expire_offers",  # build E44 (offers)
         "lapse_unpaid_reservations",  # build E44
     ]
@@ -141,6 +142,7 @@ def test_one_call_does_them_all(
                 "status": "done",
                 "counts": {"not_configured": 1},
             },
+            {"job": "settle_late_prices", "status": "done", "counts": {"settled": 0, "left": 0}},
             {"job": "expire_offers", "status": "done", "counts": {"expired": 0, "left": 0}},
             {
                 "job": "lapse_unpaid_reservations",
@@ -173,6 +175,7 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"sent": 0, "failed": 0, "left": 0},  # sell-flow emails (E45)
         {"not_configured": 1},  # no photo service set in tests
         {"not_configured": 1},  # outcomes: likewise
+        {"settled": 0, "left": 0},  # late price jobs (E53)
         {"expired": 0, "left": 0},  # offers (E44)
         {"lapsed": 0, "left": 0},
     ]

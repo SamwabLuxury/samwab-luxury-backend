@@ -33,6 +33,7 @@ from apps.platform.audit import services as audit
 from apps.platform.core.money import DEFAULT_CURRENCY, Money
 from apps.shop.pricing.models import (
     PriceAdjustmentRules,
+    PriceMethod,
     PriceRecommendation,
     RecommendationStatus,
 )
@@ -155,7 +156,15 @@ def compute(submission: SellSubmission, rules: PriceAdjustmentRules | None) -> d
 
 
 def recommend(submission: SellSubmission) -> PriceRecommendation:
-    """A new range for an accepted bag (inside the caller's transaction)."""
+    """A new range for an accepted bag (inside the caller's transaction).
+
+    Build E53: the photo service's price job when it is on and linked (``pending``
+    until it answers; ``price_job``); otherwise our past sales at once."""
+    from apps.shop.pricing import price_job
+
+    grade = grade_for(submission)
+    if price_job.wanted(submission, grade):
+        return price_job.ask(submission, grade)
     found = PriceRecommendation.objects.create(
         submission=submission, **compute(submission, rules_in_force())
     )
@@ -215,11 +224,23 @@ def _money(minor: int) -> Money:
     return Money(minor, DEFAULT_CURRENCY)
 
 
+# What she reads while a specialist sets her range, by why (build E53 adds the second).
+SPECIALIST_MESSAGES = {
+    RecommendationStatus.INSUFFICIENT_DATA: "There aren't enough recent sales of this bag for "
+    "us to suggest a price. A pricing specialist will set your range; we'll show it here.",
+    RecommendationStatus.PRICES_DISAGREE: "Prices for this bag vary a lot right now, so a "
+    "pricing specialist will set your range; we'll show it here.",
+}
+PENDING_MESSAGE = "We're working out your price range. It takes a minute or two."
+
+
 def seller_price(submission: SellSubmission) -> dict[str, Any] | None:
     """The price screen's data (S11), or ``None`` before the bag is accepted.
 
     Never the past sales themselves or the adjustment amounts: the range, a short
-    story and which things moved it up or down."""
+    story and which things moved it up or down. Build E53: ``pending`` while the price
+    job works; ``set_by`` names where the range came from; ``market_asking`` is eBay's
+    asking-price range with its own label (asking prices, not sales), when there is one."""
     from apps.inventory.submissions.enums import SubmissionStatus
 
     if submission.status not in (SubmissionStatus.ACCEPTED, SubmissionStatus.LISTED):
@@ -227,26 +248,43 @@ def seller_price(submission: SellSubmission) -> dict[str, Any] | None:
     found = latest(submission)
     if found is None:
         return None
+    market = _market_shown(found)
     in_force = found.range_minor()
     if in_force is None:
+        pending = found.status == RecommendationStatus.PENDING
         return {
-            "status": "specialist",
+            "status": "pending" if pending else "specialist",
             "set_by": None,
             "low": None,
             "typical": None,
             "high": None,
-            "message": "There aren't enough recent sales of this bag for us to suggest a "
-            "price. A pricing specialist will set your range; we'll show it here.",
+            "message": PENDING_MESSAGE
+            if pending
+            else SPECIALIST_MESSAGES.get(
+                found.status,  # type: ignore[call-overload]
+                SPECIALIST_MESSAGES[RecommendationStatus.INSUFFICIENT_DATA],
+            ),
             "reasons": [],
+            "market_asking": None if pending else market,
         }
     low, typical, high = in_force
     from apps.inventory.submissions.review import design_name
 
     name = design_name(submission)
     grade = dict(ConditionGrade.choices).get(found.grade, found.grade)
+    reasons: list[dict[str, str]] = []
     if found.staff_set:
         message = f"Our pricing specialist set this range for your {name}."
-        reasons: list[dict[str, str]] = []
+        set_by = "specialist"
+    elif found.method == PriceMethod.EBAY_ASKING:
+        message = (
+            f"Based on what sellers are asking for the {name} in {grade} condition on eBay "
+            "right now. These are asking prices, not sales."
+        )
+        set_by = "market_asking"
+    elif found.method != PriceMethod.COMPARABLES:
+        message = f"Our pricing model's range for the {name} in {grade} condition."
+        set_by = "price_model"
     else:
         count = len(found.comparable_sales)
         days = found.adjustment_rules.window_days if found.adjustment_rules else 365
@@ -266,14 +304,28 @@ def seller_price(submission: SellSubmission) -> dict[str, Any] | None:
             {"code": line["code"], "label": line["label"], "direction": line["direction"]}
             for line in found.adjustments
         ]
+        set_by = "recent_sales"
     return {
         "status": "ready",
-        "set_by": "specialist" if found.staff_set else "recent_sales",
+        "set_by": set_by,
         "low": _money(low),
         "typical": _money(typical),
         "high": _money(high),
         "message": message,
         "reasons": reasons,
+        "market_asking": market,
+    }
+
+
+def _market_shown(found: PriceRecommendation) -> dict[str, Any] | None:
+    """eBay's asking range as the service labelled it, or ``None``."""
+    market = found.market_asking or {}
+    if not market.get("label"):
+        return None
+    return {
+        "low": _money(market["low_minor"]),
+        "high": _money(market["high_minor"]),
+        "label": market["label"],
     }
 
 

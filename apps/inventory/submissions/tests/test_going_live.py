@@ -4,7 +4,7 @@ ML handoff "Going live": ``POST …/list/`` creates the Piece (consigned, with i
 owner), copies the public slot photos as listing photos, and adds the listing's
 consignment columns (asking and lowest price, fee, agreement acceptance); a
 consigned piece still with its owner may be published. S14: one tick box each, then
-the consignment agreement signed. S15: "Checked by Samwab".
+the consignment agreement signed. S15: "Authenticated before it ships" (renamed in E53).
 """
 
 from typing import Any
@@ -121,7 +121,7 @@ def test_her_bag_goes_live(client: Client, service: FakeService, agreement: Any)
     assert AuditEvent.objects.filter(object_id=str(submission.pk), action__endswith="listed")
 
 
-def test_buyers_see_it_checked_by_samwab(
+def test_buyers_see_it_is_authenticated_before_it_ships(
     client: Client, service: FakeService, agreement: Any
 ) -> None:
     submission = accepted(client)
@@ -132,7 +132,7 @@ def test_buyers_see_it_checked_by_samwab(
     found = client.get(f"/api/v1/listings/{submission.listing_id}/")
     assert found.status_code == 200
     body = found.json()
-    assert body["verification_label"] == "checked_by_samwab"
+    assert body["verification_label"] == "authenticated_before_it_ships"
     text = found.content.decode()
     assert "720000" not in text and "Ada Seller" not in text  # her floor and signature
 

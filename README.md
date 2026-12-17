@@ -1714,6 +1714,27 @@ sales or their links. `GET /api/v1/sell/submissions/{id}/payout-preview/?price_m
 gives Samwab's fee (`DJANGO_CONSIGNMENT_FEE_BPS`, default 2500 = 25%) and what she
 receives (409 `price_not_ready` before acceptance; 422 `price_not_valid`).
 
+**The price job (build E53; the ML team, 17 Dec 2026).** With the photo service linked
+and `DJANGO_ML_PRICE_JOBS` on (default), accepting a bag sends a `price` job (her public
+photos, the grade, no serial code) and saves a `pending` range (`apps/shop/pricing/price_job.py`);
+`/status/` shows `price.status: pending` and the "passed our check" email waits. The
+answer fills the range: `ebay_asking_v1` (what sellers ask on eBay now; `set_by:
+market_asking`, the message says asking prices, not sales) or her model (`set_by:
+price_model`); `market_asking` (eBay's range with her label, "Listed on eBay now (asking
+prices, not sales)") is shown as sent and never becomes a past sale. `specialist_check:
+true` → `prices_disagree`, a pricing specialist sets it (status `specialist`, its own
+message). A failed or unreadable answer, or none within 3 minutes (job
+`settle_late_prices`), falls back to past sales (`comparables_v1`, flagged for staff).
+Then the seller gets one "passed" email with her range. Staff still override. The admin's
+"Seller prices" page shows where each range came from and the service's ranges.
+
+**Labels and verdicts (build E53).** Buyers' label for a seller's bag is
+`authenticated_before_it_ships` (was `checked_by_samwab`: we never call a bag genuine
+ourselves). Refunds can give the reason `failed_authentication` ("It failed
+authentication"). When staff record a sold seller's bag as verified or not authentic and
+its piece's "checked with" is LegitApp or Entrupy, the verdict goes to the photo
+service as an outcome (with the service's reference).
+
 **Going live (build E43).** Once accepted, `POST /api/v1/sell/submissions/{id}/list/`
 (Idempotency-Key) takes her `ask_minor`, an optional `floor_minor`, the
 `consignment_agreement` version in force with her typed `signed_name`, and `agreed`: every
@@ -1723,7 +1744,7 @@ still with her and owned by her (the design's department, else Women; her date c
 private), its public check photos become listing photos (never private slots), and a
 live listing shipped from her home records Samwab's fee at the time
 (`DJANGO_CONSIGNMENT_FEE_BPS`), her signed agreement and the points she ticked. Buyers see
-`verification_label: checked_by_samwab`. Until sellers can ship (ML handoff step 7),
+`verification_label: authenticated_before_it_ships` (was `checked_by_samwab` until E53). Until sellers can ship (ML handoff step 7),
 checkout refuses bags still with their owner (409 `seller_shipping_not_ready`;
 `DJANGO_SELLER_HELD_SALES_OPEN`, default off). Staff still can't list consigned pieces.
 
@@ -2332,6 +2353,7 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_ML_WEBHOOK_SECRET` | with the above, secret | Shared with the photo service, both ways (it keeps the same value as `ml-webhook-secret`) |
 | `DJANGO_ML_CALLBACK_URL` | with the above | This backend's own address: `https://api.samwabluxury.com/webhooks/ml/`; the host must be on the service's allow list |
 | `DJANGO_ML_EMBEDDING_DIMENSIONS` | optional | The embedder's vector length (build E40). Default 768; other lengths are not stored |
+| `DJANGO_ML_PRICE_JOBS` | optional | `true` (default): accepted bags are priced by the photo service's price job, past sales as fallback (build E53). `false`: past sales only |
 | `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
 | `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USER`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS` | not used on Render | SMTP details, only for a host that allows SMTP. Render's free plan blocks SMTP ports, so the live site uses `RESEND_API_KEY` |
@@ -2345,7 +2367,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: A2, the admin tidy-up: passport-first lists and search, a menu grouped by job, a Refunds list and serif page titles.
+Last build: E53, the ML team's price job, the "Authenticated before it ships" label, the failed-authentication refund reason and LegitApp/Entrupy outcomes.
 
 ## Build history
 
@@ -2420,6 +2442,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E53 | 17 Dec 2026 | The ML team's price job (eBay asking prices or her model; `pending`, `prices_disagree`, `market_asking`; past sales when it fails or is late, job `settle_late_prices`; `DJANGO_ML_PRICE_JOBS`); buyers' label `authenticated_before_it_ships`; refund reason `failed_authentication`; LegitApp/Entrupy verdicts sent as outcomes. Migrations `pricing.0004`, `orders.0013` |
 
 Builds run in the order the roadmap sets, so numbers can skip: builds 12 to 14 came
 before 06 to 11 to start on what buyers see, then 07, 08, the 08a tidy-up and build 01 (production deploy).

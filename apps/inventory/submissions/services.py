@@ -369,6 +369,10 @@ def on_run_finished(run: MlRun) -> None:
         _keep_embeddings(run)
     elif run.step == RunStep.ORIGINALITY:
         review.take_originality(run)
+    elif run.step == RunStep.PRICE:
+        from apps.shop.pricing import price_job
+
+        price_job.take(run)  # build E53
     # The suggested designs stay on the run; the status answer reads the latest one.
 
 

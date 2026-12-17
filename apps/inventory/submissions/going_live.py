@@ -5,7 +5,7 @@ likes, the lowest price she would accept), ticks the five agreement points, sign
 the consignment agreement in force by typing her name, and her bag becomes:
 
 * a ``Piece`` (consigned, still with her, owned by her, not yet authenticated:
-  buyers see "Checked by Samwab");
+  buyers see "Authenticated before it ships", build E53);
 * listing photos copied from her public check photos (never the serial code,
   receipt or card slots), in the capture protocol's order;
 * a live ``Listing`` shipped from her home, with Samwab's fee at the time, her signed

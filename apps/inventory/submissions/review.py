@@ -95,10 +95,20 @@ def _move(submission: SellSubmission, target: str) -> None:
     submission.status = target
     submission.save(update_fields=["status", "updated_at"])
     if target == S.ACCEPTED:
+        from apps.shop.pricing.models import RecommendationStatus
         from apps.shop.pricing.services import recommend
 
-        recommend(submission)  # the price range (build E42)
+        # The price range (build E42). Build E53: while the price job works it out,
+        # the "passed" email waits, so it can carry her range (``tell_accepted``).
+        if recommend(submission).status == RecommendationStatus.PENDING:
+            return
     _email(submission, target)
+
+
+def tell_accepted(submission: SellSubmission) -> None:
+    """Her range is settled (build E53): send the "passed our check" email, once."""
+    if submission.status == S.ACCEPTED:
+        _email(submission, S.ACCEPTED)
 
 
 # Which email each move sends (build E45).

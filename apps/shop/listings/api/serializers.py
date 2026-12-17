@@ -58,20 +58,27 @@ class ListingSerializer(serializers.ModelSerializer[Listing]):
 
     @extend_schema_field(
         serializers.ChoiceField(
-            choices=["verified", "verification_pending", "buyer_authenticates", "checked_by_samwab"]
+            choices=[
+                "verified",
+                "verification_pending",
+                "buyer_authenticates",
+                "authenticated_before_it_ships",
+            ]
         )
     )
     def get_verification_label(self, listing: Listing) -> str:
         """``verified``, ``buyer_authenticates`` (jewellery the buyer checks),
-        ``checked_by_samwab`` (a seller's bag that passed our photo check and is
-        authenticated after a buyer pays, E43) or ``verification_pending``."""
+        ``authenticated_before_it_ships`` (a seller's bag that passed our photo review and
+        is authenticated by LegitApp after a buyer pays, before it ships; E43, renamed in
+        E53 from ``checked_by_samwab``: we never say a bag is genuine ourselves) or
+        ``verification_pending``."""
         piece = listing.piece
         if piece.verification_status == VerificationStatus.VERIFIED:
             return "verified"
         if piece.authentication_basis == AuthenticationBasis.BUYER_AUTHENTICATED:
             return "buyer_authenticates"
         if piece.source == Source.CONSIGNED and listing.fulfilment == Fulfilment.FROM_HOME:
-            return "checked_by_samwab"
+            return "authenticated_before_it_ships"
         return "verification_pending"
 
 
