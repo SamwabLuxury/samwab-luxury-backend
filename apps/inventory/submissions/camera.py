@@ -63,8 +63,9 @@ from apps.users.accounts.models import User
 
 SESSION_LIFE = timedelta(minutes=30)
 ASLEEP_AFTER = timedelta(seconds=30)
-# Her phone counts down this long (the Figma's 0:08); our server allows for the network.
-POSE_SECONDS = 8
+# Her phone counts down this long; our server allows 10 seconds more for the upload
+# (build E54a: the Figma's 0:08 was too short to turn a bag round in the first live test).
+POSE_SECONDS = 20
 POSE_GRACE = timedelta(seconds=30)
 # Only when the session was last seen this long ago is "last seen" written again.
 SEEN_EVERY = timedelta(seconds=5)
@@ -273,7 +274,8 @@ def _first_slot(submission: SellSubmission) -> str:
 
 
 def _due_check(session: CaptureSession, *, ask: bool) -> CapturePoseCheck | None:
-    """The random check due now, if any (``ask``: start its countdown)."""
+    """The random check due now, if any (``ask``: start its countdown, and give a new pose
+    to one whose time ran out, so her phone moves on without a refused photo)."""
     check = (
         CapturePoseCheck.objects.select_for_update()
         .filter(session=session, status__in=(PoseCheckStatus.WAITING, PoseCheckStatus.ASKED))
@@ -281,6 +283,14 @@ def _due_check(session: CaptureSession, *, ask: bool) -> CapturePoseCheck | None
         .order_by("number")
         .first()
     )
+    if (
+        check is not None
+        and ask
+        and check.status == PoseCheckStatus.ASKED
+        and check.asked_at is not None
+        and timezone.now() - check.asked_at > POSE_GRACE
+    ):
+        _ask_again(session, check)
     if check is not None and ask and check.status == PoseCheckStatus.WAITING:
         check.status = PoseCheckStatus.ASKED
         check.asked_at = timezone.now()
