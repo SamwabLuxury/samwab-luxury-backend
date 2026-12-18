@@ -42,6 +42,9 @@ class QualityReason(models.TextChoices):
     REUSED_PHOTO = "reused_photo", "Used before"
     NOT_A_BAG = "not_a_bag", "Not a bag"
     WRONG_ANGLE = "wrong_angle", "Wrong angle"
+    # Build E54c: the session code on paper in her first live photo (the ML team's check).
+    CODE_NOT_VISIBLE = "code_not_visible", "Session code not visible"
+    CODE_WRONG = "code_wrong", "Another session's code"
     CHECK_FAILED = "check_failed", "Couldn't be checked"
 
 

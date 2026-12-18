@@ -478,17 +478,15 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
         if (services.needs_photo(submission, slot.shot) or slot.shot.code in again)
         and states[slot.shot.code] in ("missing", "retake")
     ]
-    any_retake = any(state == "retake" for state in states.values())
+    # Build E54c: a retake on an optional photo doesn't hold her up (the bag goes to the
+    # check without it); a needed one is already in ``missing``.
     checking = any(state == "checking" for state in states.values())
     return {
         "id": submission.pk,
         "status": submission.status,
         "slots": [slot_body(slot, again) for slot in found],
         "missing_slots": missing,
-        "ready_to_check": submission.status in OPEN_FOR_PHOTOS
-        and not missing
-        and not any_retake
-        and not checking,
+        "ready_to_check": submission.status in OPEN_FOR_PHOTOS and not missing and not checking,
         "identification": identification(submission),
         "outcome": review.outcome(submission),
         "authentication": authenticate_first.body(submission),

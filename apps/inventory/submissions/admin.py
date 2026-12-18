@@ -72,6 +72,7 @@ class SubmissionPhotoInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
         "quality_reason",
         "current",
         "live",
+        "session_code",
         "size",
         "created_at",
     )
@@ -107,6 +108,18 @@ class SubmissionPhotoInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
     def live(self, photo: SubmissionPhoto) -> str:
         """Build E54: the stamp of a live photo; an upload says so."""
         return photo.stamp or "Uploaded"
+
+    @admin.display(description="Session code on paper")
+    def session_code(self, photo: SubmissionPhoto) -> str:
+        """Build E54c: what the photo service read on the code photo, for staff to judge."""
+        metrics = photo.quality_metrics or {}
+        if "code_match" not in metrics:
+            return "–"
+        read = metrics.get("code_read") or "nothing readable"
+        sure = metrics.get("code_confidence")
+        how_sure = f", {round(float(sure) * 100)}% sure" if isinstance(sure, (int, float)) else ""
+        verdict = "matches" if metrics.get("code_match") else "doesn't match"
+        return f"Read “{read}”: {verdict}{how_sure}"
 
 
 class CaptureSessionInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
