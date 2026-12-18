@@ -167,8 +167,13 @@ def test_same_grade_sales_make_the_range(client: Client, service: FakeService) -
         "reasons": [],
         "market_asking": None,
     }
-    text = client.get(f"{SELL}{submission.pk}/status/").content.decode()
-    assert "auction.example" not in text and "8200" not in text
+    response = client.get(f"{SELL}{submission.pk}/status/")
+    text = response.content.decode()
+    # The outside sale's link and its price never reach her. Compare numbers, not text: a
+    # photo's random file name can contain "8200" (CI run #144, 18 Dec, build E54d).
+    assert "auction.example" not in text
+    assert 820000 not in _numbers(response.json())
+    assert "8,200" not in text
 
 
 def test_other_grades_are_moved_to_hers(client: Client, service: FakeService) -> None:
@@ -440,3 +445,16 @@ def test_the_review_page_confirms_the_grade(client: Client, service: FakeService
     assert done.status_code == 302
     found = PriceRecommendation.objects.get(submission=submission)
     assert (found.grade, found.typical_minor) == ("very_good", 700000)
+
+
+def _numbers(value: object) -> set[int]:
+    """Every whole number in a JSON body, however deep."""
+    if isinstance(value, bool):
+        return set()
+    if isinstance(value, int):
+        return {value}
+    if isinstance(value, dict):
+        return set().union(*(_numbers(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_numbers(item) for item in value))
+    return set()

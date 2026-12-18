@@ -2404,7 +2404,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E54c, optional photos never hold up the check, and the code photo is marked for the photo service.
+Last build: E54d, a pricing test that failed by chance now compares numbers, not text.
 
 ## Build history
 
@@ -2479,6 +2479,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E54d | 18 Dec 2026 | Test only: `test_same_grade_sales_make_the_range` looked for "8200" in the whole reply, and a photo's random file name can contain it (CI run #144); it now checks the reply's numbers. No migration |
 | E54c | 18 Dec 2026 | A retake on an optional photo no longer holds up the check (left out of identify, originality and staff review); the first live photo carries `is_code_photo: true`; new quality reasons `code_not_visible`, `code_wrong`; staff see the code the service read. Migration `submissions.0007_quality_code_reasons` (choices only) |
 | E54b | 18 Dec 2026 | Reconnect: `POST …/camera/reconnect/` gives the open session a new phone link (the live test's stuck phone); clearer messages for a used link or a replaced phone. No migration |
 | E54a | 18 Dec 2026 | Random checks: 20-second countdown (was 8; too short in the first live test), the server still allows 30 s; a check whose time ran out gets a new pose on her phone's next call. No migration |
