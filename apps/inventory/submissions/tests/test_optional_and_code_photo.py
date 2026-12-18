@@ -17,6 +17,7 @@ from apps.inventory.submissions.tests.helpers import (
     FakeService,
     draft,
     jpeg,
+    photo_ok,
     photo_retake,
     post_result,
     quality_result,
@@ -147,3 +148,34 @@ def test_staff_see_what_was_read_on_the_code_photo(client: Client, service: Fake
     photo.quality_metrics = {"code_read": None, "code_match": False, "code_confidence": 0.0}
     assert inline.session_code(photo) == "Read “nothing readable”: doesn't match, 0% sure"
     assert MlRun.objects.exists()
+
+
+def test_staff_see_when_the_code_reader_was_unavailable(
+    client: Client, service: FakeService
+) -> None:
+    """Build E57, the ML team (18 Dec): no ``code_*`` fields on a checked code photo means
+    the code couldn't be checked; staff should be told, not shown a dash."""
+    submission = draft()
+    key = paired(client, submission)
+    checks_after(2, 3)
+    shoot(key, "front")
+    shoot(key, "heat_stamp", (30, 60, 200))
+    front, stamp = (
+        SubmissionPhoto.objects.get(submission=submission, capture_shot__code=code)
+        for code in ("front", "heat_stamp")
+    )
+    inline = SubmissionPhotoInline(SubmissionPhoto, site)
+
+    assert inline.session_code(front) == "Checking…"
+    # Her answer leaves the three fields out (empty values are left out, not sent as null).
+    post_result(client, quality_result(str(run_for(front).pk), photo_ok(front.pk)))
+    front.refresh_from_db()
+    assert front.quality_metrics.get("code_match") is None
+    assert inline.session_code(front) == (
+        "Not checked: the code reader was unavailable. Look at the paper yourself."
+    )
+    assert inline.session_code(stamp) == "–"  # never asked of a photo without the code
+
+    # A missing code_read is read as null.
+    front.quality_metrics = {"code_match": False, "code_confidence": 0.1}
+    assert inline.session_code(front) == "Read “nothing readable”: doesn't match, 10% sure"
