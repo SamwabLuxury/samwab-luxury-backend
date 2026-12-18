@@ -80,6 +80,7 @@ NAVIGATION: list[dict[str, Any]] = [
             item("Offers", "handshake", "offers", "offer"),
             item("Conversations", "forum", "offers", "conversation"),
             item("Sell submissions", "add_a_photo", "submissions", "sellsubmission"),
+            item("Authenticate-first designs", "verified", "submissions", "authenticatefirstrule"),
         ],
     },
     {

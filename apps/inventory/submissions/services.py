@@ -464,6 +464,10 @@ def confirm_design(submission: SellSubmission, *, design: ProductModel, by: User
     submission.confirmed_product_model = design
     submission.save(update_fields=["confirmed_brand", "confirmed_product_model", "updated_at"])
     audit.record_saved(submission, before=before, by=by, exclude=("serial_code",))
+    # Build E55: the design's authenticate-first rule as it stands now.
+    from apps.inventory.submissions import authenticate_first
+
+    authenticate_first.copy_rule(submission)
     # Build E41: the originality check runs against the design she confirmed. A
     # second confirmation sends a new run; only the newest run's answer counts.
     review.start_originality(submission)

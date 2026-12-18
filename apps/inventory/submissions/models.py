@@ -20,6 +20,10 @@ from apps.inventory.catalog.models import (
     ProductModel,
 )
 from apps.inventory.submissions.enums import (
+    AuthenticateFirstMode,
+    AuthenticateFirstReason,
+    AuthenticationRoute,
+    FirstCheckStatus,
     PoseCheckStatus,
     QualityReason,
     QualityStatus,
@@ -84,6 +88,35 @@ class SellSubmission(BaseModel):
     )
     submitted_at = models.DateTimeField(null=True, blank=True)
     listed_at = models.DateTimeField(null=True, blank=True)
+
+    # ---------- authenticate first (build E55) ----------
+    authenticate_first_required = models.BooleanField(
+        default=False,
+        help_text="It must pass LegitApp before it is listed. Copied from its design's rule "
+        "when she confirms the design (later rule changes don't touch it), or set by staff.",
+    )
+    authenticate_first_reason = models.CharField(
+        max_length=12, choices=AuthenticateFirstReason.choices, default="", blank=True
+    )
+    authenticate_first_offered = models.BooleanField(
+        default=False, help_text="She may choose authenticate-first (S12): its design has a rule."
+    )
+    authenticate_first_note = models.TextField(
+        blank=True, help_text="Staff only: why our team marked it."
+    )
+    authentication_route = models.CharField(
+        max_length=20, choices=AuthenticationRoute.choices, default="", blank=True
+    )
+    first_check_status = models.CharField(
+        max_length=14, choices=FirstCheckStatus.choices, default="", blank=True
+    )
+    first_check_reference = models.CharField(
+        max_length=80, blank=True, help_text="LegitApp's case ID."
+    )
+    first_check_decided_at = models.DateTimeField(null=True, blank=True)
+    first_check_decided_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
     class Meta:
         db_table = "sell_submissions"
@@ -203,6 +236,8 @@ class SellEmailKind(models.TextChoices):
     PRICE_READY = "price_ready", "Specialist price ready"
     LISTED = "listed", "Bag is live"
     REVIEW_WAITING = "review_waiting", "Staff: a bag to review"
+    FIRST_CHECK_PASSED = "first_check_passed", "LegitApp authenticated it (build E55)"
+    FIRST_CHECK_FAILED = "first_check_failed", "It didn't pass LegitApp (build E55)"
 
 
 class SellEmail(BaseModel):
@@ -335,3 +370,33 @@ class CapturePoseCheck(BaseModel):
 
     def __str__(self) -> str:
         return f"Check {self.number}: {self.prompt}"
+
+
+class AuthenticateFirstRule(BaseModel):
+    """A design that is always authenticated before listing (``required``; the ML team's
+    list: the most copied models), or for which she may choose it (``offered``; S12 says
+    "Not available for this model yet" otherwise). Build E55. A change applies to bags
+    whose design is confirmed after it."""
+
+    product_model = models.OneToOneField(
+        "catalog.ProductModel", on_delete=models.PROTECT, related_name="authenticate_first"
+    )
+    mode = models.CharField(
+        max_length=10, choices=AuthenticateFirstMode.choices, default=AuthenticateFirstMode.REQUIRED
+    )
+    is_active = models.BooleanField(default=True)
+    note = models.CharField(max_length=200, blank=True, help_text="Why (staff only).")
+
+    class Meta:
+        db_table = "authenticate_first_rules"
+        ordering = ("product_model__brand__name", "product_model__name")
+        verbose_name = "authenticate-first design"
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(mode__in=AuthenticateFirstMode.values),
+                name="authenticate_first_rules_mode_known",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.product_model}: {self.get_mode_display()}"

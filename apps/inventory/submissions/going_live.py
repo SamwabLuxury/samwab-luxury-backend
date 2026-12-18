@@ -23,10 +23,15 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.inventory.catalog.enums import ConditionGrade, Department
-from apps.inventory.pieces.enums import MediaKind, Source
+from apps.inventory.pieces.enums import MediaKind, Source, VerificationStatus
 from apps.inventory.pieces.models import Media, Piece
-from apps.inventory.pieces.services import register_piece
-from apps.inventory.submissions.enums import QualityStatus, SubmissionStatus
+from apps.inventory.pieces.services import register_piece, set_verification
+from apps.inventory.submissions.enums import (
+    AuthenticationRoute,
+    FirstCheckStatus,
+    QualityStatus,
+    SubmissionStatus,
+)
 from apps.inventory.submissions.exceptions import (
     AgreementPointsMissingError,
     FloorAboveAskError,
@@ -114,6 +119,9 @@ def list_submission(
         raise NotReadyToListError()
     if floor_minor is not None and floor_minor > ask_minor:
         raise FloorAboveAskError()
+    from apps.inventory.submissions import authenticate_first
+
+    authenticate_first.check_can_list(found)  # build E55
     missing = [code for code in AGREEMENT_POINTS if code not in set(agreed)]
     if missing:
         raise AgreementPointsMissingError(
@@ -155,6 +163,18 @@ def list_submission(
         by=seller,
     )
     _copy_photos(found, piece)
+    if found.first_check_status == FirstCheckStatus.PASSED:
+        # Build E55: LegitApp authenticated it before listing; buyers see so.
+        Piece.objects.filter(pk=piece.pk).update(
+            checked_with="LegitApp", check_reference=found.first_check_reference
+        )
+        piece.refresh_from_db()
+        set_verification(
+            piece, to=VerificationStatus.VERIFIED, by=found.first_check_decided_by or seller
+        )
+    elif not found.authentication_route:
+        found.authentication_route = AuthenticationRoute.BEFORE_SHIPPING
+        found.save(update_fields=["authentication_route", "updated_at"])
 
     listing = Listing(
         piece=piece,

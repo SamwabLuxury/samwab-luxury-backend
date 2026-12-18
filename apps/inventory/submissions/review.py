@@ -291,6 +291,14 @@ def outcome(submission: SellSubmission) -> dict[str, Any] | None:
             "confirms it when a buyer pays.",
             "confidence_label": latest.confidence_label or None,
         }
+    if status == S.DECLINED and submission.first_check_status == "failed":
+        # Build E55: LegitApp's verdict on a bag authenticated first, not our check's.
+        return {
+            **body,
+            "decision": "declined",
+            "message": f"Your {name} didn’t pass LegitApp’s authentication, so we can’t list "
+            "it. If you think this is wrong, contact us.",
+        }
     if status == S.DECLINED:
         return {
             **body,

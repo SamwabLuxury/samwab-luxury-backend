@@ -16,8 +16,11 @@ ROLE_PERMISSIONS: Grants = {
         # Build E54: her live camera sessions and their random checks.
         "capturesession": ("view",),
         "captureposecheck": ("view",),
+        # Build E55: the designs authenticated before listing.
+        "authenticatefirstrule": ("view", "add", "change"),
     },
     roles.INTAKE_STAFF: {
+        "authenticatefirstrule": ("view",),
         "sellsubmission": ("view",),
         "submissionphoto": ("view",),
         "capturesession": ("view",),

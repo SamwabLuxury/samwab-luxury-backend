@@ -1728,6 +1728,21 @@ message). A failed or unreadable answer, or none within 3 minutes (job
 Then the seller gets one "passed" email with her range. Staff still override. The admin's
 "Seller prices" page shows where each range came from and the service's ranges.
 
+**Authenticate first (build E55; the Figma's S10.5, S12, S15).** LegitApp checks every
+bag we sell; the seller chooses when (`apps/inventory/submissions/authenticate_first.py`).
+Admin → Intake → "Authenticate-first designs" (`AuthenticateFirstRule`): `required` (the
+most copied designs, always first; the migration adds the ML team's starting list,
+Hermès Birkin/Kelly and Chanel Classic Flap designs found in the catalog) or `offered`.
+A bag copies its design's rule when she confirms the design. `/status/` has
+`authentication` {required, why (S10.5), offered, route, first_check}; `POST
+/api/v1/sell/submissions/{id}/authentication/` {route: `authenticate_first` |
+`before_shipping`} (409 `authenticate_first_required`, `authenticate_first_unavailable`,
+`authentication_route_locked`). There is no LegitApp connection: on the bag's admin page,
+"Record a step" (reviewers) requires it for one bag, records "Sent to LegitApp" with the
+case ID, then passed or didn't pass. Listing needs the pass (409
+`authentication_first_pending`); it then lists with `authenticated_by_legitapp`. A fail
+declines the bag. Each verdict is emailed to her and sent to the photo service.
+
 **The live camera (build E54; the Figma's S3.1-S4.4).** Sellers' photos are taken live
 in the browser on their phone (`apps/inventory/submissions/camera.py`). On her computer:
 `POST /api/v1/sell/submissions/{id}/camera/` starts a 30-minute session (a 4-character
@@ -2386,7 +2401,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E54, the live Samwab camera: sessions with a code, QR pairing, random checks and stamped photos.
+Last build: E55, authenticate first: the designs list, her choice, and LegitApp's verdict recorded by staff.
 
 ## Build history
 
@@ -2461,6 +2476,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E55 | 18 Dec 2026 | Authenticate first: the designs list (required/offered), her choice of route, staff steps with LegitApp's case ID and verdict, `authenticated_by_legitapp`, emails and outcomes; the accepted email's price sentence follows the price page. Migrations `submissions.0005_authenticate_first`, `0006_authenticate_first_emails` |
 | E54 | 17 Dec 2026 | The live camera: sessions (code, QR pairing, camera key), random pose checks, stamps, monitor and phone endpoints; `DJANGO_SELL_LIVE_CAMERA_ONLY`. Migration `submissions.0004_live_camera` |
 | E53 | 17 Dec 2026 | The ML team's price job (eBay asking prices or her model; `pending`, `prices_disagree`, `market_asking`; past sales when it fails or is late, job `settle_late_prices`; `DJANGO_ML_PRICE_JOBS`); buyers' label `authenticated_before_it_ships`; refund reason `failed_authentication`; LegitApp/Entrupy verdicts sent as outcomes. Migrations `pricing.0004`, `orders.0013` |
 

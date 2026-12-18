@@ -44,6 +44,8 @@ def test_accepted_with_a_price_range(client: Client, service: FakeService, commi
     text = bodies(message)
     assert "passed our pre-check" in text
     assert "$7,000.00" in text and "Set your price" in text
+    # Build E55: the price page's own sentence (here past sales), never a fixed one.
+    assert "Based on 3 sales of the Chanel Classic Flap in Excellent condition" in text
     assert "http://localhost:3000/sell" in text or "/sell" in text
     for secret in ("score", "0.9", "evidence", "auction.example"):
         assert secret not in text
