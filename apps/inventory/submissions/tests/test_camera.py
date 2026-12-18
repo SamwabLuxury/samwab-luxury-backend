@@ -196,6 +196,87 @@ def test_a_phone_that_stops_asking_shows_as_asleep(client: Client, service: Fake
     assert monitor(client, submission)["state"] == "connected"
 
 
+# ---------- reconnecting (build E54b) ----------
+
+
+def reconnect(client: Client, submission: SellSubmission) -> Any:
+    client.force_login(submission.seller)
+    return client.post(f"{SELL}{submission.pk}/camera/reconnect/")
+
+
+def test_a_phone_that_went_to_sleep_reconnects_to_the_same_session(
+    client: Client, service: FakeService, settings: Any
+) -> None:
+    """The first live test (18 Dec): her phone left the camera, and nothing could bring it back."""
+    settings.FRONTEND_URL = "https://samwabluxury.com"
+    submission = draft()
+    old_key = paired(client, submission)
+    checks_after(2, 3)
+    assert shoot(old_key, "front").status_code == 201
+    session = CaptureSession.objects.get()
+    CaptureSession.objects.filter(pk=session.pk).update(
+        last_seen_at=timezone.now() - timedelta(minutes=2)
+    )
+    assert monitor(client, submission)["state"] == "asleep"
+
+    response = reconnect(client, submission)
+
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["pair_url"] == f"https://samwabluxury.com/sell/camera/{body['pair_token']}"
+    assert (body["state"], body["code"], body["photos_taken"]) == ("waiting", session.code, 1)
+    assert CaptureSession.objects.count() == 1  # the same session goes on
+    assert phone(old_key).status_code == 403  # the old phone is no longer the camera
+    assert phone(old_key).json()["code"] == "camera_key_invalid"
+
+    again = pair(body["pair_token"])
+    assert again.status_code == 200, again.json()
+    new_key = again.json()["camera_key"]
+    view = phone(new_key).json()
+    assert (view["code"], view["code_photo_taken"], view["photos_taken"]) == (
+        session.code,
+        True,
+        1,
+    )
+    second = shoot(new_key, "heat_stamp", (30, 60, 200))
+    assert second.status_code == 201, second.json()  # no code photo again
+    assert monitor(client, submission)["state"] == "connected"
+    assert AuditEvent.objects.filter(action__endswith="camera_reconnect_link").count() == 1
+
+
+def test_reconnecting_gives_a_new_link_each_time_and_the_old_one_stops(
+    client: Client, service: FakeService
+) -> None:
+    submission = draft()
+    first = start(client, submission)["pair_token"]
+    second = reconnect(client, submission).json()["pair_token"]
+    assert second != first
+    assert pair(first).json()["code"] == "camera_link_invalid"
+    assert pair(second).status_code == 200
+
+
+def test_nothing_to_reconnect_without_an_open_session(client: Client, service: FakeService) -> None:
+    submission = draft()
+    assert reconnect(client, submission).json()["code"] == "camera_session_not_open"
+    start(client, submission)
+    client.post(f"{SELL}{submission.pk}/camera/end/")
+    response = reconnect(client, submission)
+    assert (response.status_code, response.json()["code"]) == (409, "camera_session_not_open")
+
+    start(client, submission)
+    CaptureSession.objects.filter(ended_at__isnull=True).update(
+        expires_at=timezone.now() - timedelta(seconds=1)
+    )
+    assert reconnect(client, submission).json()["code"] == "camera_session_not_open"
+
+
+def test_only_she_can_reconnect_her_bag(client: Client, service: FakeService) -> None:
+    submission = draft()
+    start(client, submission)
+    client.force_login(seller("someone@example.com"))
+    assert client.post(f"{SELL}{submission.pk}/camera/reconnect/").status_code == 404
+
+
 def test_without_a_valid_key_the_phone_can_do_nothing(service: FakeService) -> None:
     for key in ("", "wrong"):
         response = phone(key)

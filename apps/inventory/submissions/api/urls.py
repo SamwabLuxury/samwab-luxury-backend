@@ -18,6 +18,11 @@ urlpatterns = [
     # Build E54: the live camera.
     path("sell/submissions/<str:id>/camera/", camera.CameraView.as_view(), name="camera"),
     path(
+        "sell/submissions/<str:id>/camera/reconnect/",
+        camera.CameraReconnectView.as_view(),
+        name="camera_reconnect",
+    ),
+    path(
         "sell/submissions/<str:id>/camera/end/",
         camera.CameraEndView.as_view(),
         name="camera_end",

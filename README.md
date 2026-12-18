@@ -1748,7 +1748,10 @@ in the browser on their phone (`apps/inventory/submissions/camera.py`). On her c
 `POST /api/v1/sell/submissions/{id}/camera/` starts a 30-minute session (a 4-character
 code, `pair_url` for the QR code, two random pose checks chosen by the server) and ends
 any open one; `GET` is the monitor (`state` none/waiting/connected/asleep/ended/expired,
-time left, photos taken, the latest photo with its stamp, the checks' progress); `…/camera/end/`.
+time left, photos taken, the latest photo with its stamp, the checks' progress); `…/camera/end/`;
+`POST …/camera/reconnect/` (build E54b: a new `pair_url`/`pair_token` for the open session when her
+phone went to sleep or left the page; code, time, photos and checks stay; the old phone's key stops
+working; 409 `camera_session_not_open`).
 On her phone, no sign-in: `POST /api/v1/sell/camera/pair/` trades the QR link's one-time
 token for the phone's camera key (`X-Camera-Key`; only hashes are stored); `GET
 /api/v1/sell/camera/` (read every few seconds: it keeps her computer "connected") gives
@@ -2401,7 +2404,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E54a, random checks get 20 seconds, and a missed one gets a new pose by itself.
+Last build: E54b, a phone can reconnect to an open camera session.
 
 ## Build history
 
@@ -2476,6 +2479,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E54b | 18 Dec 2026 | Reconnect: `POST …/camera/reconnect/` gives the open session a new phone link (the live test's stuck phone); clearer messages for a used link or a replaced phone. No migration |
 | E54a | 18 Dec 2026 | Random checks: 20-second countdown (was 8; too short in the first live test), the server still allows 30 s; a check whose time ran out gets a new pose on her phone's next call. No migration |
 | E55 | 18 Dec 2026 | Authenticate first: the designs list (required/offered), her choice of route, staff steps with LegitApp's case ID and verdict, `authenticated_by_legitapp`, emails and outcomes; the accepted email's price sentence follows the price page. Migrations `submissions.0005_authenticate_first`, `0006_authenticate_first_emails` |
 | E54 | 17 Dec 2026 | The live camera: sessions (code, QR pairing, camera key), random pose checks, stamps, monitor and phone endpoints; `DJANGO_SELL_LIVE_CAMERA_ONLY`. Migration `submissions.0004_live_camera` |
