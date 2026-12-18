@@ -1,0 +1,11 @@
+{% extends "account/email/base_message.html" %}
+{% block preheader %}{{ device }}, {{ when }}. Was this you?{% endblock %}
+{% block title %}New sign-in to your Samwab account{% endblock %}
+{% block heading %}A new sign-in to your account.{% endblock %}
+{% block content %}
+Your Samwab account was just signed in on a device it hasn't used before:<br><br>
+<strong style="color:#2b1712;">{{ device }}</strong><br>
+{{ when }}<br><br>
+<strong style="color:#2b1712;">Was this you?</strong> Then there's nothing to do. Being signed in on your phone and your computer at the same time is fine.<br><br>
+If it wasn't you, change your password now and sign out the other devices. Then turn on two-step sign-in there, or contact our concierge on WhatsApp.
+{% endblock %}
