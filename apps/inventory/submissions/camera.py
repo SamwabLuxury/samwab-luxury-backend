@@ -45,6 +45,7 @@ from apps.inventory.submissions.exceptions import (
     CameraAlreadyPairedError,
     CameraKeyInvalidError,
     CameraLinkInvalidError,
+    CameraSessionNotOpenError,
     CameraSessionOverError,
     CodePhotoFirstError,
     PoseCheckDueError,
@@ -128,6 +129,41 @@ def start(submission: SellSubmission, *, by: User) -> tuple[CaptureSession, str]
             after_photos=after_photos,
         )
     audit.record("camera_session_started", locked, by=by, changes={"session": str(session.pk)})
+    return session, token
+
+
+@transaction.atomic
+def reconnect(submission: SellSubmission, *, by: User) -> tuple[CaptureSession, str]:
+    """A new link for her open session, so a phone can be the camera again (build E54b).
+
+    The same session goes on: its code, time, photos and random checks stay, and so does the
+    code photo. Any phone that was the camera stops being it (its key no longer works), so one
+    phone is the camera at a time. Returns the session and the new raw pairing token.
+    """
+    locked = SellSubmission.objects.select_for_update().get(pk=submission.pk)
+    submissions._require_open(locked)
+    session = (
+        CaptureSession.objects.select_for_update()
+        .filter(submission=locked, ended_at__isnull=True)
+        .first()
+    )
+    if session is None or state(session) in ("ended", "expired"):
+        raise CameraSessionNotOpenError()
+    token = secrets.token_urlsafe(24)
+    session.pair_token_hash = _hash(token)
+    session.camera_key_hash = ""
+    session.paired_at = None
+    session.last_seen_at = None
+    session.save(
+        update_fields=[
+            "pair_token_hash",
+            "camera_key_hash",
+            "paired_at",
+            "last_seen_at",
+            "updated_at",
+        ]
+    )
+    audit.record("camera_reconnect_link", locked, by=by, changes={"session": str(session.pk)})
     return session, token
 
 

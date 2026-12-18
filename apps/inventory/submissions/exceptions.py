@@ -102,9 +102,14 @@ class CameraLinkInvalidError(NotFoundError):
 class CameraAlreadyPairedError(ConflictError):
     code = "camera_already_paired"
     message = (
-        "Another phone is already the camera for this session. To use this phone, end the "
-        "session on your computer and start a new one."
+        "This link has already been used. Open the camera again from your bag's photos page, "
+        "or tap “Reconnect my phone” on your computer."
     )
+
+
+class CameraSessionNotOpenError(ConflictError):
+    code = "camera_session_not_open"
+    message = "There's no camera session open for this bag. Start a new one."
 
 
 class CameraSessionOverError(AppError):
@@ -115,7 +120,10 @@ class CameraSessionOverError(AppError):
 
 class CameraKeyInvalidError(PermissionDeniedError):
     code = "camera_key_invalid"
-    message = "This phone isn't the camera for a session any more. Scan the code again."
+    message = (
+        "This phone isn't the camera any more: the session was reconnected or ended. Open "
+        "the camera again from your bag's photos page."
+    )
 
 
 class CodePhotoFirstError(ConflictError):

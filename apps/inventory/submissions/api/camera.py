@@ -229,6 +229,32 @@ class CameraView(APIView):
         return Response(body, status=status.HTTP_201_CREATED)
 
 
+class CameraReconnectView(APIView):
+    @extend_schema(
+        summary="Reconnect a phone to my open camera session",
+        description="Build E54b. A new `pair_url` and `pair_token` for the open session, for "
+        "when her phone went to sleep, closed the page or she wants another phone. The code, "
+        "time left, photos and random checks stay. The phone that was the camera stops being "
+        "it (403 `camera_key_invalid`). Answers the monitor (state `waiting`). 409 "
+        "`camera_session_not_open` when no session is open; 409 `submission_locked` once the "
+        "check has started.",
+        operation_id="sell_camera_reconnect",
+        tags=TAG,
+        request=None,
+        responses=StartedSerializer,
+    )
+    def post(self, request: Request, id: str) -> Response:
+        submission = _mine(request, id)
+        session, token = camera.reconnect(submission, by=_user(request))
+        return Response(
+            {
+                **monitor_body(submission, session),
+                "pair_url": camera.pair_url(token),
+                "pair_token": token,
+            }
+        )
+
+
 class CameraEndView(APIView):
     @extend_schema(
         summary="End my camera session",
