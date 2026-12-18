@@ -1752,7 +1752,7 @@ time left, photos taken, the latest photo with its stamp, the checks' progress);
 On her phone, no sign-in: `POST /api/v1/sell/camera/pair/` trades the QR link's one-time
 token for the phone's camera key (`X-Camera-Key`; only hashes are stored); `GET
 /api/v1/sell/camera/` (read every few seconds: it keeps her computer "connected") gives
-the slots and any random check due (8-second countdown, 30 s allowed; late → a new pose);
+the slots and any random check due (20-second countdown, 30 s allowed for the upload; when the 30 s pass, her phone's next call brings a new pose, and a late photo gets 409 `pose_check_missed`);
 `POST …/camera/photos/` (the first photo of a session is the first slot, with the code
 on paper; a due check comes first) and `POST …/camera/checks/`. Each photo keeps the code
 and our server's time as its `stamp` ("7K4Q · 12 DEC 14:07 · SAMWAB CAMERA", Chicago);
@@ -2401,7 +2401,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E55, authenticate first: the designs list, her choice, and LegitApp's verdict recorded by staff.
+Last build: E54a, random checks get 20 seconds, and a missed one gets a new pose by itself.
 
 ## Build history
 
@@ -2476,6 +2476,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E54a | 18 Dec 2026 | Random checks: 20-second countdown (was 8; too short in the first live test), the server still allows 30 s; a check whose time ran out gets a new pose on her phone's next call. No migration |
 | E55 | 18 Dec 2026 | Authenticate first: the designs list (required/offered), her choice of route, staff steps with LegitApp's case ID and verdict, `authenticated_by_legitapp`, emails and outcomes; the accepted email's price sentence follows the price page. Migrations `submissions.0005_authenticate_first`, `0006_authenticate_first_emails` |
 | E54 | 17 Dec 2026 | The live camera: sessions (code, QR pairing, camera key), random pose checks, stamps, monitor and phone endpoints; `DJANGO_SELL_LIVE_CAMERA_ONLY`. Migration `submissions.0004_live_camera` |
 | E53 | 17 Dec 2026 | The ML team's price job (eBay asking prices or her model; `pending`, `prices_disagree`, `market_asking`; past sales when it fails or is late, job `settle_late_prices`; `DJANGO_ML_PRICE_JOBS`); buyers' label `authenticated_before_it_ships`; refund reason `failed_authentication`; LegitApp/Entrupy verdicts sent as outcomes. Migrations `pricing.0004`, `orders.0013` |

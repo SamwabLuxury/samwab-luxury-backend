@@ -254,7 +254,7 @@ def test_a_random_check_comes_before_the_next_photo(client: Client, service: Fak
     shoot(key, "front")
 
     check = phone(key).json()["check"]
-    assert check is not None and check["number"] == 1 and check["seconds"] == 8
+    assert check is not None and check["number"] == 1 and check["seconds"] == 20
     assert check["prompt"] == CapturePoseCheck.objects.get(number=1).prompt
     blocked = shoot(key, "heat_stamp")
     assert (blocked.status_code, blocked.json()["code"]) == (409, "pose_check_due")
@@ -293,6 +293,36 @@ def test_a_late_check_is_asked_again_with_a_new_pose(client: Client, service: Fa
     assert after.pose != CapturePoseCheck.objects.get(number=2).pose
     assert phone(key).json()["check"]["prompt"] == after.prompt  # asked again now
     assert pose(key).status_code == 201
+
+
+def test_a_check_whose_time_ran_out_gets_a_new_pose_on_her_phone(
+    client: Client, service: FakeService
+) -> None:
+    """Build E54a: she needn't tap and be refused; the phone's next call brings a new pose."""
+    submission = draft()
+    key = paired(client, submission)
+    checks_after(1, 3)
+    shoot(key, "front")
+    asked = phone(key).json()["check"]
+    assert asked["seconds"] == 20
+    before = CapturePoseCheck.objects.get(number=1)
+
+    # Still inside the server's 30 seconds: the same check, the same countdown.
+    CapturePoseCheck.objects.filter(pk=before.pk).update(
+        asked_at=timezone.now() - camera.POSE_GRACE + timedelta(seconds=2)
+    )
+    assert phone(key).json()["check"]["prompt"] == before.prompt
+
+    CapturePoseCheck.objects.filter(pk=before.pk).update(
+        asked_at=timezone.now() - camera.POSE_GRACE - timedelta(seconds=1)
+    )
+    fresh = phone(key).json()["check"]
+
+    after = CapturePoseCheck.objects.get(number=1)
+    assert (after.status, after.missed) == ("asked", 1)
+    assert after.pose != before.pose and fresh["prompt"] == after.prompt
+    assert fresh["number"] == 1 and fresh["asked_at"] != asked["asked_at"]
+    assert pose(key).status_code == 201  # her new countdown has just started
 
 
 def test_no_check_photo_unless_one_is_asked(client: Client, service: FakeService) -> None:
