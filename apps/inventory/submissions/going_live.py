@@ -122,6 +122,9 @@ def list_submission(
     from apps.inventory.submissions import authenticate_first
 
     authenticate_first.check_can_list(found)  # build E55
+    from apps.money.payments import payout_setup
+
+    payout_setup.check_can_list(found.seller)  # build E58: S13, when required
     missing = [code for code in AGREEMENT_POINTS if code not in set(agreed)]
     if missing:
         raise AgreementPointsMissingError(

@@ -252,3 +252,38 @@ def test_staff_still_cant_list_consigned_pieces(
     staff_listing = Listing(piece=piece, fulfilment=Fulfilment.FROM_VAULT, ask_minor=100)
     with pytest.raises(ValidationError):
         staff_listing.full_clean(validate_constraints=False)
+
+
+def test_with_payouts_required_she_lists_only_once_both_are_set_up(
+    client: Client, service: FakeService, agreement: Any, settings: Any
+) -> None:
+    """Build E58: S13 before listing, when ``SELL_PAYOUTS_REQUIRED`` is on."""
+    from apps.money.payments import payout_setup
+    from apps.money.payments.models import PayoutSetup
+    from apps.money.payments.providers import fake_provider
+
+    settings.SELL_PAYOUTS_REQUIRED = True
+    submission = accepted(client)
+
+    refused = list_it(client, submission)
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "payouts_not_set_up"
+    submission.refresh_from_db()
+    assert submission.status == SubmissionStatus.ACCEPTED
+
+    stripe = fake_provider()
+    payout_setup.payout_account_link(submission.seller, return_to="/sell")
+    payout_setup.start_card(submission.seller)
+    setup = PayoutSetup.objects.get(user=submission.seller)
+    stripe.finish_payout_account(setup.stripe_account_id)
+    stripe.finish_card_setup(setup.card_setup_id)
+
+    listed = list_it(client, submission, key="list-2")
+    assert listed.status_code == 200, listed.content
+
+
+def test_without_the_switch_payouts_are_not_needed_yet(
+    client: Client, service: FakeService, agreement: Any
+) -> None:
+    assert list_it(client, accepted(client)).status_code == 200

@@ -100,3 +100,41 @@ class Refund(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.provider_refund_id} · {self.reason}"
+
+
+class PayoutSetup(BaseModel):
+    """Where a seller is paid and the card kept for the failed-sale fee (S13, build E58).
+
+    Her bank details and card stay at Stripe: here only Stripe's ids, the bank's name and
+    last four, the card's network and last four, and what Stripe last said. Stripe's
+    answer is read again whenever she looks, so this row never decides on its own.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payout_setup"
+    )
+    # The payout account (a Stripe connected account, Express).
+    stripe_account_id = models.CharField(max_length=255, blank=True, db_index=True)
+    details_submitted = models.BooleanField(default=False)
+    payouts_enabled = models.BooleanField(default=False)
+    requirements_due = models.JSONField(
+        default=list, blank=True, help_text="What Stripe still asks her for (its field names)."
+    )
+    disabled_reason = models.CharField(max_length=100, blank=True)
+    bank_name = models.CharField(max_length=100, blank=True)
+    bank_last4 = models.CharField(max_length=4, blank=True)
+    payout_currency = models.CharField(max_length=3, blank=True)
+    account_checked_at = models.DateTimeField(null=True, blank=True)
+    # The card on file: charged only for the failed-sale fee.
+    stripe_customer_id = models.CharField(max_length=255, blank=True)
+    card_setup_id = models.CharField(max_length=255, blank=True, db_index=True)
+    card_payment_method_id = models.CharField(max_length=255, blank=True)
+    card_brand = models.CharField(max_length=40, blank=True)
+    card_last4 = models.CharField(max_length=4, blank=True)
+    card_saved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "payout_setups"
+
+    def __str__(self) -> str:
+        return f"Payout setup of {self.user_id}"

@@ -18,8 +18,10 @@ from apps.money.payments.exceptions import (
     WebhookSignatureError,
 )
 from apps.money.payments.providers.base import (
+    ProviderCardSetup,
     ProviderEvent,
     ProviderPayment,
+    ProviderPayoutAccount,
     ProviderRefund,
     TaxAddress,
     TaxQuote,
@@ -93,6 +95,44 @@ def _where_taxed(breakdown: list[dict[str, Any]]) -> tuple[str, Decimal | None]:
         Decimal(0),
     )
     return region, rate
+
+
+def _payout_account(account: Any) -> ProviderPayoutAccount:
+    data = account.to_dict() if hasattr(account, "to_dict") else dict(account)
+    requirements = data.get("requirements") or {}
+    banks = [
+        item
+        for item in ((data.get("external_accounts") or {}).get("data") or [])
+        if item.get("object") == "bank_account"
+    ]
+    bank = next((item for item in banks if item.get("default_for_currency")), None) or (
+        banks[0] if banks else {}
+    )
+    return ProviderPayoutAccount(
+        id=str(data.get("id") or ""),
+        details_submitted=bool(data.get("details_submitted")),
+        payouts_enabled=bool(data.get("payouts_enabled")),
+        currently_due=tuple(str(item) for item in requirements.get("currently_due") or ()),
+        disabled_reason=str(requirements.get("disabled_reason") or ""),
+        bank_name=str(bank.get("bank_name") or ""),
+        bank_last4=str(bank.get("last4") or ""),
+        currency=str(bank.get("currency") or data.get("default_currency") or "").upper(),
+    )
+
+
+def _card_setup(setup: Any) -> ProviderCardSetup:
+    data = setup.to_dict() if hasattr(setup, "to_dict") else dict(setup)
+    method = data.get("payment_method")
+    card = (method.get("card") or {}) if isinstance(method, dict) else {}
+    brand = str(card.get("brand") or "")
+    return ProviderCardSetup(
+        id=str(data.get("id") or ""),
+        status=str(data.get("status") or ""),
+        client_secret=str(data.get("client_secret") or ""),
+        payment_method=str(method.get("id") if isinstance(method, dict) else method or ""),
+        card_brand=CARD_BRANDS.get(brand, brand.replace("_", " ").capitalize()),
+        card_last4=str(card.get("last4") or ""),
+    )
 
 
 class StripeProvider:
@@ -248,6 +288,99 @@ class StripeProvider:
             )
             raise PaymentProviderError() from failure
         return _refund(refund)
+
+    # ---------- sellers' payouts and card on file (build E58) ----------
+
+    def _connect(self, what: str, request: Any) -> Any:
+        try:
+            return request()
+        except stripe.StripeError as failure:
+            logger.warning(
+                "stripe %s failed: %s (request %s)", what, failure.code, failure.request_id
+            )
+            raise PaymentProviderError() from failure
+
+    def create_payout_account(
+        self, *, email: str, reference: str, idempotency_key: str
+    ) -> ProviderPayoutAccount:
+        # A connected account that Samwab is responsible for (fees and losses), with
+        # Stripe's Express dashboard for her; Stripe collects her details and bank.
+        params: Any = {
+            "country": "US",
+            "email": email,
+            "business_type": "individual",
+            "default_currency": "usd",
+            "controller": {
+                "fees": {"payer": "application"},
+                "losses": {"payments": "application"},
+                "stripe_dashboard": {"type": "express"},
+            },
+            "capabilities": {"transfers": {"requested": True}},
+            "business_profile": {
+                "product_description": "Sells pre-owned luxury bags through Samwab Luxury",
+            },
+            "metadata": {"reference": reference},
+        }
+        account = self._connect(
+            "account create",
+            lambda: self._client.v1.accounts.create(
+                params, options={"idempotency_key": idempotency_key}
+            ),
+        )
+        return _payout_account(account)
+
+    def payout_account_link(self, account_id: str, *, return_url: str, refresh_url: str) -> str:
+        params: Any = {
+            "account": account_id,
+            "type": "account_onboarding",
+            "return_url": return_url,
+            "refresh_url": refresh_url,
+            "collection_options": {"fields": "currently_due"},
+        }
+        link = self._connect("account link", lambda: self._client.v1.account_links.create(params))
+        return str(link.url)
+
+    def get_payout_account(self, account_id: str) -> ProviderPayoutAccount:
+        account = self._connect(
+            "account read", lambda: self._client.v1.accounts.retrieve(account_id)
+        )
+        return _payout_account(account)
+
+    def create_customer(self, *, email: str, reference: str, idempotency_key: str) -> str:
+        params: Any = {"email": email, "metadata": {"reference": reference}}
+        customer = self._connect(
+            "customer create",
+            lambda: self._client.v1.customers.create(
+                params, options={"idempotency_key": idempotency_key}
+            ),
+        )
+        return str(customer.id)
+
+    def start_card_setup(
+        self, customer_id: str, *, reference: str, idempotency_key: str
+    ) -> ProviderCardSetup:
+        params: Any = {
+            "customer": customer_id,
+            "usage": "off_session",
+            "payment_method_types": ["card"],
+            "metadata": {"reference": reference},
+        }
+        setup = self._connect(
+            "setup create",
+            lambda: self._client.v1.setup_intents.create(
+                params, options={"idempotency_key": idempotency_key}
+            ),
+        )
+        return _card_setup(setup)
+
+    def get_card_setup(self, setup_id: str) -> ProviderCardSetup:
+        setup = self._connect(
+            "setup read",
+            lambda: self._client.v1.setup_intents.retrieve(
+                setup_id, {"expand": ["payment_method"]}
+            ),
+        )
+        return _card_setup(setup)
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         if not self._webhook_secret:

@@ -2273,6 +2273,16 @@ Branches). Render builds and starts the new version a few minutes later.
 secret (`whsec_...`) and put it in Render as `STRIPE_WEBHOOK_SECRET`. The live site
 refuses to start without both Stripe values.
 
+**Sellers' payouts (build E58, S13).** Once, in the Stripe sandbox: **Connect** → **Get
+started** (platform in the United States; sellers are individuals). Sellers then get a
+connected account (Express, US, paid in USD) and type their bank details on Stripe's own
+form; Samwab keeps only Stripe's ids, the bank's name and last four, and the card's
+network and last four. Add `setup_intent.succeeded` and `setup_intent.setup_failed` to
+the webhook above (the card for the failed-sale fee). The payout account's state is read
+from Stripe whenever the seller looks, so no Connect webhook is needed. Try it with
+Stripe's test bank (routing `110000000`, account `000123456789`) and the card
+`4242 4242 4242 4242`, then turn on `DJANGO_SELL_PAYOUTS_REQUIRED`.
+
 Render sets `RENDER_EXTERNAL_HOSTNAME` itself (for example
 `samwab-luxury-backnd.onrender.com`); the app accepts that address and trusts it
 for forms. Add a custom domain with `DJANGO_ALLOWED_HOSTS` and
@@ -2390,6 +2400,7 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_ML_CALLBACK_URL` | with the above | This backend's own address: `https://api.samwabluxury.com/webhooks/ml/`; the host must be on the service's allow list |
 | `DJANGO_ML_EMBEDDING_DIMENSIONS` | optional | The embedder's vector length (build E40). Default 768; other lengths are not stored |
 | `DJANGO_SELL_LIVE_CAMERA_ONLY` | optional | `false` (default): sellers may still upload photos. `true`: photos only from the live camera, and the check needs a finished camera session (build E54). Turn on once the camera screens are live |
+| `DJANGO_SELL_PAYOUTS_REQUIRED` | optional | `false` (default): a seller can list without payouts. `true`: listing needs her Stripe payout account able to receive money and her card on file (409 `payouts_not_set_up`; build E58). Turn on after trying payouts in the Stripe sandbox |
 | `DJANGO_SIGN_IN_ALERTS` | optional | `true` (default): email her when her account signs in on a device it hasn't used in 180 days (build E56). `false` turns the emails off |
 | `DJANGO_ML_PRICE_JOBS` | optional | `true` (default): accepted bags are priced by the photo service's price job, past sales as fallback (build E53). `false`: past sales only |
 | `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
@@ -2480,6 +2491,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E58 | 19 Dec 2026 | S13 payouts: `GET /api/v1/sell/payouts/`, `POST …/account-link/` (Stripe Connect Express, US, USD; her bank details only on Stripe's form), `POST …/card/` and `…/card/done/` (card for the failed-sale fee, SetupIntent); webhooks `setup_intent.*`, `account.updated`; listing gated by `DJANGO_SELL_PAYOUTS_REQUIRED` (default off). Migration `payments.0005_payout_setups` |
 | E57 | 18 Dec 2026 | Admin "Session code on paper": "Checking…" while the code photo is checked, and "Not checked: the code reader was unavailable…" when the ML answer has no `code_*` fields (the ML team's note, 18 Dec); a missing `code_read` reads as nothing readable. No migration |
 | E56 | 18 Dec 2026 | New-sign-in alert: "New sign-in to your Samwab account" (device as browser + system, Chicago time, button to Sign-in and security) when the account signs in on a device not used in 180 days; nothing on her first sign-in; `DJANGO_SIGN_IN_ALERTS` (default on). No migration |
 | E54d | 18 Dec 2026 | Test only: `test_same_grade_sales_make_the_range` looked for "8200" in the whole reply, and a photo's random file name can contain it (CI run #144); it now checks the reply's numbers. No migration |

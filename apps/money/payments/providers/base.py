@@ -66,6 +66,38 @@ class TaxQuote:
 
 
 @dataclass(frozen=True)
+class ProviderPayoutAccount:
+    """A seller's payout account at the provider (Stripe Connect, build E58).
+
+    ``details_submitted``: she finished the provider's form. ``payouts_enabled``: the
+    provider can send her money. ``currently_due`` lists what the provider still wants
+    from her (empty when nothing). The bank appears only as its name and last four.
+    """
+
+    id: str
+    details_submitted: bool
+    payouts_enabled: bool
+    currently_due: tuple[str, ...] = ()
+    disabled_reason: str = ""
+    bank_name: str = ""
+    bank_last4: str = ""
+    currency: str = ""
+
+
+@dataclass(frozen=True)
+class ProviderCardSetup:
+    """Saving a card for later (a Stripe SetupIntent, build E58). The card shows only
+    as its network and last four, once saved (``status == "succeeded"``)."""
+
+    id: str
+    status: str
+    client_secret: str = field(repr=False)  # the browser needs it; never log it
+    payment_method: str = ""
+    card_brand: str = ""
+    card_last4: str = ""
+
+
+@dataclass(frozen=True)
 class ProviderEvent:
     """A webhook event that passed the provider's signature check."""
 
@@ -118,6 +150,33 @@ class PaymentProvider(Protocol):
     def get_refund(self, refund_id: str) -> ProviderRefund:
         """The refund's current state (build E33)."""
         ...
+
+    # ---------- sellers' payouts and card on file (build E58) ----------
+
+    def create_payout_account(
+        self, *, email: str, reference: str, idempotency_key: str
+    ) -> ProviderPayoutAccount:
+        """A payout account for one seller in the US, paid in USD."""
+        ...
+
+    def payout_account_link(self, account_id: str, *, return_url: str, refresh_url: str) -> str:
+        """A one-time address of the provider's own form, where she enters her bank
+        details. They never pass through Samwab."""
+        ...
+
+    def get_payout_account(self, account_id: str) -> ProviderPayoutAccount: ...
+
+    def create_customer(self, *, email: str, reference: str, idempotency_key: str) -> str:
+        """A customer at the provider, to keep her card on; returns its id."""
+        ...
+
+    def start_card_setup(
+        self, customer_id: str, *, reference: str, idempotency_key: str
+    ) -> ProviderCardSetup:
+        """Start saving a card she confirms in the browser, to charge later without her."""
+        ...
+
+    def get_card_setup(self, setup_id: str) -> ProviderCardSetup: ...
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         """Check the signature on the raw body and return the event, or raise
