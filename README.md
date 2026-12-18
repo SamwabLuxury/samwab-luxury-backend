@@ -2390,6 +2390,7 @@ Servers use `configurations.settings.production` (or `staging`).
 | `DJANGO_ML_CALLBACK_URL` | with the above | This backend's own address: `https://api.samwabluxury.com/webhooks/ml/`; the host must be on the service's allow list |
 | `DJANGO_ML_EMBEDDING_DIMENSIONS` | optional | The embedder's vector length (build E40). Default 768; other lengths are not stored |
 | `DJANGO_SELL_LIVE_CAMERA_ONLY` | optional | `false` (default): sellers may still upload photos. `true`: photos only from the live camera, and the check needs a finished camera session (build E54). Turn on once the camera screens are live |
+| `DJANGO_SIGN_IN_ALERTS` | optional | `true` (default): email her when her account signs in on a device it hasn't used in 180 days (build E56). `false` turns the emails off |
 | `DJANGO_ML_PRICE_JOBS` | optional | `true` (default): accepted bags are priced by the photo service's price job, past sales as fallback (build E53). `false`: past sales only |
 | `DJANGO_PROXY_SECRET` | optional, secret | Shared with the shop's Cloudflare Worker, which then sends each visitor's address (`X-Samwab-Proxy-Secret`, `X-Samwab-Client-IP`). Empty: that header is ignored |
 | `DJANGO_DEFAULT_FROM_EMAIL` | staging, production | Sender of every email, such as `Samwab <no-reply@samwabluxury.com>`. Must be on the domain verified in Resend |
@@ -2404,7 +2405,7 @@ On your own machine, only `DJANGO_SECRET_KEY` is needed.
 The README is updated in every build.
 
 
-Last build: E54d, a pricing test that failed by chance now compares numbers, not text.
+Last build: E56, an email when her account signs in on a device it hasn't used before.
 
 ## Build history
 
@@ -2479,6 +2480,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E56 | 18 Dec 2026 | New-sign-in alert: "New sign-in to your Samwab account" (device as browser + system, Chicago time, button to Sign-in and security) when the account signs in on a device not used in 180 days; nothing on her first sign-in; `DJANGO_SIGN_IN_ALERTS` (default on). No migration |
 | E54d | 18 Dec 2026 | Test only: `test_same_grade_sales_make_the_range` looked for "8200" in the whole reply, and a photo's random file name can contain it (CI run #144); it now checks the reply's numbers. No migration |
 | E54c | 18 Dec 2026 | A retake on an optional photo no longer holds up the check (left out of identify, originality and staff review); the first live photo carries `is_code_photo: true`; new quality reasons `code_not_visible`, `code_wrong`; staff see the code the service read. Migration `submissions.0007_quality_code_reasons` (choices only) |
 | E54b | 18 Dec 2026 | Reconnect: `POST …/camera/reconnect/` gives the open session a new phone link (the live test's stuck phone); clearer messages for a used link or a replaced phone. No migration |
