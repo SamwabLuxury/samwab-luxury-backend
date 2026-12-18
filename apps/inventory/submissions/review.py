@@ -60,9 +60,13 @@ _STAFF_REASONS = {
 
 
 def _images(submission: SellSubmission) -> list[dict[str, Any]]:
-    from apps.inventory.submissions.services import _image
+    from apps.inventory.submissions.services import _image, usable
 
-    return [_image(slot.photo) for slot in slots(submission) if slot.photo is not None]
+    return [
+        _image(slot.photo)
+        for slot in slots(submission)
+        if slot.photo is not None and usable(slot.photo)
+    ]
 
 
 def start_originality(submission: SellSubmission) -> MlRun:

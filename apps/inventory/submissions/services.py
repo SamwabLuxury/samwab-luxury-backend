@@ -218,6 +218,29 @@ def _image(photo: SubmissionPhoto) -> dict[str, Any]:
     }
 
 
+def usable(photo: SubmissionPhoto | None) -> bool:
+    """A photo the check may use: never one that failed its quality check (build E54c: an
+    optional photo she left as a retake goes nowhere, neither to the service nor to staff)."""
+    return photo is not None and photo.quality_status != QualityStatus.RETAKE
+
+
+def _is_code_photo(photo: SubmissionPhoto) -> bool:
+    """The first photo of its camera session: the one with the code on paper (build E54c).
+
+    Asked when the quality job is sent, which is before the session records its code photo.
+    """
+    session = photo.capture_session
+    if session is None:
+        return False
+    if session.code_photo_id is not None:
+        return session.code_photo_id == photo.pk
+    return not (
+        SubmissionPhoto.objects.filter(capture_session=session, created_at__lt=photo.created_at)
+        .exclude(pk=photo.pk)
+        .exists()
+    )
+
+
 def _context(submission: SellSubmission) -> dict[str, Any]:
     """What a job knows about the bag and the seller (the ML team's guide, section 4).
 
@@ -256,21 +279,27 @@ def _send_for_quality(submission: SellSubmission, photos: list[SubmissionPhoto])
         # can check it is there (its retake reason: the code can't be read).
         context["session_code"] = session.code
         context["live_capture"] = True
-    return ml.start_run(
-        submission,
-        RunStep.QUALITY,
-        images=[_image(photo) for photo in photos],
-        context=context,
-    )
+    images = []
+    for photo in photos:
+        image = _image(photo)
+        if _is_code_photo(photo):
+            # The ML team checks the code is readable on this photo only (our request, 18 Dec).
+            image["is_code_photo"] = True
+        images.append(image)
+    return ml.start_run(submission, RunStep.QUALITY, images=images, context=context)
 
 
 def _refresh_status(submission: SellSubmission) -> None:
     """Draft or "retake needed", from her current photos. Later states are left alone."""
     if submission.status not in (SubmissionStatus.DRAFT, SubmissionStatus.RETAKE_NEEDED):
         return
-    retake = SubmissionPhoto.objects.filter(
-        submission=submission, is_current=True, quality_status=QualityStatus.RETAKE
-    ).exists()
+    # Only a needed photo makes it "retake needed" (build E54c: not an optional one).
+    retake = any(
+        needs_photo(submission, photo.capture_shot)
+        for photo in SubmissionPhoto.objects.select_related("capture_shot").filter(
+            submission=submission, is_current=True, quality_status=QualityStatus.RETAKE
+        )
+    )
     target = SubmissionStatus.RETAKE_NEEDED if retake else SubmissionStatus.DRAFT
     if target != submission.status:
         SUBMISSION.check(submission.status, target)
@@ -314,7 +343,11 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
     retake = [
         s.shot
         for s in found
-        if (s.photo is not None and s.photo.quality_status == QualityStatus.RETAKE)
+        if (
+            s.photo is not None
+            and s.photo.quality_status == QualityStatus.RETAKE
+            and needs_photo(submission, s.shot)  # build E54c: optional ones are left out
+        )
         or (
             asked is not None
             and s.shot.code in wanted
@@ -374,7 +407,7 @@ def ask_for_check(submission: SellSubmission, *, by: User) -> SellSubmission:
         ml.start_run(
             submission,
             RunStep.IDENTIFY,
-            images=[_image(s.photo) for s in found if s.photo is not None],
+            images=[_image(s.photo) for s in found if s.photo is not None and usable(s.photo)],
             context=_context(submission),
         )
     return submission
