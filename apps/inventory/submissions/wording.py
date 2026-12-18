@@ -16,6 +16,10 @@ _FIXES = {
     "this shot.",
     R.WRONG_ANGLE: "Your {slot} photo doesn't show what this shot needs. Follow the guide "
     "photo for this shot.",
+    R.CODE_NOT_VISIBLE: "We can't see your session code in your {slot} photo. Put the paper "
+    "with the code next to the bag, in the picture, and take it again.",
+    R.CODE_WRONG: "The code in your {slot} photo isn't this session's code. Write the code "
+    "on your camera screen on the paper and take it again.",
     R.CHECK_FAILED: "We couldn't check your {slot} photo. Please upload it again.",
 }
 
