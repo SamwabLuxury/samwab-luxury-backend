@@ -1,0 +1,11 @@
+{% extends "account/email/base_message.txt" %}{% block content %}Your Samwab account was just signed in on a device it hasn't used before:
+
+{{ device }}
+{{ when }}
+
+Was this you? Then there's nothing to do. Being signed in on your phone and your computer at the same time is fine.
+
+If it wasn't you, change your password now and sign out the other devices:
+{{ button_url }}
+
+Then turn on two-step sign-in there, or contact our concierge on WhatsApp.{% endblock content %}

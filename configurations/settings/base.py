@@ -209,6 +209,8 @@ MFA_TOTP_TOLERANCE = env.int("DJANGO_MFA_TOTP_TOLERANCE", default=2)
 # Each device is recorded when it signs in (when, where, which browser). Tracking
 # "last seen" on every request is off: it costs a database write per page.
 USERSESSIONS_TRACK_ACTIVITY = False
+# Build E56: "New sign-in to your Samwab account" for a device her account hasn't used.
+SIGN_IN_ALERTS = env.bool("DJANGO_SIGN_IN_ALERTS", default=True)
 
 # Links inside allauth's emails point at these web-app pages.
 FRONTEND_URL = env("DJANGO_FRONTEND_URL", default="http://localhost:3000")

@@ -67,6 +67,9 @@ def connect() -> None:
 
     @receiver(account.user_logged_in, weak=False, dispatch_uid="e35_signed_in")
     def _signed_in(request: HttpRequest, user: User, **_: Any) -> None:
+        from apps.users.accounts import sign_in_alert
+
+        sign_in_alert.check(user, request)  # build E56: before this sign-in is recorded
         record("signed_in", user, request)
 
     @receiver(account.password_set, weak=False, dispatch_uid="e35_password_set")
