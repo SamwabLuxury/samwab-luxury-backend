@@ -23,6 +23,7 @@ from django.utils.safestring import SafeString
 from apps.intelligence.ml.models import AssessmentDecision
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.submissions import authenticate_first, review
+from apps.inventory.submissions.enums import QualityStatus
 from apps.inventory.submissions.models import (
     AuthenticateFirstRule,
     BagToReview,
@@ -111,10 +112,20 @@ class SubmissionPhotoInline(ReadOnly, TabularInline):  # type: ignore[type-arg]
 
     @admin.display(description="Session code on paper")
     def session_code(self, photo: SubmissionPhoto) -> str:
-        """Build E54c: what the photo service read on the code photo, for staff to judge."""
+        """Build E54c: what the photo service read on the code photo, for staff to judge.
+
+        Build E57: on the code photo, no ``code_*`` fields once checked means her code
+        reader was unavailable (the ML team, 18 Dec): staff look at the paper themselves.
+        """
+        from apps.inventory.submissions.services import _is_code_photo
+
         metrics = photo.quality_metrics or {}
         if "code_match" not in metrics:
-            return "–"
+            if not _is_code_photo(photo):
+                return "–"
+            if photo.quality_status == QualityStatus.PENDING:
+                return "Checking…"
+            return "Not checked: the code reader was unavailable. Look at the paper yourself."
         read = metrics.get("code_read") or "nothing readable"
         sure = metrics.get("code_confidence")
         how_sure = f", {round(float(sure) * 100)}% sure" if isinstance(sure, (int, float)) else ""
