@@ -97,6 +97,9 @@ def _decision(submission: SellSubmission, kind: str) -> tuple[str, str, dict[str
             preheader=f"Your {context['name']} passed our pre-check.",
             button_label="Set your price" if ready else "See your bag",
             price_ready=ready,
+            # Build E55: where the range came from, in her screen's words (past sales,
+            # eBay asking prices, our model or a specialist), never a fixed sentence.
+            price_message=(price or {}).get("message", ""),
             rows=[
                 {"label": "Suggested range", "value": f"{price['low']} – {price['high']}"},
                 {"label": "Typical", "value": _money(price["typical"])},
@@ -172,6 +175,29 @@ def _listed(submission: SellSubmission) -> tuple[str, str, dict[str, Any]]:
     return "Your bag is live on Samwab", "submissions/emails/listed", context
 
 
+def _first_check(submission: SellSubmission, passed: bool) -> tuple[str, str, dict[str, Any]]:
+    """LegitApp's verdict on her bag, authenticated before listing (build E55)."""
+    context = _seller_context(submission)
+    name = context["name"]
+    context.update(
+        eyebrow="Authentication",
+        passed=passed,
+        reference=submission.first_check_reference,
+        heading="LegitApp authenticated your bag." if passed else "Your bag didn’t pass.",
+        preheader=f"Your {name} was authenticated by LegitApp."
+        if passed
+        else f"Your {name} didn’t pass LegitApp’s authentication.",
+        button_label="List it" if passed else "See your bag",
+        rows=[{"label": "LegitApp case", "value": submission.first_check_reference}],
+    )
+    subject = (
+        f"Your {name} is authenticated by LegitApp"
+        if passed
+        else f"The result of LegitApp’s check on your {name}"
+    )
+    return subject, "submissions/emails/first_check", context
+
+
 def _review_waiting(submission: SellSubmission) -> tuple[str, str, dict[str, Any]]:
     from apps.inventory.submissions.review import STAFF_REVIEW_MINUTES, design_name
 
@@ -198,6 +224,8 @@ BUILDERS: dict[str, Callable[[SellSubmission], tuple[str, str, dict[str, Any]]]]
     SellEmailKind.DECLINED: lambda s: _decision(s, SellEmailKind.DECLINED),
     SellEmailKind.PRICE_READY: _price_ready,
     SellEmailKind.LISTED: _listed,
+    SellEmailKind.FIRST_CHECK_PASSED: lambda s: _first_check(s, True),
+    SellEmailKind.FIRST_CHECK_FAILED: lambda s: _first_check(s, False),
     SellEmailKind.REVIEW_WAITING: _review_waiting,
 }
 

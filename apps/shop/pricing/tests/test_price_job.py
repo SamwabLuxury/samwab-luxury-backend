@@ -218,6 +218,8 @@ def test_the_passed_email_comes_once_with_her_range(
     assert message.subject == "Your Chanel Classic Flap passed our check"
     text = message.body
     assert "$6,900.00" in text and "Set your price" in text
+    assert "These are asking prices, not sales." in text  # build E55: never "recent sales"
+    assert "from recent sales" not in text
     assert SellEmail.objects.filter(kind="accepted").count() == 1
 
 

@@ -22,8 +22,9 @@ from django.utils.safestring import SafeString
 
 from apps.intelligence.ml.models import AssessmentDecision
 from apps.inventory.catalog.enums import ConditionGrade
-from apps.inventory.submissions import review
+from apps.inventory.submissions import authenticate_first, review
 from apps.inventory.submissions.models import (
+    AuthenticateFirstRule,
     BagToReview,
     CaptureSession,
     SellEmail,
@@ -173,7 +174,7 @@ def _when(at: Any) -> str:
 @admin.register(SellSubmission)
 class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
     list_display = ("what", "seller_email", "state", "photo_count", "submitted_at", "created_at")
-    list_filter = ("status", "category")
+    list_filter = ("status", "first_check_status", "authenticate_first_required", "category")
     list_select_related = ("seller", "category", "claimed_brand", "claimed_product_model")
     search_fields = ("seller__email", "claimed_product_model__name", "claimed_brand__name")
     ordering = ("-created_at",)
@@ -199,6 +200,7 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
                 )
             },
         ),
+        ("Authenticate first", {"fields": ("authenticate_first",)}),
         ("Dates", {"fields": ("training_consent", "created_at", "submitted_at")}),
     )
     readonly_fields = (
@@ -221,11 +223,101 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         "training_consent",
         "created_at",
         "submitted_at",
+        "authenticate_first",
     )
 
     @admin.display(description="Bag")
     def what(self, submission: SellSubmission) -> str:
         return bag_name(submission)
+
+    @admin.display(description="LegitApp before listing")
+    def authenticate_first(self, submission: SellSubmission) -> SafeString:
+        """Build E55: where it stands, and the page to record a step."""
+        if submission.authenticate_first_required:
+            said = f"Required ({submission.get_authenticate_first_reason_display()})"
+        elif submission.authenticate_first_offered:
+            said = "Offered"
+        else:
+            said = "Not offered for this design"
+        step = submission.get_first_check_status_display()
+        url = reverse("admin:submissions_sellsubmission_authenticate_first", args=[submission.pk])
+        return format_html(
+            '{} · LegitApp: {}{} · <a class="text-link" href="{}">Record a step</a>',
+            said,
+            step,
+            f" (case {submission.first_check_reference})"
+            if submission.first_check_reference
+            else "",
+            url,
+        )
+
+    def get_urls(self) -> list[Any]:
+        own = [
+            path(
+                "<uuid:pk>/authenticate-first/",
+                self.admin_site.admin_view(self.authenticate_first_view),
+                name="submissions_sellsubmission_authenticate_first",
+            )
+        ]
+        return own + super().get_urls()
+
+    def authenticate_first_view(self, request: HttpRequest, pk: Any) -> HttpResponse:
+        """Build E55: require it, send it to LegitApp, record LegitApp's verdict."""
+        if not request.user.has_perm("submissions.review_sellsubmission"):
+            raise PermissionDenied
+        submission = (
+            SellSubmission.objects.select_related(
+                "seller", "confirmed_product_model__brand", "first_check_decided_by"
+            )
+            .filter(pk=pk)
+            .first()
+        )
+        if submission is None:
+            raise Http404
+        error, typed = "", {"step": "", "reference": "", "note": ""}
+        if request.method == "POST":
+            typed = {name: request.POST.get(name, "").strip() for name in typed}
+            by = request.user
+            try:
+                if typed["step"] in ("require", "not_required"):
+                    authenticate_first.mark(
+                        submission,
+                        required=typed["step"] == "require",
+                        note=typed["note"],
+                        by=by,  # type: ignore[arg-type]
+                    )
+                elif typed["step"] == "sent":
+                    authenticate_first.sent(
+                        submission,
+                        reference=typed["reference"],
+                        by=by,  # type: ignore[arg-type]
+                    )
+                elif typed["step"] in ("passed", "failed"):
+                    authenticate_first.verdict(
+                        submission,
+                        passed=typed["step"] == "passed",
+                        reference=typed["reference"],
+                        by=by,  # type: ignore[arg-type]
+                    )
+                else:
+                    raise ValueError
+            except AppError as refused:
+                error = refused.message
+            except ValueError:
+                error = "Choose what happened."
+            else:
+                self.message_user(request, f"Saved for {self.what(submission)}.")
+                return redirect("admin:submissions_sellsubmission_change", submission.pk)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Authenticate first: {self.what(submission)}",
+            "opts": self.model._meta,
+            "submission": submission,
+            "steps": AUTHENTICATE_FIRST_STEPS,
+            "typed": typed,
+            "error": error,
+        }
+        return TemplateResponse(request, "admin/submissions/authenticate_first.html", context)
 
     @admin.display(description="Seller", ordering="seller__email")
     def seller_email(self, submission: SellSubmission) -> str:
@@ -406,6 +498,29 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             "late_after": review.STAFF_REVIEW_MINUTES,
         }
         return TemplateResponse(request, "admin/submissions/review.html", context)
+
+
+# The steps staff record on "Authenticate first" (build E55).
+AUTHENTICATE_FIRST_STEPS = (
+    ("require", "Require it: this bag must pass LegitApp before it is listed"),
+    ("not_required", "Don't require it (our team's mark only)"),
+    ("sent", "Sent to LegitApp (add the case ID)"),
+    ("passed", "LegitApp passed it"),
+    ("failed", "It didn't pass LegitApp (declines the bag)"),
+)
+
+
+@admin.register(AuthenticateFirstRule)
+class AuthenticateFirstRuleAdmin(ModelAdmin):  # type: ignore[type-arg]
+    """Designs authenticated before listing (build E55; the ML team's list). A change
+    applies to bags whose design is confirmed afterwards."""
+
+    list_display = ("product_model", "mode", "is_active", "note", "updated_at")
+    list_filter = ("mode", "is_active")
+    search_fields = ("product_model__name", "product_model__brand__name")
+    autocomplete_fields = ("product_model",)
+    fields = ("product_model", "mode", "is_active", "note")
+    ordering = ("product_model__brand__name", "product_model__name")
 
 
 @admin.register(SellEmail)

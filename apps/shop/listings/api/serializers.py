@@ -63,6 +63,7 @@ class ListingSerializer(serializers.ModelSerializer[Listing]):
                 "verification_pending",
                 "buyer_authenticates",
                 "authenticated_before_it_ships",
+                "authenticated_by_legitapp",
             ]
         )
     )
@@ -71,10 +72,13 @@ class ListingSerializer(serializers.ModelSerializer[Listing]):
         ``authenticated_before_it_ships`` (a seller's bag that passed our photo review and
         is authenticated by LegitApp after a buyer pays, before it ships; E43, renamed in
         E53 from ``checked_by_samwab``: we never say a bag is genuine ourselves) or
-        ``verification_pending``."""
+        ``verification_pending``; ``authenticated_by_legitapp``: a seller's bag LegitApp
+        authenticated before it was listed (build E55, S15.2)."""
         piece = listing.piece
+        seller_bag = piece.source == Source.CONSIGNED and listing.fulfilment == Fulfilment.FROM_HOME
         if piece.verification_status == VerificationStatus.VERIFIED:
-            return "verified"
+            # Build E55: a seller's bag LegitApp authenticated before it was listed.
+            return "authenticated_by_legitapp" if seller_bag else "verified"
         if piece.authentication_basis == AuthenticationBasis.BUYER_AUTHENTICATED:
             return "buyer_authenticates"
         if piece.source == Source.CONSIGNED and listing.fulfilment == Fulfilment.FROM_HOME:

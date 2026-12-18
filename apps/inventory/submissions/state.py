@@ -16,7 +16,8 @@ SUBMISSION = StateMachine(
         S.MORE_PHOTOS_NEEDED: {S.RETAKE_NEEDED, S.CHECKING, S.WITHDRAWN},
         S.CHECKING: {S.IN_REVIEW, S.ACCEPTED, S.DECLINED, S.MORE_PHOTOS_NEEDED, S.WITHDRAWN},
         S.IN_REVIEW: {S.ACCEPTED, S.DECLINED, S.MORE_PHOTOS_NEEDED, S.WITHDRAWN},
-        S.ACCEPTED: {S.LISTED, S.WITHDRAWN},
+        # Build E55: an authenticate-first bag that fails LegitApp is declined, never listed.
+        S.ACCEPTED: {S.LISTED, S.DECLINED, S.WITHDRAWN},
         S.DECLINED: set(),
         S.LISTED: set(),
         S.WITHDRAWN: set(),

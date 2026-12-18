@@ -62,3 +62,37 @@ class PoseCheckStatus(models.TextChoices):
     ASKED = "asked", "Asked on her phone"
     DONE = "done", "Taken in time"
     MISSED = "missed", "Missed (asked again)"
+
+
+# ---------- authenticate first (build E55; the Figma's S10.5, S12, S15) ----------
+
+
+class AuthenticateFirstMode(models.TextChoices):
+    """A design's rule: always authenticated before listing, or the seller may choose to."""
+
+    REQUIRED = "required", "Always authenticated first"
+    OFFERED = "offered", "Seller may choose it"
+
+
+class AuthenticationRoute(models.TextChoices):
+    """How her bag is authenticated (S12)."""
+
+    NOT_CHOSEN = "", "Not chosen yet"
+    FIRST = "authenticate_first", "Authenticate first (before it goes live)"
+    BEFORE_SHIPPING = "before_shipping", "Authenticated before it ships"
+
+
+class AuthenticateFirstReason(models.TextChoices):
+    NONE = "", "Not required"
+    MODEL_LIST = "model_list", "Its design is on the authenticate-first list"
+    STAFF = "staff", "Marked by our team"
+
+
+class FirstCheckStatus(models.TextChoices):
+    """LegitApp's check of a bag authenticated first. Staff send it and record the verdict."""
+
+    NONE = "", "Not asked"
+    REQUESTED = "requested", "Asked for: staff to send to LegitApp"
+    WITH_LEGITAPP = "with_legitapp", "With LegitApp"
+    PASSED = "passed", "Passed"
+    FAILED = "failed", "Didn't pass"

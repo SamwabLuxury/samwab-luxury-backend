@@ -20,6 +20,7 @@ from apps.inventory.pieces.photos import prepare
 from apps.inventory.submissions import selectors, services
 from apps.inventory.submissions.api.serializers import (
     AgreementPointSerializer,
+    AuthenticationRequestSerializer,
     DesignConfirmSerializer,
     ListRequestSerializer,
     PayoutPreviewSerializer,
@@ -266,14 +267,42 @@ class AgreementPointsView(APIView):
         return Response(AgreementPointSerializer(agreement_points(), many=True).data)
 
 
+class AuthenticationView(APIView):
+    @extend_schema(
+        summary="Choose how my bag is authenticated",
+        description="S12, once accepted: `authenticate_first` (LegitApp checks it from photos "
+        "before it goes live; buyers see “Authenticated by LegitApp”) or `before_shipping` "
+        "(list now; authenticated before it reaches the buyer). Answers like `/status/`. 409 "
+        "`authenticate_first_required` (S10.5: this bag must be authenticated first), "
+        "`authenticate_first_unavailable` (not for this model yet), "
+        "`authentication_route_locked` (already with LegitApp), `not_ready_to_list`.",
+        operation_id="sell_authentication",
+        tags=TAG,
+        request=AuthenticationRequestSerializer,
+        responses=StatusSerializer,
+    )
+    def post(self, request: Request, id: str) -> Response:
+        from apps.inventory.submissions import authenticate_first
+
+        submission = _mine(request, id)
+        body = AuthenticationRequestSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        found = authenticate_first.choose(
+            submission, route=body.validated_data["route"], by=_user(request)
+        )
+        return Response(StatusSerializer(status_body(found)).data)
+
+
 class ListView(APIView):
     @extend_schema(
         summary="List my bag",
         description="Once the bag has passed our check (`accepted`): her asking price, an "
         "optional lowest price, every agreement point ticked and the consignment agreement "
         "signed with her typed name. The bag goes live, shipped from her home, marked "
-        "`authenticated_before_it_ships`; the answer is like `/status/` with `listing_id`. 409 "
-        "`not_ready_to_list`; 422 `floor_above_ask`, `agreement_points_missing` (per point "
+        "`authenticated_before_it_ships`, or `authenticated_by_legitapp` when it passed "
+        "LegitApp first (build E55); the answer is like `/status/` with `listing_id`. 409 "
+        "`authentication_first_pending` (it must pass LegitApp first), `not_ready_to_list`; "
+        "422 `floor_above_ask`, `agreement_points_missing` (per point "
         "in `errors`), `signed_name_required`; 409 `legal_document_not_current` when the "
         "version isn't the one in force. Idempotency-Key required.",
         operation_id="sell_list_bag",

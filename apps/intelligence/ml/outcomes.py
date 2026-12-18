@@ -92,11 +92,29 @@ def provider_verdict(piece: Any, *, authentic: bool) -> MlOutcome | None:
     )
     if submission is None:
         return None
+    note = f"{piece.checked_with} {piece.check_reference}".strip()
+    return _verdict(submission, source=source, authentic=authentic, note=note)
+
+
+def first_check_verdict(
+    submission: SellSubmission, *, authentic: bool, reference: str
+) -> MlOutcome | None:
+    """LegitApp's verdict on a bag authenticated before it was listed (build E55)."""
+    return _verdict(
+        submission,
+        source=OutcomeSource.LEGITAPP,
+        authentic=authentic,
+        note=f"LegitApp {reference}".strip(),
+    )
+
+
+def _verdict(
+    submission: SellSubmission, *, source: str, authentic: bool, note: str
+) -> MlOutcome | None:
     run = _latest(submission, RunStep.ORIGINALITY)
     if run is None:
         return None
     design = submission.confirmed_product_model
-    note = f"{piece.checked_with} {piece.check_reference}".strip()
     return MlOutcome.objects.create(
         run=run,
         step=RunStep.ORIGINALITY,

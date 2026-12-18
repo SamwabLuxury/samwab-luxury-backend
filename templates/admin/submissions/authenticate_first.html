@@ -1,0 +1,42 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+"Authenticate first" for one bag (build E55). The view is
+SellSubmissionAdmin.authenticate_first_view; the steps go through
+submissions.authenticate_first (mark, sent, verdict). There is no LegitApp connection:
+staff send the bag on LegitApp's site and record its case ID and verdict here.
+{% endcomment %}
+{% load unfold %}
+
+{% block content %}
+<div class="flex flex-col gap-6 samwab-steps samwab-review">
+  {% if error %}<p class="samwab-import-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% component "unfold/components/card.html" with title="The bag" %}
+    <ul class="samwab-steps-pieces">
+      <li>Seller: {{ submission.seller.email }}</li>
+      <li>Design: {% if submission.confirmed_product_model %}{{ submission.confirmed_product_model.brand.name }} {{ submission.confirmed_product_model.name }}{% else %}not confirmed yet{% endif %}</li>
+      <li>Status: {{ submission.get_status_display }}</li>
+      <li>Authenticate first: {% if submission.authenticate_first_required %}<strong>required</strong> ({{ submission.get_authenticate_first_reason_display }}){% elif submission.authenticate_first_offered %}offered (she may choose it){% else %}not offered for this design{% endif %}{% if submission.authenticate_first_note %} · note: {{ submission.authenticate_first_note }}{% endif %}</li>
+      <li>Her choice: {{ submission.get_authentication_route_display }}</li>
+      <li>LegitApp: {{ submission.get_first_check_status_display }}{% if submission.first_check_reference %} · case {{ submission.first_check_reference }}{% endif %}{% if submission.first_check_decided_at %} · decided {{ submission.first_check_decided_at }} by {{ submission.first_check_decided_by.email }}{% endif %}</li>
+    </ul>
+  {% endcomponent %}
+
+  {% component "unfold/components/card.html" with title="Record a step" %}
+    <form method="post" action="">
+      {% csrf_token %}
+      <fieldset class="samwab-review-choices">
+        <legend class="samwab-import-hint">What happened</legend>
+        {% for value, label in steps %}
+          <p><label><input type="radio" name="step" value="{{ value }}" {% if typed.step == value %}checked{% endif %} required> {{ label }}</label></p>
+        {% endfor %}
+      </fieldset>
+      <p><label>LegitApp case ID (for sent, passed and didn't pass)<br><input name="reference" maxlength="80" value="{{ typed.reference }}" class="border rounded px-2 py-1"></label></p>
+      <p><label>Why (when you require it; staff only)<br><textarea name="note" rows="2" maxlength="2000" class="border rounded px-2 py-1 w-full max-w-xl">{{ typed.note }}</textarea></label></p>
+      <p class="samwab-import-hint">A pass lets her list it with “Authenticated by LegitApp”. “Didn’t pass” declines the bag: it is never listed, and she is emailed. Each verdict goes to the photo service.</p>
+      <button type="submit" class="samwab-import-go">Save</button>
+      <a href="{% url 'admin:submissions_sellsubmission_change' submission.pk %}" class="samwab-import-hint">Back to the bag</a>
+    </form>
+  {% endcomponent %}
+</div>
+{% endblock %}
