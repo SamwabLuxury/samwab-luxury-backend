@@ -10,6 +10,11 @@ urlpatterns = [
     path("sell/submissions/<str:id>/shots/", views.ShotsView.as_view(), name="shots"),
     path("sell/submissions/<str:id>/photos/", views.PhotoUploadView.as_view(), name="photos"),
     path("sell/submissions/<str:id>/check/", views.CheckView.as_view(), name="check"),
+    path(
+        "sell/submissions/<str:id>/authentication/",
+        views.AuthenticationView.as_view(),
+        name="authentication",
+    ),
     # Build E54: the live camera.
     path("sell/submissions/<str:id>/camera/", camera.CameraView.as_view(), name="camera"),
     path(

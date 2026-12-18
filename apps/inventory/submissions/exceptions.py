@@ -135,3 +135,35 @@ class PoseCheckNotAskedError(ConflictError):
 class PoseCheckMissedError(ConflictError):
     code = "pose_check_missed"
     message = "That took too long, so we'll ask for a new check. Take it as soon as it appears."
+
+
+# ---------- authenticate first (build E55) ----------
+
+
+class AuthenticateFirstRequiredError(ConflictError):
+    code = "authenticate_first_required"
+    message = "This bag needs to be authenticated by LegitApp before we can list it."
+
+
+class AuthenticateFirstUnavailableError(ConflictError):
+    code = "authenticate_first_unavailable"
+    message = (
+        "Authenticate first isn’t available for this model yet. You can list it now; LegitApp "
+        "authenticates it before it reaches the buyer."
+    )
+
+
+class AuthenticationRouteLockedError(ConflictError):
+    code = "authentication_route_locked"
+    message = "Your bag is already with LegitApp, so this can’t change now."
+
+
+class FirstCheckNotPassedError(ConflictError):
+    code = "authentication_first_pending"
+    message = "Your bag can be listed once LegitApp has authenticated it. We’ll email you."
+
+
+class FirstCheckStepError(AppError):
+    """Staff only: a LegitApp step out of order (shown in the admin)."""
+
+    code = "first_check_step"

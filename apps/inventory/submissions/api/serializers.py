@@ -9,7 +9,7 @@ from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.services import latest_finished
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import Brand, Category, ProductModel
-from apps.inventory.submissions import review, services
+from apps.inventory.submissions import authenticate_first, review, services
 from apps.inventory.submissions.enums import (
     OPEN_FOR_PHOTOS,
     Completeness,
@@ -349,6 +349,37 @@ class OutcomeSerializer(serializers.Serializer):  # type: ignore[type-arg]
     )
 
 
+class FirstCheckSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    status = serializers.ChoiceField(choices=("requested", "with_legitapp", "passed", "failed"))
+    message = serializers.CharField()
+    reference = serializers.CharField(
+        allow_null=True, help_text="LegitApp's case ID, once decided."
+    )
+
+
+class AuthenticationSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    """How her bag is authenticated (build E55; S10.5, S12, S15)."""
+
+    required = serializers.BooleanField(  # type: ignore[assignment]  # a field named like Field.required
+        help_text="It must pass LegitApp before it is listed (S10.5)."
+    )
+    why = serializers.CharField(allow_null=True, help_text="S10.5's Why, when required.")
+    offered = serializers.BooleanField(
+        help_text="She may choose authenticate first (S12); false: not available for this model."
+    )
+    route = serializers.ChoiceField(
+        choices=("", "authenticate_first", "before_shipping"),
+        help_text="Her choice (S12); empty until she chooses.",
+    )
+    first_check = FirstCheckSerializer(
+        allow_null=True, help_text="LegitApp's check before listing, once asked for."
+    )
+
+
+class AuthenticationRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    route = serializers.ChoiceField(choices=("authenticate_first", "before_shipping"))
+
+
 class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
     id = serializers.UUIDField()
     status = serializers.ChoiceField(choices=SubmissionStatus.choices)
@@ -363,6 +394,9 @@ class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
     )
     outcome = OutcomeSerializer(
         allow_null=True, help_text="The check's result (build E41); null while it runs."
+    )
+    authentication = AuthenticationSerializer(
+        allow_null=True, help_text="Build E55: null before the bag is accepted."
     )
     price = PriceSerializer(
         allow_null=True,
@@ -457,6 +491,7 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
         and not checking,
         "identification": identification(submission),
         "outcome": review.outcome(submission),
+        "authentication": authenticate_first.body(submission),
         "price": seller_price(submission),
         "listing_id": submission.listing_id,
     }
