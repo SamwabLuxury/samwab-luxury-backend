@@ -415,6 +415,10 @@ ML_PRICE_JOBS = env.bool("DJANGO_ML_PRICE_JOBS", default=True)
 # Samwab camera (a session with a code, random checks, a stamp). Off until the camera
 # screens are live (F20); then uploads are refused and the check needs camera photos.
 SELL_LIVE_CAMERA_ONLY = env.bool("DJANGO_SELL_LIVE_CAMERA_ONLY", default=False)
+# Build E58 (the Figma's S13): a seller lists only once her payout account (Stripe Connect)
+# can be paid and her card for the failed-sale fee is saved. Off until payouts are tried
+# in the Stripe sandbox (Connect turned on there); the screens work either way.
+SELL_PAYOUTS_REQUIRED = env.bool("DJANGO_SELL_PAYOUTS_REQUIRED", default=False)
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 
