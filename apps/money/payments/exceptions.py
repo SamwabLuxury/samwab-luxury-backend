@@ -32,3 +32,22 @@ class TaxAddressError(AppError):
         "We couldn't work out sales tax for this address, so nothing was charged. "
         "Please check the state and the ZIP or postal code, then try again."
     )
+
+
+class PayoutsNotSetUpError(AppError):
+    """Listing needs her payout account and card on file first (S13, build E58). HTTP 409."""
+
+    status_code = 409
+    code = "payouts_not_set_up"
+    message = (
+        "Set up payouts to list it: we need to know where to send your money, and a card "
+        "for the failed-sale fee. Your earlier steps are saved."
+    )
+
+
+class CardSetupNotFoundError(AppError):
+    """The card setup she names is not the one we started for her (build E58). HTTP 404."""
+
+    status_code = 404
+    code = "not_found"
+    message = "We couldn't find that card. Please add it again."

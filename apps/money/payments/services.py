@@ -246,6 +246,17 @@ def handle_stripe_event(stored: StripeEvent) -> None:
                 payment_changed(
                     stored.payload["data"]["object"]["id"], source=f"webhook {stored.id}"
                 )
+            elif stored.type.startswith("setup_intent."):
+                # Build E58: her card for the failed-sale fee was saved (or not).
+                from apps.money.payments import payout_setup
+
+                payout_setup.card_setup_changed(stored.payload["data"]["object"]["id"])
+            elif stored.type == "account.updated":
+                # Build E58: a seller's payout account changed (sent only if the Stripe
+                # endpoint also listens to connected accounts; reading on view covers it).
+                from apps.money.payments import payout_setup
+
+                payout_setup.payout_account_changed(stored.payload["data"]["object"]["id"])
             elif stored.type.startswith(("refund.", "charge.refund.")):
                 # Build E33: a refund moved (refund.updated, refund.failed, ...).
                 refund_changed(

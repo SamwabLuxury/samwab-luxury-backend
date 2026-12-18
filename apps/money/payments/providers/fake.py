@@ -11,8 +11,10 @@ from typing import Any
 
 from apps.money.payments.exceptions import PaymentProviderError, TaxAddressError
 from apps.money.payments.providers.base import (
+    ProviderCardSetup,
     ProviderEvent,
     ProviderPayment,
+    ProviderPayoutAccount,
     ProviderRefund,
     TaxAddress,
     TaxQuote,
@@ -42,6 +44,12 @@ class FakeProvider:
         self.tax_location_invalid_next = False
         self.calculations: dict[str, dict[str, Any]] = {}
         self._linked: dict[str, str] = {}
+        # Sellers' payouts and card on file (build E58).
+        self.accounts: dict[str, ProviderPayoutAccount] = {}
+        self.account_emails: dict[str, str] = {}
+        self.links: list[dict[str, str]] = []
+        self.customers: dict[str, str] = {}
+        self.card_setups: dict[str, ProviderCardSetup] = {}
 
     def _maybe_fail(self) -> None:
         if self.fail_next:
@@ -164,6 +172,81 @@ class FakeProvider:
         """Act as Stripe changing a refund (tests): such as ``pending`` to ``succeeded``."""
         self.refunds[refund_id] = replace(
             self.refunds[refund_id], status=status, failure_reason=failure_reason
+        )
+
+    # ---------- sellers' payouts and card on file (build E58) ----------
+
+    def create_payout_account(
+        self, *, email: str, reference: str, idempotency_key: str
+    ) -> ProviderPayoutAccount:
+        self._maybe_fail()
+        account_id = f"acct_fake_{idempotency_key}"
+        if account_id not in self.accounts:
+            self.accounts[account_id] = ProviderPayoutAccount(
+                id=account_id,
+                details_submitted=False,
+                payouts_enabled=False,
+                currently_due=("external_account", "individual.ssn_last_4"),
+            )
+            self.account_emails[account_id] = email
+        return self.accounts[account_id]
+
+    def payout_account_link(self, account_id: str, *, return_url: str, refresh_url: str) -> str:
+        self._maybe_fail()
+        self.links.append(
+            {"account": account_id, "return_url": return_url, "refresh_url": refresh_url}
+        )
+        return f"https://connect.stripe.test/setup/{account_id}/{len(self.links)}"
+
+    def get_payout_account(self, account_id: str) -> ProviderPayoutAccount:
+        self._maybe_fail()
+        return self.accounts[account_id]
+
+    def finish_payout_account(
+        self, account_id: str, *, payouts_enabled: bool = True, bank_last4: str = "0912"
+    ) -> None:
+        """Act as Stripe (tests): she finished the form; the bank is checked (or not yet)."""
+        self.accounts[account_id] = replace(
+            self.accounts[account_id],
+            details_submitted=True,
+            payouts_enabled=payouts_enabled,
+            currently_due=(),
+            bank_name="STRIPE TEST BANK",
+            bank_last4=bank_last4,
+            currency="USD",
+        )
+
+    def create_customer(self, *, email: str, reference: str, idempotency_key: str) -> str:
+        self._maybe_fail()
+        customer_id = f"cus_fake_{idempotency_key}"
+        self.customers[customer_id] = email
+        return customer_id
+
+    def start_card_setup(
+        self, customer_id: str, *, reference: str, idempotency_key: str
+    ) -> ProviderCardSetup:
+        self._maybe_fail()
+        setup_id = f"seti_fake_{new_uuid().hex}"
+        setup = ProviderCardSetup(
+            id=setup_id,
+            status="requires_payment_method",
+            client_secret=f"{setup_id}_secret_fake",
+        )
+        self.card_setups[setup_id] = setup
+        return setup
+
+    def get_card_setup(self, setup_id: str) -> ProviderCardSetup:
+        self._maybe_fail()
+        return self.card_setups[setup_id]
+
+    def finish_card_setup(self, setup_id: str, *, brand: str = "Visa", last4: str = "4417") -> None:
+        """Act as Stripe (tests): she confirmed the card in the browser."""
+        self.card_setups[setup_id] = replace(
+            self.card_setups[setup_id],
+            status="succeeded",
+            payment_method=f"pm_fake_{setup_id}",
+            card_brand=brand,
+            card_last4=last4,
         )
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
