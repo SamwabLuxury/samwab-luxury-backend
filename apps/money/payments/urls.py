@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.money.payments.api import payouts
+from apps.money.payments.api import identity, payouts
 from apps.money.payments.api.views import StripeWebhookView
 
 app_name = "payments"
@@ -17,5 +17,10 @@ urlpatterns = [
     path("api/v1/sell/payouts/card/", payouts.CardStartView.as_view(), name="payouts-card"),
     path(
         "api/v1/sell/payouts/card/done/", payouts.CardDoneView.as_view(), name="payouts-card-done"
+    ),
+    # Build E59: S1.3, her ID check with Stripe Identity.
+    path("api/v1/sell/identity/", identity.IdentityView.as_view(), name="identity"),
+    path(
+        "api/v1/sell/identity/start/", identity.IdentityStartView.as_view(), name="identity-start"
     ),
 ]

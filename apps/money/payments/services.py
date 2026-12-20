@@ -251,6 +251,11 @@ def handle_stripe_event(stored: StripeEvent) -> None:
                 from apps.money.payments import payout_setup
 
                 payout_setup.card_setup_changed(stored.payload["data"]["object"]["id"])
+            elif stored.type.startswith("identity.verification_session."):
+                # Build E59: a seller's ID check moved on.
+                from apps.money.payments import identity_check
+
+                identity_check.session_changed(stored.payload["data"]["object"]["id"])
             elif stored.type == "account.updated":
                 # Build E58: a seller's payout account changed (sent only if the Stripe
                 # endpoint also listens to connected accounts; reading on view covers it).
