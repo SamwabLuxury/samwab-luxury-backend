@@ -98,6 +98,21 @@ class ProviderCardSetup:
 
 
 @dataclass(frozen=True)
+class ProviderIdentityCheck:
+    """A seller's ID check at the provider (Stripe Identity, build E59).
+
+    ``status``: ``requires_input`` (not done, or refused: ``error_code`` says why),
+    ``processing``, ``verified`` or ``canceled``. ``url`` is the provider's own page, where
+    she photographs her ID and her face; it works once. Nothing from her ID comes here.
+    """
+
+    id: str
+    status: str
+    url: str = field(default="", repr=False)
+    error_code: str = ""
+
+
+@dataclass(frozen=True)
 class ProviderEvent:
     """A webhook event that passed the provider's signature check."""
 
@@ -177,6 +192,16 @@ class PaymentProvider(Protocol):
         ...
 
     def get_card_setup(self, setup_id: str) -> ProviderCardSetup: ...
+
+    # ---------- sellers' ID check (build E59) ----------
+
+    def start_identity_check(
+        self, *, email: str, reference: str, return_url: str, idempotency_key: str
+    ) -> ProviderIdentityCheck:
+        """An ID check (a document and a matching selfie) on the provider's own page."""
+        ...
+
+    def get_identity_check(self, check_id: str) -> ProviderIdentityCheck: ...
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         """Check the signature on the raw body and return the event, or raise

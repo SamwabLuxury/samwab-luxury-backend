@@ -51,3 +51,19 @@ class CardSetupNotFoundError(AppError):
     status_code = 404
     code = "not_found"
     message = "We couldn't find that card. Please add it again."
+
+
+class IdentityNotVerifiedError(AppError):
+    """Listing needs her ID confirmed first, when required (build E59). HTTP 409."""
+
+    status_code = 409
+    code = "identity_not_verified"
+    message = "Confirm it's you to list it: a photo of your ID and a selfie, on Stripe's page."
+
+
+class IdentityAlreadyVerifiedError(AppError):
+    """Her ID is already confirmed: nothing to start (build E59). HTTP 409."""
+
+    status_code = 409
+    code = "identity_already_verified"
+    message = "Your ID is already confirmed."

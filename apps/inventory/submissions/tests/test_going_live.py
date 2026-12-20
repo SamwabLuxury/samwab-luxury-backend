@@ -287,3 +287,26 @@ def test_without_the_switch_payouts_are_not_needed_yet(
     client: Client, service: FakeService, agreement: Any
 ) -> None:
     assert list_it(client, accepted(client)).status_code == 200
+
+
+def test_with_id_required_she_lists_only_once_stripe_confirmed_it(
+    client: Client, service: FakeService, agreement: Any, settings: Any
+) -> None:
+    """Build E59: S1.3 before listing, when ``SELL_IDENTITY_REQUIRED`` is on."""
+    from apps.money.payments import identity_check
+    from apps.money.payments.models import IdentityCheck
+    from apps.money.payments.providers import fake_provider
+
+    settings.SELL_IDENTITY_REQUIRED = True
+    submission = accepted(client)
+
+    refused = list_it(client, submission)
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "identity_not_verified"
+
+    identity_check.start(submission.seller, return_to="/sell")
+    fake_provider().finish_identity_check(
+        IdentityCheck.objects.get(user=submission.seller).stripe_session_id
+    )
+    assert list_it(client, submission, key="list-2").status_code == 200

@@ -419,6 +419,9 @@ SELL_LIVE_CAMERA_ONLY = env.bool("DJANGO_SELL_LIVE_CAMERA_ONLY", default=False)
 # can be paid and her card for the failed-sale fee is saved. Off until payouts are tried
 # in the Stripe sandbox (Connect turned on there); the screens work either way.
 SELL_PAYOUTS_REQUIRED = env.bool("DJANGO_SELL_PAYOUTS_REQUIRED", default=False)
+# Build E59 (S1.3): a seller lists only once Stripe Identity has confirmed her ID. Off until
+# tried in the Stripe sandbox (Identity turned on there); the screens work either way.
+SELL_IDENTITY_REQUIRED = env.bool("DJANGO_SELL_IDENTITY_REQUIRED", default=False)
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 
