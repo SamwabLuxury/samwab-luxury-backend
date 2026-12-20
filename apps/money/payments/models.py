@@ -138,3 +138,35 @@ class PayoutSetup(BaseModel):
 
     def __str__(self) -> str:
         return f"Payout setup of {self.user_id}"
+
+
+class IdentityCheck(BaseModel):
+    """A seller's ID check with Stripe Identity: S1.3 "Confirm it's you" (build E59).
+
+    Only Stripe's session id, its status and, when refused, its reason code. Her ID, her
+    selfie and what they say stay with Stripe. One row each: a new try replaces the session.
+    """
+
+    class Status(models.TextChoices):
+        REQUIRES_INPUT = "requires_input", "Not finished, or refused"
+        PROCESSING = "processing", "Stripe is checking"
+        VERIFIED = "verified", "Verified"
+        CANCELED = "canceled", "Cancelled"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="identity_check"
+    )
+    stripe_session_id = models.CharField(max_length=255, db_index=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUIRES_INPUT)
+    error_code = models.CharField(
+        max_length=60, blank=True, help_text="Stripe's reason, when refused."
+    )
+    started_at = models.DateTimeField()
+    checked_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "identity_checks"
+
+    def __str__(self) -> str:
+        return f"ID check of {self.user_id}: {self.status}"

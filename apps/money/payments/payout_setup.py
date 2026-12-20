@@ -154,10 +154,10 @@ def _setup_for(user: User) -> PayoutSetup:
     return setup
 
 
-def _back_to(path: str, payouts: str) -> str:
-    """The frontend page she started from, with ``payouts=<payouts>`` added."""
+def back_to(path: str, key: str, value: str) -> str:
+    """The frontend page she started from, with ``key=value`` added (once)."""
     parts = urlsplit(f"{settings.FRONTEND_URL.rstrip('/')}{path}")
-    query = [(k, v) for k, v in parse_qsl(parts.query) if k != "payouts"] + [("payouts", payouts)]
+    query = [(k, v) for k, v in parse_qsl(parts.query) if k != key] + [(key, value)]
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
@@ -178,8 +178,8 @@ def payout_account_link(user: User, *, return_to: str) -> str:
         setup.save(update_fields=["stripe_account_id", "updated_at"])
     return provider.payout_account_link(
         setup.stripe_account_id,
-        return_url=_back_to(return_to, "back"),
-        refresh_url=_back_to(return_to, "again"),
+        return_url=back_to(return_to, "payouts", "back"),
+        refresh_url=back_to(return_to, "payouts", "again"),
     )
 
 

@@ -13,6 +13,7 @@ from apps.money.payments.exceptions import PaymentProviderError, TaxAddressError
 from apps.money.payments.providers.base import (
     ProviderCardSetup,
     ProviderEvent,
+    ProviderIdentityCheck,
     ProviderPayment,
     ProviderPayoutAccount,
     ProviderRefund,
@@ -50,6 +51,9 @@ class FakeProvider:
         self.links: list[dict[str, str]] = []
         self.customers: dict[str, str] = {}
         self.card_setups: dict[str, ProviderCardSetup] = {}
+        # Sellers' ID checks (build E59).
+        self.identity_checks: dict[str, ProviderIdentityCheck] = {}
+        self.identity_returns: dict[str, str] = {}
 
     def _maybe_fail(self) -> None:
         if self.fail_next:
@@ -247,6 +251,34 @@ class FakeProvider:
             payment_method=f"pm_fake_{setup_id}",
             card_brand=brand,
             card_last4=last4,
+        )
+
+    # ---------- sellers' ID check (build E59) ----------
+
+    def start_identity_check(
+        self, *, email: str, reference: str, return_url: str, idempotency_key: str
+    ) -> ProviderIdentityCheck:
+        self._maybe_fail()
+        check_id = f"vs_fake_{new_uuid().hex}"
+        check = ProviderIdentityCheck(
+            id=check_id,
+            status="requires_input",
+            url=f"https://verify.stripe.test/start/{check_id}",
+        )
+        self.identity_checks[check_id] = check
+        self.identity_returns[check_id] = return_url
+        return check
+
+    def get_identity_check(self, check_id: str) -> ProviderIdentityCheck:
+        self._maybe_fail()
+        return self.identity_checks[check_id]
+
+    def finish_identity_check(
+        self, check_id: str, status: str = "verified", error: str = ""
+    ) -> None:
+        """Act as Stripe (tests): she sent her ID; it is processing, verified or refused."""
+        self.identity_checks[check_id] = replace(
+            self.identity_checks[check_id], status=status, url="", error_code=error
         )
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:

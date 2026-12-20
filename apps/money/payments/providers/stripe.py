@@ -20,6 +20,7 @@ from apps.money.payments.exceptions import (
 from apps.money.payments.providers.base import (
     ProviderCardSetup,
     ProviderEvent,
+    ProviderIdentityCheck,
     ProviderPayment,
     ProviderPayoutAccount,
     ProviderRefund,
@@ -132,6 +133,17 @@ def _card_setup(setup: Any) -> ProviderCardSetup:
         payment_method=str(method.get("id") if isinstance(method, dict) else method or ""),
         card_brand=CARD_BRANDS.get(brand, brand.replace("_", " ").capitalize()),
         card_last4=str(card.get("last4") or ""),
+    )
+
+
+def _identity_check(session: Any) -> ProviderIdentityCheck:
+    data = session.to_dict() if hasattr(session, "to_dict") else dict(session)
+    error = data.get("last_error") or {}
+    return ProviderIdentityCheck(
+        id=str(data.get("id") or ""),
+        status=str(data.get("status") or ""),
+        url=str(data.get("url") or ""),
+        error_code=str(error.get("code") or ""),
     )
 
 
@@ -381,6 +393,41 @@ class StripeProvider:
             ),
         )
         return _card_setup(setup)
+
+    # ---------- sellers' ID check (build E59) ----------
+
+    def start_identity_check(
+        self, *, email: str, reference: str, return_url: str, idempotency_key: str
+    ) -> ProviderIdentityCheck:
+        # Stripe's hosted page: a photo ID and a live selfie that must match it. Samwab
+        # keeps only the outcome; the images and details stay with Stripe.
+        params: Any = {
+            "type": "document",
+            "options": {
+                "document": {
+                    "allowed_types": ["driving_license", "passport", "id_card"],
+                    "require_live_capture": True,
+                    "require_matching_selfie": True,
+                }
+            },
+            "provided_details": {"email": email},
+            "return_url": return_url,
+            "metadata": {"reference": reference},
+        }
+        session = self._connect(
+            "identity create",
+            lambda: self._client.v1.identity.verification_sessions.create(
+                params, options={"idempotency_key": idempotency_key}
+            ),
+        )
+        return _identity_check(session)
+
+    def get_identity_check(self, check_id: str) -> ProviderIdentityCheck:
+        session = self._connect(
+            "identity read",
+            lambda: self._client.v1.identity.verification_sessions.retrieve(check_id),
+        )
+        return _identity_check(session)
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         if not self._webhook_secret:
