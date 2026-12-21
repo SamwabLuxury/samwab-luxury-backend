@@ -25,3 +25,10 @@ def _empty_fake_payment_provider() -> None:
     from apps.money.payments.providers import fake_provider
 
     fake_provider().reset()
+
+
+@pytest.fixture(autouse=True)
+def _new_address_check_off(settings: Any) -> None:
+    """E60's "confirm it's you for a new address" is tested in its own file; elsewhere
+    tests sign in with ``force_login``, which proves nothing, so it is off by default."""
+    settings.NEW_ADDRESS_NEEDS_PROOF = False
