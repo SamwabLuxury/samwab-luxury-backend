@@ -5,6 +5,8 @@ from apps.users.accounts.api.views import (
     EmailChangeConfirmView,
     EmailChangeView,
     MeView,
+    NewSignInConfirmView,
+    NewSignInView,
     SendEmailCodeView,
     VerifyEmailCodeView,
 )
@@ -18,4 +20,7 @@ urlpatterns = [
     path("me/email/change/", EmailChangeView.as_view(), name="email-change"),
     path("me/email/change/confirm/", EmailChangeConfirmView.as_view(), name="email-change-confirm"),
     path("me/activity/", ActivityView.as_view(), name="activity"),
+    # E61: "Was this you?" for a sign-in from a new device.
+    path("me/new-sign-in/", NewSignInView.as_view(), name="new-sign-in"),
+    path("me/new-sign-in/confirm/", NewSignInConfirmView.as_view(), name="new-sign-in-confirm"),
 ]

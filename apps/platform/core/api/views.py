@@ -36,7 +36,7 @@ class JobsView(APIView):
     """Runs the jobs that keep the shop tidy (build E30): ``GET jobs/run/<secret>/``.
 
     Render's free plan has no scheduler, so UptimeRobot (free plan: a plain GET
-    every 5 minutes, no custom headers) calls this address. The secret is part of
+    every 30 minutes, no custom headers) calls this address. The secret is part of
     the address and lives only in ``DJANGO_JOBS_SECRET``. A wrong secret, or none
     set, answers like any unknown address: 404 ``not_found``. Every job is safe to
     run twice, so a repeated or overlapping call does no harm.

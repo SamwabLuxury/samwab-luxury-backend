@@ -1,7 +1,7 @@
 """Jobs that run every few minutes (build E30).
 
 Render's free plan has no scheduler, so an uptime monitor calls a secret address
-every 5 minutes (``api/views.JobsView``), and each call runs every job here once.
+every 30 minutes (``api/views.JobsView``), and each call runs every job here once.
 
 Each app registers its own jobs in ``AppConfig.ready`` with ``register``, so this
 module never imports the apps that use it (the same idea as payments' listeners).
