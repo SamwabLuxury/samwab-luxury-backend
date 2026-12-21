@@ -22,6 +22,7 @@ from django.utils.safestring import SafeString
 
 from apps.intelligence.ml.models import AssessmentDecision
 from apps.inventory.catalog.enums import ConditionGrade
+from apps.inventory.catalog.models import ProductModel
 from apps.inventory.submissions import authenticate_first, review
 from apps.inventory.submissions.enums import QualityStatus
 from apps.inventory.submissions.models import (
@@ -57,6 +58,9 @@ def _photo_url(photo: Any) -> str | None:
 
 
 def bag_name(submission: SellSubmission) -> str:
+    if submission.typed_model_name and submission.confirmed_product_model is None:
+        brand_name = submission.confirmed_brand.name if submission.confirmed_brand else ""
+        return f"{brand_name} {submission.typed_model_name} (typed)".strip()
     design = submission.claimed_product_model
     brand = submission.claimed_brand
     if design is not None:
@@ -469,14 +473,34 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             raise Http404
         model = review.latest_model_assessment(submission)
         default_grade = (model.suggested_grade if model else "") or submission.declared_condition
-        error, typed = "", {"decision": "", "note": "", "slots": [], "grade": default_grade}
+        error, typed = (
+            "",
+            {
+                "decision": "",
+                "note": "",
+                "slots": [],
+                "grade": default_grade,
+                "design": "",
+            },
+        )
+        # Build E62: she typed a model that isn't in our list; staff choose the design.
+        designs = (
+            ProductModel.objects.filter(category=submission.category, is_active=True)
+            .select_related("brand")
+            .order_by("brand__name", "name")
+            if submission.confirmed_product_model is None
+            else ProductModel.objects.none()
+        )
         if request.method == "POST":
             typed = {
                 "decision": request.POST.get("decision", ""),
                 "note": request.POST.get("note", ""),
                 "slots": request.POST.getlist("slots"),
                 "grade": request.POST.get("grade", ""),
+                "design": request.POST.get("design", ""),
             }
+            design_pk = request.POST.get("design", "")
+            chosen = designs.filter(pk=design_pk).first() if design_pk else None
             try:
                 review.staff_decide(
                     submission,
@@ -485,6 +509,7 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
                     note=typed["note"],  # type: ignore[arg-type]
                     slots_wanted=typed["slots"],  # type: ignore[arg-type]
                     grade=typed["grade"],  # type: ignore[arg-type]
+                    design=chosen,
                 )
             except AppError as refused:
                 error = refused.message
@@ -516,6 +541,7 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             ],
             "decisions": DECISIONS,
             "grades": ConditionGrade.choices,
+            "designs": designs,
             "typed": typed,
             "error": error,
             "waiting": _waiting(submission),

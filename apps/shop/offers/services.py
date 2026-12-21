@@ -73,7 +73,11 @@ DECLINED_BY_BUYER = "The buyer didn't accept this counter-offer."
 
 
 def takes_offers(listing: Listing) -> bool:
-    return listing.status == ListingStatus.LIVE and listing.piece.source == Source.CONSIGNED
+    return (
+        listing.status == ListingStatus.LIVE
+        and listing.piece.source == Source.CONSIGNED
+        and listing.takes_offers  # build E62: her "Let buyers make offers" switch (S11)
+    )
 
 
 def minimum_offer_minor(listing: Listing) -> int:

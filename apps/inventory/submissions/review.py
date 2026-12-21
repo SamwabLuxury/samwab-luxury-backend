@@ -29,8 +29,13 @@ from apps.intelligence.ml.models import (
 )
 from apps.intelligence.ml.originality import record_model_assessment
 from apps.inventory.catalog.enums import ConditionGrade
+from apps.inventory.catalog.models import ProductModel
 from apps.inventory.submissions.enums import SubmissionStatus as S
-from apps.inventory.submissions.exceptions import ReviewNotOpenError, ReviewSlotsError
+from apps.inventory.submissions.exceptions import (
+    ReviewDesignNeededError,
+    ReviewNotOpenError,
+    ReviewSlotsError,
+)
 from apps.inventory.submissions.models import SellSubmission, SubmissionPhoto
 from apps.inventory.submissions.selectors import slots
 from apps.inventory.submissions.state import SUBMISSION
@@ -158,6 +163,11 @@ def take_originality(run: MlRun) -> None:
 
 
 @transaction.atomic
+def send_to_staff(submission: SellSubmission) -> None:
+    """Build E62: a bag whose model she typed goes straight to a specialist."""
+    _move(submission, S.IN_REVIEW)
+
+
 def staff_decide(
     submission: SellSubmission,
     *,
@@ -166,12 +176,20 @@ def staff_decide(
     note: str = "",
     slots_wanted: list[str] | None = None,
     grade: str = "",
+    design: ProductModel | None = None,
 ) -> OriginalityAssessment:
     """Accept, decline, or ask for photos of named slots (``unsure``). On accept,
-    staff may confirm the bag's grade, which the price range uses (build E42)."""
+    staff may confirm the bag's grade, which the price range uses (build E42), and must
+    choose the design when she typed a model that isn't in our list (build E62)."""
     submission = SellSubmission.objects.select_for_update().get(pk=submission.pk)
     if submission.status not in DECIDABLE:
         raise ReviewNotOpenError()
+    if decision == AssessmentDecision.ACCEPT and submission.confirmed_product_model is None:
+        if design is None or not design.is_active or design.category_id != submission.category_id:
+            raise ReviewDesignNeededError()
+        submission.confirmed_brand = design.brand
+        submission.confirmed_product_model = design
+        submission.save(update_fields=["confirmed_brand", "confirmed_product_model", "updated_at"])
     wanted: list[str] = []
     if decision == AssessmentDecision.UNSURE:
         known = {slot.shot.code for slot in slots(submission)}
