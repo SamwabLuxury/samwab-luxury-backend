@@ -2321,10 +2321,10 @@ Free Render instances sleep after a while without visitors; the first request
 afterwards takes longer. Once the jobs monitor below runs, the API is called every
 5 minutes, so it no longer sleeps.
 
-### Jobs that run every 5 minutes (build E30)
+### Jobs that run every 30 minutes (build E30)
 
 Render's free plan has no scheduler, so a free UptimeRobot monitor calls a secret
-address every 5 minutes, and each call runs these jobs once (in
+address every 30 minutes, and each call runs these jobs once (in
 `apps/platform/core/jobs.py`; each app registers its own in `AppConfig.ready`):
 
 | Job | What it does | By hand |
@@ -2353,7 +2353,14 @@ The answer and the log line (`jobs ran: ...`) say what each job did.
    (Render redeploys).
 3. Check it in a browser: `https://samwab-luxury-backnd.onrender.com/api/v1/jobs/run/<secret>/`
    answers `{"jobs": [...]}`. A wrong secret answers 404, like any unknown address.
-4. UptimeRobot: Add New Monitor, type HTTP(s), that address, interval 5 minutes.
+4. UptimeRobot: Add New Monitor, type HTTP(s), that address, interval **30 minutes**.
+   Not 5: each call wakes the database, and Neon only lets it sleep after 5 quiet
+   minutes, so every 5 minutes kept it awake day and night and used up Neon's free
+   allowance on 21 Dec 2026 (the site's API was down until the plan was upgraded).
+   Every 30 minutes lets it sleep most of the time. Nothing waits on the timer to the
+   minute: a buyer releases an expired hold herself, Stripe and emails act at once,
+   and the jobs only catch what slipped through. (The separate monitor on
+   `/api/v1/health/` can stay at 5 minutes: it never touches the database.)
    Treat the address like a password: anyone with it can make the jobs run (which is
    harmless, but they should not have it). If it leaks, make a new secret and change
    it in Render and in UptimeRobot.
@@ -2379,7 +2386,7 @@ Servers use `configurations.settings.production` (or `staging`).
 | `CLOUDINARY_URL` | staging, production; optional locally | Where photos are stored. Set: Cloudinary. Not set (your machine only): the `media/` folder |
 | `DJANGO_PHOTO_FOLDER` | optional | The Cloudinary folder: `samwab/local` by default, `samwab/live` on the live site |
 | `DJANGO_STOCK_IMPORT_SECONDS` | optional | How long the admin's Import stock page works per press (default 15; the live site ends a request at 30) |
-| `DJANGO_JOBS_SECRET` | production, once the jobs monitor is set up | The secret part of the jobs address (at least 32 letters, digits, `-` or `_`). Empty: the address is off. See "Jobs that run every 5 minutes" |
+| `DJANGO_JOBS_SECRET` | production, once the jobs monitor is set up | The secret part of the jobs address (at least 32 letters, digits, `-` or `_`). Empty: the address is off. See "Jobs that run every 30 minutes" |
 | `DJANGO_JOBS_SECONDS` | optional | How long one jobs call works before leaving the rest for the next call (default 20; the live site ends a request at 30) |
 | `DJANGO_STOCK_IMPORT_DIR` | optional | Where uploaded stock files wait between Check and Import (default: a folder in the system's temp folder) |
 | `DJANGO_FIELD_ENCRYPTION_KEYS` | staging, production (optional locally) | Keys for encrypted columns, comma separated; the first encrypts. See "Encrypted columns" |
@@ -2501,6 +2508,7 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E45 | 10 Dec 2026 | Sell-flow emails: the seller hears when the check ends, when a specialist sets her price and when her bag is live; reviewers hear when a bag waits (`sell_emails`, retried by a 5-minute job) |
 | E44 | 10 Dec 2026 | Offers on sellers' listings (Part B): offers, counters, 24-hour expiry, limits, hidden lowest price with auto-decline and optional auto-accept, 24-hour reservation paid at the offer price, conversations with contact-sharing blocked, offer emails, `offers` on the listing page |
 | E46 | 11 Dec 2026 | Courier pickups inside the vault's hand-over hours (setting, Chicago time); `hand_over` on paid orders (address, hours, next open days); a copy of each booking by email |
+| E61 | 21 Dec 2026 | "Was this you?": a sign-in from a new device is marked; `GET /api/v1/me/new-sign-in/` (device and time, for 7 days) and `POST …/confirm/` ("it was me"). Emails show the designer's logo (`{site}/brand/samwab-logo-horizontal-ink.png`). Jobs every 30 minutes (README) |
 | E60 | 20 Dec 2026 | A new delivery address asks "confirm it's you": `POST /api/v1/orders/` by courier to an address she has never had a paid order delivered to answers 403 `reauthentication_required` (`errors[].field` `password` / `mfa`) unless she gave her password or two-step code in the last 10 minutes (allauth `/auth/reauthenticate`, `/mfa/reauthenticate`). `migrate` sets `lock_timeout` (10 s) on PostgreSQL |
 | E59 | 20 Dec 2026 | S1.3 ID check: `GET /api/v1/sell/identity/` (`not_started`, `processing`, `verified`, `try_again` with what to do) and `POST …/start/` (Stripe Identity: document + live matching selfie, hosted page); webhook `identity.verification_session.*`; listing gated by `DJANGO_SELL_IDENTITY_REQUIRED` (default off). Migration `payments.0006_identity_checks` |
 | E58 | 19 Dec 2026 | S13 payouts: `GET /api/v1/sell/payouts/`, `POST …/account-link/` (Stripe Connect Express, US, USD; her bank details only on Stripe's form), `POST …/card/` and `…/card/done/` (card for the failed-sale fee, SetupIntent); webhooks `setup_intent.*`, `account.updated`; listing gated by `DJANGO_SELL_PAYOUTS_REQUIRED` (default off). Migration `payments.0005_payout_setups` |

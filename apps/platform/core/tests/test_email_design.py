@@ -137,7 +137,10 @@ def test_no_photo_link_means_no_photo() -> None:
 
     _, _, html = order_emails.render_confirmation(order)
 
-    assert "<img" not in html
+    # Only the logo (E61) is an image; no photo of the piece.
+    images = html.split("<img")[1:]
+    assert images
+    assert all("/brand/samwab-logo-horizontal-ink.png" in tag for tag in images)
 
 
 # ---------- On its way ----------

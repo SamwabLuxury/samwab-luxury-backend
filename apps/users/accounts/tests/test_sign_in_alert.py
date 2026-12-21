@@ -141,3 +141,54 @@ def test_the_alerts_can_be_turned_off(
 )
 def test_devices_are_named_by_browser_and_system(agent: str, name: str) -> None:
     assert device_name(agent) == name
+
+
+# ---------- E61: "Was this you?" on her security page ----------
+
+NEW_SIGN_IN = "/api/v1/me/new-sign-in/"
+
+
+def test_nothing_to_ask_without_a_new_device(
+    ada: User, django_capture_on_commit_callbacks: Any
+) -> None:
+    laptop = sign_in(CHROME_MAC, django_capture_on_commit_callbacks)
+    sign_in(CHROME_MAC_NEWER, django_capture_on_commit_callbacks)
+    assert laptop.get(NEW_SIGN_IN).json() == {"device": None, "at": None}
+
+
+def test_a_new_device_is_asked_about_until_she_says_it_was_her(
+    ada: User, django_capture_on_commit_callbacks: Any
+) -> None:
+    laptop = sign_in(CHROME_MAC, django_capture_on_commit_callbacks)
+    sign_in(SAFARI_IPHONE, django_capture_on_commit_callbacks)
+
+    asked = laptop.get(NEW_SIGN_IN).json()
+    assert asked["device"] == "Safari on iPhone"
+    assert asked["at"]
+
+    assert laptop.post(f"{NEW_SIGN_IN}confirm/").status_code == 204
+    assert laptop.get(NEW_SIGN_IN).json() == {"device": None, "at": None}
+
+
+def test_a_later_new_device_is_asked_about_again(
+    ada: User, django_capture_on_commit_callbacks: Any
+) -> None:
+    laptop = sign_in(CHROME_MAC, django_capture_on_commit_callbacks)
+    sign_in(SAFARI_IPHONE, django_capture_on_commit_callbacks)
+    laptop.post(f"{NEW_SIGN_IN}confirm/")
+    firefox = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+    sign_in(firefox, django_capture_on_commit_callbacks)
+    assert laptop.get(NEW_SIGN_IN).json()["device"] == "Firefox on Windows"
+
+
+def test_after_seven_days_it_is_no_longer_asked(
+    ada: User, django_capture_on_commit_callbacks: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    laptop = sign_in(CHROME_MAC, django_capture_on_commit_callbacks)
+    sign_in(SAFARI_IPHONE, django_capture_on_commit_callbacks)
+    monkeypatch.setattr(sign_in_alert, "ASK_FOR", timedelta(seconds=0))
+    assert laptop.get(NEW_SIGN_IN).json()["device"] is None
+
+
+def test_signed_out_is_refused(client: Client) -> None:
+    assert client.get(NEW_SIGN_IN).status_code in (401, 403)

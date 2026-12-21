@@ -61,6 +61,9 @@ def assert_samwab_email(message: Any) -> None:
     assert "SAMWAB Luxury, LLC" in html
     assert "1086 Sapphire Ln, Pingree Grove, IL 60140" in text
     assert "1086 Sapphire Ln, Pingree Grove, IL 60140" in html
+    # E61: the designer's logo, from the site (email apps don't show SVG), named when blocked.
+    assert f'<img src="{SITE}/brand/samwab-logo-horizontal-ink.png"' in html
+    assert 'alt="SAMWAB"' in html
 
 
 # ---------- The sign-up code ----------

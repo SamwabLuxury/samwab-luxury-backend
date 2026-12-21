@@ -13,6 +13,7 @@ the audit log for staff.
 
 import re
 from datetime import timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -93,3 +94,38 @@ def check(user: User, request: HttpRequest | None) -> bool:
     }
     transaction.on_commit(lambda: email_codes.send_mail(request, TEMPLATE, user.email, context))
     return True
+
+
+# ---------- "Was this you?" on her security page (build E61) ----------
+
+ASK_FOR = timedelta(days=7)
+CONFIRMED = "new_sign_in_confirmed"
+
+
+def pending(user: User) -> dict[str, Any] | None:
+    """Her latest sign-in from a new device in the last 7 days that she hasn't said was her:
+    ``{"device": "Safari on iPhone", "at": datetime}``, or None."""
+    events = AuditEvent.objects.filter(object_type=User._meta.label_lower, object_id=user.pk)
+    since = timezone.now() - ASK_FOR
+    confirmed = (
+        events.filter(action=f"{User._meta.label_lower}.{CONFIRMED}")
+        .order_by("-occurred_at")
+        .values_list("occurred_at", flat=True)
+        .first()
+    )
+    if confirmed is not None:
+        since = max(since, confirmed)
+    for event in events.filter(
+        action=f"{User._meta.label_lower}.signed_in", occurred_at__gt=since
+    ).order_by("-occurred_at"):
+        if (event.changes.get("new_device") or {}).get("to") is True:
+            agent = (event.changes.get("device") or {}).get("to", "")
+            return {"device": device_name(agent), "at": event.occurred_at}
+    return None
+
+
+def confirm(user: User, request: HttpRequest | None) -> None:
+    """She says it was her: the banner goes until the next new device."""
+    from apps.users.accounts import activity
+
+    activity.record(CONFIRMED, user, request)

@@ -191,7 +191,7 @@ def refund_changed(provider_refund_id: str, *, source: str) -> Refund | None:
 
 def check_waiting_refunds(until: float) -> dict[str, int]:
     """Ask the provider about refunds still on their way: catches a missed notice.
-    A job (every 5 minutes); a refund it cannot read now is tried on the next run."""
+    A job (every 30 minutes); a refund it cannot read now is tried on the next run."""
     import time
 
     checked = 0
