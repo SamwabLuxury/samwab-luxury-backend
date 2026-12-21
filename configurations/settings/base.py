@@ -422,6 +422,13 @@ SELL_PAYOUTS_REQUIRED = env.bool("DJANGO_SELL_PAYOUTS_REQUIRED", default=False)
 # Build E59 (S1.3): a seller lists only once Stripe Identity has confirmed her ID. Off until
 # tried in the Stripe sandbox (Identity turned on there); the screens work either way.
 SELL_IDENTITY_REQUIRED = env.bool("DJANGO_SELL_IDENTITY_REQUIRED", default=False)
+# Build E60 (Hassan's stolen-phone case): an order to an address she has never had an
+# order delivered to needs her password or two-step code within the last 10 minutes.
+NEW_ADDRESS_NEEDS_PROOF = env.bool("DJANGO_NEW_ADDRESS_NEEDS_PROOF", default=True)
+NEW_ADDRESS_PROOF_SECONDS = 600
+# Build E60: a migration waits at most this long for a table lock, then fails with a
+# clear error, instead of hanging the deploy (PostgreSQL only).
+MIGRATE_LOCK_TIMEOUT = env.str("DJANGO_MIGRATE_LOCK_TIMEOUT", default="10s")
 # The vault's name, for "Vault 1 · shelf 14-B" on the piece page and My Vault (E33).
 VAULT_NAME = env("DJANGO_VAULT_NAME", default="Vault 1")
 

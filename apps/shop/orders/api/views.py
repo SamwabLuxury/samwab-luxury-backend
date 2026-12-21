@@ -14,7 +14,14 @@ from apps.platform.core.exceptions import NotFoundError
 from apps.platform.core.money import Money
 from apps.platform.idempotency.api import idempotent
 from apps.shop.listings.models import Listing
-from apps.shop.orders import courier, delivery, returns, selectors, services
+from apps.shop.orders import (
+    courier,
+    delivery,
+    new_address_check,
+    returns,
+    selectors,
+    services,
+)
 from apps.shop.orders.api.serializers import (
     CollectionBookingSerializer,
     CourierBookingSerializer,
@@ -74,7 +81,11 @@ class OrderListView(ListAPIView):  # type: ignore[type-arg]
         "`reservation_not_available` for `reserve`; 422 "
         "`delivery_choice_not_available` for a delivery choice not offered yet (for now "
         "only `buyer_courier`, with `shipping_address_id`); 502 "
-        "`payment_provider_error` if Stripe cannot be reached (nothing is saved).",
+        "`payment_provider_error` if Stripe cannot be reached (nothing is saved); 403 "
+        "`reauthentication_required` (E60) for courier delivery to an address she has never "
+        "had an order delivered to, unless she gave her password or two-step code in the "
+        "last 10 minutes (`errors[].field`: `password`, `mfa`). Prove it with allauth, then "
+        "send again with a new Idempotency-Key.",
         operation_id="orders_create",
         tags=["Orders"],
         request=OrderCreateSerializer,
@@ -92,6 +103,8 @@ class OrderListView(ListAPIView):  # type: ignore[type-arg]
             raise NotFoundError("One of the pieces in your bag no longer exists. Remove it.")
         if data.pop("payment_option") == "reserve":
             raise ReservationNotAvailableError()
+        # E60: a never-used address needs her password or two-step code, recently.
+        new_address_check.check(request._request, user, data.get("shipping_address"))
         order, client_secret = services.create_order(user, [found[i] for i in ids], **data)
         order = selectors.order_for(user, order.pk) or order
         payment = order.payments.get()
