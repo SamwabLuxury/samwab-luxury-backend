@@ -81,6 +81,11 @@ class Listing(BaseModel):
         related_name="+",
         help_text="Consigned only: her signed consignment agreement.",
     )
+    takes_offers = models.BooleanField(
+        "buyers can make offers",
+        default=True,
+        help_text='Consigned only: off when she chose "buy at my price only" (S11, build E62).',
+    )
     auto_accept_at_lowest = models.BooleanField(
         default=False,
         help_text="Consigned only: offers at or above her lowest price are accepted "

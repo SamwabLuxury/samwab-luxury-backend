@@ -59,6 +59,12 @@ class SellSubmission(BaseModel):
     confirmed_product_model = models.ForeignKey(
         ProductModel, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    typed_model_name = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="Build E62 (S8): the model she typed when it isn't in our list. Staff "
+        "choose the design when they review the bag.",
+    )
     # Her details (S7).
     size_label = models.CharField(max_length=40, blank=True)
     colour = models.CharField(max_length=60, blank=True)

@@ -52,6 +52,14 @@ class ReviewNotOpenError(ConflictError):
     message = "This bag isn't waiting for a decision: it has been decided, or it isn't checked yet."
 
 
+class ReviewDesignNeededError(AppError):
+    code = "review_design_needed"
+    message = (
+        "Choose the bag's design before accepting: the seller typed a model that isn't in our "
+        "list. Add it to the catalog first if it's missing."
+    )
+
+
 class ReviewSlotsError(AppError):
     code = "review_slots_needed"
     message = "Choose the photos the seller should take again."
