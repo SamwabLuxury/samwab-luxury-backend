@@ -15,6 +15,7 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
       <li>Seller: {{ submission.seller.email }}</li>
       <li>She says: {{ submission.claimed_brand.name|default:"house not given" }} {{ submission.claimed_product_model.name|default:"" }}</li>
       <li>Confirmed design: {% if submission.confirmed_product_model %}{{ submission.confirmed_product_model.brand.name }} {{ submission.confirmed_product_model.name }}{% else %}not confirmed yet{% endif %}</li>
+      {% if submission.typed_model_name %}<li>Not in our list, she typed: <strong>{{ submission.confirmed_brand.name }} “{{ submission.typed_model_name }}”</strong></li>{% endif %}
       <li>Year: {{ submission.production_year|default:"not given" }} · Date code: {{ submission.serial_code|default:"none" }}{% if submission.serial_not_found %} (she couldn't find one){% endif %}</li>
       <li>Condition she gives: {{ submission.get_declared_condition_display|default:"not given" }}{% if submission.declared_repairs %} · Repairs: {{ submission.declared_repairs }}{% endif %}</li>
       <li>Comes with: {{ submission.completeness|join:", "|default:"nothing listed" }}</li>
@@ -84,6 +85,13 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
           <label class="samwab-review-slot"><input type="checkbox" name="slots" value="{{ slot.shot.code }}" {% if slot.shot.code in typed.slots %}checked{% endif %}> {{ slot.shot.name }}</label>
         {% endfor %}
       </fieldset>
+      {% if not submission.confirmed_product_model %}
+      <p><label>Design (needed to accept: she typed a model that isn't in our list; add it to the catalog first if it's missing)<br>
+        <select name="design" class="border rounded px-2 py-1">
+          <option value="">Choose the design</option>
+          {% for design in designs %}<option value="{{ design.pk }}" {% if typed.design == design.pk|stringformat:"s" %}selected{% endif %}>{{ design.brand.name }} · {{ design.name }}</option>{% endfor %}
+        </select></label></p>
+      {% endif %}
       <p><label>Grade (on accept; the price range uses it)<br>
         <select name="grade" class="border rounded px-2 py-1">
           <option value="">Not sure</option>

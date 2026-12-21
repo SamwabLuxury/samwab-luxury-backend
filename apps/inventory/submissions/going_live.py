@@ -111,6 +111,7 @@ def list_submission(
     agreed: list[str],
     ip_address: str | None,
     user_agent: str = "",
+    takes_offers: bool = True,
 ) -> Listing:
     """Her accepted bag goes live. Refused with every problem named."""
     found = SellSubmission.objects.select_for_update().get(pk=submission.pk)
@@ -190,6 +191,7 @@ def list_submission(
         fee_bps=settings.CONSIGNMENT_FEE_BPS,
         agreement_acceptance=signed,
         agreed_points=list(AGREEMENT_POINTS),
+        takes_offers=takes_offers,  # build E62 (S11)
     )
     listing.listed_by_owner = True  # type: ignore[attr-defined]
     listings.create_listing(listing, by=seller)

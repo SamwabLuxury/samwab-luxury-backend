@@ -511,6 +511,35 @@ def confirm_design(submission: SellSubmission, *, design: ProductModel, by: User
     return submission
 
 
+@transaction.atomic
+def name_design(
+    submission: SellSubmission, *, brand: Brand, typed: str, by: User
+) -> SellSubmission:
+    """Build E62 (S8): her model isn't in our list, so she types its name. A specialist
+    reviews the bag and chooses the design (the review page asks for it before accepting).
+    Only while her bag is being checked (409 ``submission_locked`` otherwise)."""
+    submission = SellSubmission.objects.select_for_update().get(pk=submission.pk)
+    if submission.status != SubmissionStatus.CHECKING:
+        raise SubmissionLockedError(
+            "You can name your bag's model once its check has started, and before it's decided."
+        )
+    before = audit.snapshot(submission, exclude=("serial_code",))
+    submission.confirmed_brand = brand
+    submission.confirmed_product_model = None
+    submission.typed_model_name = " ".join(typed.split())[:120]
+    submission.save(
+        update_fields=[
+            "confirmed_brand",
+            "confirmed_product_model",
+            "typed_model_name",
+            "updated_at",
+        ]
+    )
+    audit.record_saved(submission, before=before, by=by, exclude=("serial_code",))
+    review.send_to_staff(submission)
+    return submission
+
+
 def _run_photo_ids(run: MlRun) -> list[str]:
     return [str(image.get("photo_id")) for image in (run.request or {}).get("images", [])]
 

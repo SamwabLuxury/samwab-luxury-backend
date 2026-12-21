@@ -260,15 +260,35 @@ class IdentificationSerializer(serializers.Serializer):  # type: ignore[type-arg
     needs_confirmation = serializers.BooleanField(
         help_text="Ask her to confirm or correct the design (S8)."
     )
+    typed_model = serializers.CharField(
+        allow_null=True,
+        help_text="E62: the model's name she typed (not in our list), until staff choose it.",
+    )
 
 
 class DesignConfirmSerializer(serializers.Serializer):  # type: ignore[type-arg]
     brand = serializers.SlugRelatedField(
         slug_field="slug", queryset=Brand.objects.filter(is_active=True)
     )
-    product_model = serializers.CharField(max_length=160)
+    product_model = serializers.CharField(
+        max_length=160, required=False, help_text="A design's slug, from the house's list."
+    )
+    typed_model = serializers.CharField(
+        max_length=120,
+        min_length=2,
+        required=False,
+        help_text="Build E62 (S8): the model's name as she knows it, when it isn't in the "
+        "list. Send this or `product_model`, not both. A specialist then reviews the bag.",
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        typed = (attrs.get("typed_model") or "").strip()
+        if bool(typed) == bool(attrs.get("product_model")):
+            raise serializers.ValidationError(
+                {"product_model": "Choose the model from the list, or type its name."}
+            )
+        if typed:
+            return {"brand": attrs["brand"], "typed": typed}
         design = (
             ProductModel.objects.select_related("brand")
             .filter(brand=attrs["brand"], slug=attrs["product_model"], is_active=True)
@@ -434,6 +454,10 @@ class ListRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
         max_length=10,
         help_text="The agreement point codes she ticked: all five are needed.",
     )
+    takes_offers = serializers.BooleanField(
+        default=True,
+        help_text='S11 "Let buyers make offers" (E62): false = buy at her price only.',
+    )
 
 
 def identification(submission: SellSubmission) -> dict[str, Any] | None:
@@ -464,7 +488,10 @@ def identification(submission: SellSubmission) -> dict[str, Any] | None:
         "confirmed": None
         if confirmed is None
         else {"brand": _named(confirmed.brand), "product_model": _named(confirmed)},
-        "needs_confirmation": confirmed is None and submission.status == SubmissionStatus.CHECKING,
+        "needs_confirmation": confirmed is None
+        and not submission.typed_model_name
+        and submission.status == SubmissionStatus.CHECKING,
+        "typed_model": submission.typed_model_name or None,
     }
 
 

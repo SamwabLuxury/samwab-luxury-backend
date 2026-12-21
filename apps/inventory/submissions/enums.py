@@ -56,6 +56,7 @@ class Completeness(models.TextChoices):
     RECEIPT = "receipt", "Receipt"
     AUTHENTICITY_CARD = "authenticity_card", "Authenticity card"
     PADLOCK_KEYS = "padlock_keys", "Padlock and keys"
+    EXTRA_STRAP = "extra_strap", "Extra strap"  # build E62 (the Figma's S7)
 
 
 class PoseCheckStatus(models.TextChoices):

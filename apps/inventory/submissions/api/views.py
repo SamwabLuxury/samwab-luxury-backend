@@ -210,8 +210,10 @@ class IdentificationView(APIView):
         description="Once the check has started: `brand` and `product_model` (slugs), "
         "usually one of the suggestions in /status/ `identification`, or any design of her "
         "category when none fits. The check compares her photos with the design she "
-        "confirms. 409 `submission_locked` outside the check; 422 `design_not_in_category`. "
-        "Answers like /status/.",
+        "confirms. Or (E62) `brand` and `typed_model`, the model's name when it isn't in the "
+        "list: the bag goes to a specialist (`in_review`), who chooses the design. 409 "
+        "`submission_locked` outside the check; 422 `design_not_in_category`. Answers like "
+        "/status/.",
         operation_id="sell_identification",
         tags=TAG,
         request=DesignConfirmSerializer,
@@ -221,9 +223,15 @@ class IdentificationView(APIView):
         submission = _mine(request, id)
         incoming = DesignConfirmSerializer(data=request.data)
         incoming.is_valid(raise_exception=True)
-        submission = services.confirm_design(
-            submission, design=incoming.validated_data["design"], by=_user(request)
-        )
+        chosen = incoming.validated_data
+        if "typed" in chosen:  # build E62: not in our list; a specialist reviews it
+            submission = services.name_design(
+                submission, brand=chosen["brand"], typed=chosen["typed"], by=_user(request)
+            )
+        else:
+            submission = services.confirm_design(
+                submission, design=chosen["design"], by=_user(request)
+            )
         return Response(StatusSerializer(status_body(submission)).data)
 
 
@@ -327,6 +335,7 @@ class ListView(APIView):
             agreed=data["agreed"],
             ip_address=get_client_ip(),
             user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            takes_offers=data["takes_offers"],
         )
         submission.refresh_from_db()
         return Response(StatusSerializer(status_body(submission)).data)

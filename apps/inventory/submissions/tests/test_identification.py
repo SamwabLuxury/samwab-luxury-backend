@@ -295,6 +295,7 @@ def test_after_a_failed_identification_she_chooses_herself(
         "claimed_rank": None,
         "confirmed": None,
         "needs_confirmation": True,
+        "typed_model": None,
     }
 
 
