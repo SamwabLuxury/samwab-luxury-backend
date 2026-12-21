@@ -1,4 +1,4 @@
-"""The shop's jobs that run every 5 minutes (build E30; see ``apps/platform/core/jobs``).
+"""The shop's jobs that run every 30 minutes (build E30; see ``apps/platform/core/jobs``).
 
 Registered in ``OrdersConfig.ready`` in this order: payments are checked before holds
 expire, so a buyer who paid in the last minutes is never cancelled; emails go after

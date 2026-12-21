@@ -1,10 +1,10 @@
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.users.accounts import activity, email_change, email_codes, services
+from apps.users.accounts import activity, email_change, email_codes, services, sign_in_alert
 from apps.users.accounts.api.serializers import (
     ActivitySerializer,
     CodeSentSerializer,
@@ -130,3 +130,43 @@ class ActivityView(APIView):
         user: User = request.user  # type: ignore[assignment]
         events = activity.recent_for(user)
         return Response(ActivitySerializer(events, many=True).data)  # type: ignore[arg-type]
+
+
+class NewSignInSerializer(serializers.Serializer):  # type: ignore[type-arg]
+    device = serializers.CharField(
+        allow_null=True, help_text="“Safari on iPhone”; null when there is nothing to ask."
+    )
+    at = serializers.DateTimeField(allow_null=True)
+
+
+class NewSignInView(APIView):
+    """“Was this you?” on her security page (build E61, Figma 07)."""
+
+    @extend_schema(
+        summary="A new-device sign-in to ask her about",
+        description="Her latest sign-in from a device new to her account (the one the "
+        "sign-in alert email was about) in the last 7 days, unless she has said it was her "
+        "since. `device` and `at` are null when there is nothing to ask. If it wasn't her: "
+        "sign out other devices (allauth `DELETE /_allauth/browser/v1/auth/sessions`) and "
+        "change the password.",
+        responses=NewSignInSerializer,
+    )
+    def get(self, request: Request) -> Response:
+        user: User = request.user  # type: ignore[assignment]
+        found = sign_in_alert.pending(user) or {"device": None, "at": None}
+        return Response(NewSignInSerializer(found).data)
+
+
+class NewSignInConfirmView(APIView):
+    """She says the new sign-in was her: the question goes away (build E61)."""
+
+    @extend_schema(
+        summary="Yes, the new sign-in was me",
+        description="Recorded in her activity; asked again only for a later new device.",
+        request=None,
+        responses={204: None},
+    )
+    def post(self, request: Request) -> Response:
+        user: User = request.user  # type: ignore[assignment]
+        sign_in_alert.confirm(user, request._request)
+        return Response(status=204)

@@ -7,7 +7,7 @@ app_name = "core"
 
 urlpatterns = [
     path("health/", HealthView.as_view(), name="health"),
-    # Called every 5 minutes by the uptime monitor (build E30); not in the schema.
+    # Called every 30 minutes by the uptime monitor (build E30); not in the schema.
     path("jobs/run/<str:secret>/", JobsView.as_view(), name="jobs"),
     # The OpenAPI file the front end and Postman read, and a page to browse it.
     path("schema/", SpectacularAPIView.as_view(), name="schema"),

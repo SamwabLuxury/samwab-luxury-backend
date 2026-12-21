@@ -37,8 +37,11 @@ def _device(request: HttpRequest | None) -> str:
     return str(request.headers.get("User-Agent", ""))[:300]
 
 
-def record(verb: str, user: User, request: HttpRequest | None) -> None:
-    audit.record(verb, user, by=user, changes={"device": {"to": _device(request)}})
+def record(
+    verb: str, user: User, request: HttpRequest | None, extra: dict[str, Any] | None = None
+) -> None:
+    changes = {"device": {"to": _device(request)}, **(extra or {})}
+    audit.record(verb, user, by=user, changes=changes)
 
 
 def recent_for(user: User) -> list[dict[str, Any]]:
@@ -69,8 +72,9 @@ def connect() -> None:
     def _signed_in(request: HttpRequest, user: User, **_: Any) -> None:
         from apps.users.accounts import sign_in_alert
 
-        sign_in_alert.check(user, request)  # build E56: before this sign-in is recorded
-        record("signed_in", user, request)
+        new = sign_in_alert.check(user, request)  # build E56: before this sign-in is recorded
+        # E61: a new device is marked, for the "Was this you?" banner on her security page.
+        record("signed_in", user, request, {"new_device": {"to": True}} if new else None)
 
     @receiver(account.password_set, weak=False, dispatch_uid="e35_password_set")
     def _password_set(request: HttpRequest, user: User, **_: Any) -> None:
