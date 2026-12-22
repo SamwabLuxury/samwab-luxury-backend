@@ -315,6 +315,9 @@ STORAGES = {
 }
 # The largest photo staff may upload, in bytes.
 PHOTO_MAX_BYTES = 20 * 1024 * 1024
+# Photos are kept at most this many pixels on their long side (build E63, memory):
+# above the zoom size below and the 2000 px the sell flow asks for.
+PHOTO_MAX_SIDE = env.int("DJANGO_PHOTO_MAX_SIDE", default=4096)
 # The sizes the API sends for every photo (E7): each fits inside a square of this
 # many pixels, never enlarged. thumb: shop cards; medium: the piece page; zoom:
 # the "Look closer" viewer. Only on Cloudinary; elsewhere each is the photo itself.
