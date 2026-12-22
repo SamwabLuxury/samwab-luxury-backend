@@ -4,7 +4,8 @@ A conversation is visible only to its buyer and seller (anyone else: 404)."""
 from typing import Any
 
 from django.db.models import QuerySet
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -141,14 +142,25 @@ class ConversationListView(APIView):
     @extend_schema(
         summary="My conversations",
         description="As buyer and as seller, newest first, with the latest offer and any "
-        "reservation.",
+        "reservation. `?listing={id}` (build E67): only those about that listing, for the "
+        "piece page to show her own offer (the listing page itself is cached for everyone, "
+        "so it never carries hers). An unknown id gives an empty list.",
         operation_id="conversations_list",
         tags=TAG,
+        parameters=[
+            OpenApiParameter(
+                "listing", OpenApiTypes.UUID, description="Only conversations about this listing."
+            )
+        ],
         responses=ConversationSerializer(many=True),
     )
     def get(self, request: Request) -> Response:
         user = _user(request)
-        found: QuerySet[Conversation] = services.conversations_for(user)[:100]
+        found: QuerySet[Conversation] = services.conversations_for(user)
+        listing = request.query_params.get("listing")
+        if listing is not None:
+            found = found.filter(listing_id=listing) if _valid_uuid(listing) else found.none()
+        found = found[:100]
         return Response(
             ConversationSerializer([conversation_body(c, user) for c in found], many=True).data
         )
