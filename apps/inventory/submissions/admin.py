@@ -268,6 +268,8 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         else:
             said = "Not offered for this design"
         step = submission.get_first_check_status_display()
+        if submission.authenticated_after_listing:
+            step += " (asked with Authenticate now, while on sale)"  # build E64
         url = reverse("admin:submissions_sellsubmission_authenticate_first", args=[submission.pk])
         return format_html(
             '{} · LegitApp: {}{} · <a class="text-link" href="{}">Record a step</a>',

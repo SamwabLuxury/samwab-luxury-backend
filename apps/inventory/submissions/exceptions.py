@@ -174,6 +174,13 @@ class AuthenticationRouteLockedError(ConflictError):
     message = "Your bag is already with LegitApp, so this can’t change now."
 
 
+class AuthenticateNowUnavailableError(ConflictError):
+    """Build E64: "Authenticate now" (S15) is only for her live bag, listed without it."""
+
+    code = "authenticate_now_unavailable"
+    message = "This bag can’t be sent for authentication now."
+
+
 class FirstCheckNotPassedError(ConflictError):
     code = "authentication_first_pending"
     message = "Your bag can be listed once LegitApp has authenticated it. We’ll email you."

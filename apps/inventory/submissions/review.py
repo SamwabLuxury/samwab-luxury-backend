@@ -318,8 +318,12 @@ def outcome(submission: SellSubmission) -> dict[str, Any] | None:
         return {
             **body,
             "decision": "declined",
-            "message": f"Your {name} didn’t pass LegitApp’s authentication, so we can’t list "
-            "it. If you think this is wrong, contact us.",
+            # Build E64: a bag sent to LegitApp while on sale was taken off sale.
+            "message": f"Your {name} didn’t pass LegitApp’s authentication, so we’ve taken it "
+            "off sale. If you think this is wrong, contact us."
+            if submission.authenticated_after_listing
+            else f"Your {name} didn’t pass LegitApp’s authentication, so we can’t list it. "
+            "If you think this is wrong, contact us.",
         }
     if status == S.DECLINED:
         return {

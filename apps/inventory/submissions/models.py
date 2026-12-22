@@ -123,6 +123,10 @@ class SellSubmission(BaseModel):
     first_check_decided_by = models.ForeignKey(
         User, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    authenticated_after_listing = models.BooleanField(
+        default=False,
+        help_text="Build E64: she asked for LegitApp with “Authenticate now” while it was on sale.",
+    )
 
     class Meta:
         db_table = "sell_submissions"
