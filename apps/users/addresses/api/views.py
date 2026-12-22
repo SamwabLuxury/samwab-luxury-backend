@@ -37,7 +37,7 @@ class AddressListView(ListCreateAPIView):  # type: ignore[type-arg]
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user: User = request.user  # type: ignore[assignment]
-        address = services.add_address(user, **serializer.validated_data)
+        address = services.add_address(user, request=request._request, **serializer.validated_data)
         return Response(AddressSerializer(address).data, status=status.HTTP_201_CREATED)
 
 
@@ -76,7 +76,9 @@ class AddressDetailView(RetrieveUpdateDestroyAPIView):  # type: ignore[type-arg]
         address = self.get_object()
         serializer = self.get_serializer(address, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        changed = services.update_address(address, **serializer.validated_data)
+        changed = services.update_address(
+            address, request=request._request, **serializer.validated_data
+        )
         return Response(AddressSerializer(changed).data)
 
     def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:

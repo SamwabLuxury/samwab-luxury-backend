@@ -1,0 +1,10 @@
+{% extends "account/email/base_message.html" %}
+{% block preheader %}A delivery address was {{ action }} on your Samwab account.{% endblock %}
+{% block title %}Delivery address {{ action }}{% endblock %}
+{% block heading %}A delivery address was {{ action }}.{% endblock %}
+{% block content %}
+A delivery address was {{ action }} on your Samwab account:<br><br>
+<strong style="color:#2b1712;">{{ place }}</strong><br><br>
+<strong style="color:#2b1712;">Was this you?</strong> Then there's nothing to do.<br><br>
+If this wasn't you, change your password now.
+{% endblock %}

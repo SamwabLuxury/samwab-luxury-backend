@@ -1,0 +1,1 @@
+{% autoescape off %}A delivery address was {{ action }} on your Samwab account{% endautoescape %}

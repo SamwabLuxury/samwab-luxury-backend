@@ -1,0 +1,8 @@
+{% extends "account/email/base_message.txt" %}{% block content %}A delivery address was {{ action }} on your Samwab account:
+
+{{ place }}
+
+Was this you? Then there's nothing to do.
+
+If this wasn't you, change your password now:
+{{ button_url }}{% endblock content %}
