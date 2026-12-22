@@ -318,6 +318,19 @@ def test_conversations_list(client: Client, listing: Listing, seller: Any) -> No
     assert [c["role"] for c in client.get("/api/v1/conversations/").json()] == ["seller"]
 
 
+def test_conversations_about_one_listing(client: Client, listing: Listing, seller: Any) -> None:
+    """Build E67: the piece page asks for hers on that listing only."""
+    as_user(client, "buyer@example.com")
+    offer(client, listing, 700_000)
+    url = "/api/v1/conversations/"
+
+    [mine] = client.get(url, {"listing": str(listing.pk)}).json()
+    assert mine["role"] == "buyer"
+    assert mine["latest_offer"]["amount"]["amount"] == 700_000
+    assert client.get(url, {"listing": "01a28970-96d0-70a9-89b8-3469b9ccf4ea"}).json() == []
+    assert client.get(url, {"listing": "not-a-uuid"}).json() == []
+
+
 def test_offer_emails(
     client: Client, listing: Listing, seller: Any, django_capture_on_commit_callbacks: Any
 ) -> None:
