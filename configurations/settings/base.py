@@ -140,7 +140,11 @@ AUTHENTICATION_BACKENDS = [
 # Argon2 is the password hash the data model specifies. The others stay listed
 # so that any password saved with them can still be checked, then upgraded.
 PASSWORD_HASHERS = [
-    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    # Build E66: Argon2id at OWASP's minimum (19 MiB a sign-in, not Django's 100 MiB).
+    # It also reads every hash made before E66 (same "argon2" name; the settings are in the
+    # hash) and re-hashes it at the next sign-in. Django's own Argon2 hasher must not be listed
+    # too: with the same name, Django would read with it and re-hash at every sign-in.
+    "apps.users.accounts.hashers.SamwabArgon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
     "django.contrib.auth.hashers.ScryptPasswordHasher",

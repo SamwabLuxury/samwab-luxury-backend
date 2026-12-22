@@ -300,6 +300,9 @@ class DropPageSerializer(DropSerializer):
 
 class BestOfferSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField()
+    conversation_id = serializers.UUIDField(
+        help_text="Build E66: where she answers it (the site's /messages/{id})."
+    )
     amount = MoneySerializer(source="money")
     expires_at = serializers.DateTimeField()
 

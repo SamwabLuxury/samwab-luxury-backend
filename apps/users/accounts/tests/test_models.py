@@ -118,7 +118,8 @@ def test_passwords_are_hashed_with_argon2_outside_tests() -> None:
     """Tests use a fast hash on purpose; real settings must put Argon2 first."""
     from configurations.settings import base
 
-    assert base.PASSWORD_HASHERS[0] == "django.contrib.auth.hashers.Argon2PasswordHasher"
+    # Build E66: our Argon2id hasher at OWASP's minimum memory (test_hashers.py).
+    assert base.PASSWORD_HASHERS[0] == "apps.users.accounts.hashers.SamwabArgon2PasswordHasher"
 
 
 def test_argon2_works_on_this_machine() -> None:

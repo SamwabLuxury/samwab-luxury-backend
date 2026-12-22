@@ -66,6 +66,8 @@ def test_her_desk_lists_her_bags_with_the_offers_waiting_for_her(
     assert mine["takes_offers"] is True
     assert mine["open_offers"] == 2
     assert mine["best_offer"]["amount"]["amount"] == 450000
+    best = Offer.objects.get(amount_minor=450000)
+    assert mine["best_offer"]["conversation_id"] == str(best.conversation_id)  # E66
     assert mine["verification_label"] == "authenticated_before_it_ships"
     assert mine["drop_number"] is None
     assert mine["submission_id"] is not None
