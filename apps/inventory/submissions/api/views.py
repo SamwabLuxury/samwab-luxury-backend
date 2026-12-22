@@ -301,6 +301,26 @@ class AuthenticationView(APIView):
         return Response(StatusSerializer(status_body(found)).data)
 
 
+class AuthenticateNowView(APIView):
+    @extend_schema(
+        summary="Authenticate my live bag now",
+        description="Build E64 (S15): her bag is on sale, listed to be authenticated before "
+        "shipping; she asks for LegitApp now (`authentication.can_authenticate_now`). Staff "
+        "send its photos; it stays on sale. A pass shows “Authenticated by LegitApp” on her "
+        "listing; a fail takes it off sale. Answers like `/status/`. 409 "
+        "`authenticate_now_unavailable`.",
+        operation_id="sell_authenticate_now",
+        tags=TAG,
+        request=None,
+        responses=StatusSerializer,
+    )
+    def post(self, request: Request, id: str) -> Response:
+        from apps.inventory.submissions import authenticate_first
+
+        found = authenticate_first.authenticate_now(_mine(request, id), by=_user(request))
+        return Response(StatusSerializer(status_body(found)).data)
+
+
 class ListView(APIView):
     @extend_schema(
         summary="List my bag",

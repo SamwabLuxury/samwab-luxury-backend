@@ -15,6 +15,11 @@ urlpatterns = [
         views.AuthenticationView.as_view(),
         name="authentication",
     ),
+    path(
+        "sell/submissions/<str:id>/authenticate-now/",
+        views.AuthenticateNowView.as_view(),
+        name="authenticate-now",
+    ),
     # Build E54: the live camera.
     path("sell/submissions/<str:id>/camera/", camera.CameraView.as_view(), name="camera"),
     path(
