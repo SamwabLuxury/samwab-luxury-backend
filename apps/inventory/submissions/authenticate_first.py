@@ -15,6 +15,11 @@ seller chooses when (S12): **authenticate first**, before it goes live (buyers s
   record LegitApp's case ID and verdict in the admin. A pass lets it list with
   "Authenticated by LegitApp"; a fail declines it (never listed, no buyer involved).
   Each verdict goes to the photo service as an outcome.
+* **Authenticate now (build E64, S15).** A bag she listed without it, while it is on sale
+  and its design is offered: she asks, staff send it to LegitApp the same way, and it
+  stays on sale meanwhile. A pass shows "Authenticated by LegitApp" on her live listing;
+  a fail takes it off sale and declines it. If it sells first, the check before shipping
+  still applies.
 """
 
 from typing import Any
@@ -33,6 +38,7 @@ from apps.inventory.submissions.enums import (
 from apps.inventory.submissions.exceptions import (
     AuthenticateFirstRequiredError,
     AuthenticateFirstUnavailableError,
+    AuthenticateNowUnavailableError,
     AuthenticationRouteLockedError,
     FirstCheckNotPassedError,
     FirstCheckStepError,
@@ -40,6 +46,8 @@ from apps.inventory.submissions.exceptions import (
 )
 from apps.inventory.submissions.models import AuthenticateFirstRule, SellSubmission
 from apps.platform.audit import services as audit
+from apps.shop.listings.enums import ListingStatus
+from apps.shop.listings.models import Listing
 from apps.users.accounts.models import User
 
 R = AuthenticationRoute
@@ -50,6 +58,13 @@ FIRST_CHECK_WORDS = {
     F.WITH_LEGITAPP: "LegitApp is authenticating your bag. We’ll email you the result.",
     F.PASSED: "LegitApp authenticated your bag. Your listing shows “Authenticated by LegitApp”.",
     F.FAILED: "Your bag didn’t pass LegitApp’s authentication, so we can’t list it.",
+}
+# Build E64: the same steps for a bag already on sale (S15).
+LISTED_WORDS = {
+    **FIRST_CHECK_WORDS,
+    F.PASSED: "LegitApp authenticated your bag. Your listing now shows “Authenticated by "
+    "LegitApp”.",
+    F.FAILED: "Your bag didn’t pass LegitApp’s authentication, so we’ve taken it off sale.",
 }
 
 
@@ -107,6 +122,7 @@ def body(submission: SellSubmission) -> dict[str, Any] | None:
         return None
     required = submission.authenticate_first_required
     status = submission.first_check_status or None
+    words = LISTED_WORDS if submission.authenticated_after_listing else FIRST_CHECK_WORDS
     return {
         "required": required,
         "why": why(submission),
@@ -116,11 +132,12 @@ def body(submission: SellSubmission) -> dict[str, Any] | None:
         if status is None
         else {
             "status": status,
-            "message": FIRST_CHECK_WORDS[status],  # type: ignore[index]
+            "message": words[status],  # type: ignore[index]
             "reference": submission.first_check_reference or None
             if status in (F.PASSED, F.FAILED)
             else None,
         },
+        "can_authenticate_now": can_authenticate_now(submission),
     }
 
 
@@ -154,6 +171,75 @@ def check_can_list(found: SellSubmission) -> None:
     first = found.authenticate_first_required or found.authentication_route == R.FIRST
     if first and found.first_check_status != F.PASSED:
         raise FirstCheckNotPassedError()
+
+
+# ---------- authenticate now, once on sale (S15, build E64) ----------
+
+
+def _live_listing(submission: SellSubmission) -> Listing | None:
+    if submission.piece_id is None:
+        return None
+    return (
+        Listing.objects.filter(piece_id=submission.piece_id, status=ListingStatus.LIVE)
+        .order_by("-created_at")
+        .first()
+    )
+
+
+def can_authenticate_now(submission: SellSubmission) -> bool:
+    """S15's "Authenticate now": her live bag, listed to be authenticated before shipping,
+    never sent to LegitApp, for a design that offers it."""
+    return (
+        submission.status == SubmissionStatus.LISTED
+        and submission.authentication_route == R.BEFORE_SHIPPING
+        and not submission.first_check_status
+        and (submission.authenticate_first_offered or submission.authenticate_first_required)
+        and _live_listing(submission) is not None
+    )
+
+
+@transaction.atomic
+def authenticate_now(submission: SellSubmission, *, by: User) -> SellSubmission:
+    """She asks for LegitApp while her bag is on sale; staff send it as for authenticate
+    first. The listing stays on sale."""
+    found = SellSubmission.objects.select_for_update().get(pk=submission.pk)
+    if not can_authenticate_now(found):
+        raise AuthenticateNowUnavailableError()
+    found.first_check_status = F.REQUESTED
+    found.authenticated_after_listing = True
+    found.save(update_fields=["first_check_status", "authenticated_after_listing", "updated_at"])
+    audit.record("authenticate_now_asked", found, by=by)
+    return found
+
+
+def _listed_verdict(found: SellSubmission, *, passed: bool, by: User) -> list[str]:
+    """A bag already on sale: a pass shows on her listing, a fail takes it off sale."""
+    from apps.inventory.pieces.enums import VerificationStatus
+    from apps.inventory.pieces.models import Piece
+    from apps.inventory.pieces.services import set_verification
+    from apps.inventory.submissions.state import SUBMISSION
+    from apps.shop.listings.services import withdraw_listing
+
+    listing = _live_listing(found)
+    if passed:
+        if found.piece_id is None:  # never: a listed bag has its piece
+            raise FirstCheckStepError("This bag has no piece yet.")
+        piece = Piece.objects.get(pk=found.piece_id)
+        Piece.objects.filter(pk=piece.pk).update(
+            checked_with="LegitApp", check_reference=found.first_check_reference
+        )
+        piece.refresh_from_db()
+        set_verification(piece, to=VerificationStatus.VERIFIED, by=by)
+        return []
+    if listing is None:
+        raise FirstCheckStepError(
+            "It is no longer on sale (sold or taken down): handle it as its check before "
+            "shipping, not here."
+        )
+    withdraw_listing(listing, by=by)  # 409 listing_held while a buyer is paying: try again
+    SUBMISSION.check(found.status, SubmissionStatus.DECLINED)
+    found.status = SubmissionStatus.DECLINED
+    return ["status"]
 
 
 # ---------- our team ----------
@@ -219,7 +305,9 @@ def verdict(
         "first_check_decided_by",
         "updated_at",
     ]
-    if not passed:
+    if found.status == SubmissionStatus.LISTED:
+        fields += _listed_verdict(found, passed=passed, by=by)
+    elif not passed:
         from apps.inventory.submissions.state import SUBMISSION
 
         SUBMISSION.check(found.status, SubmissionStatus.DECLINED)
@@ -241,7 +329,10 @@ def _for_step(
     submission: SellSubmission, allowed: tuple[str, ...], reference: str
 ) -> SellSubmission:
     found = SellSubmission.objects.select_for_update().get(pk=submission.pk)
-    if found.status != SubmissionStatus.ACCEPTED or found.first_check_status not in allowed:
+    on_sale = found.status == SubmissionStatus.LISTED and found.authenticated_after_listing
+    if (
+        found.status != SubmissionStatus.ACCEPTED and not on_sale
+    ) or found.first_check_status not in allowed:
         raise FirstCheckStepError(
             "Not at that step: she must choose to authenticate it first, then it is sent to "
             "LegitApp, then its verdict comes."

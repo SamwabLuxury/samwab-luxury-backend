@@ -392,7 +392,13 @@ class AuthenticationSerializer(serializers.Serializer):  # type: ignore[type-arg
         help_text="Her choice (S12); empty until she chooses.",
     )
     first_check = FirstCheckSerializer(
-        allow_null=True, help_text="LegitApp's check before listing, once asked for."
+        allow_null=True,
+        help_text="LegitApp's check, once asked for: before listing, or after it with "
+        "Authenticate now (E64).",
+    )
+    can_authenticate_now = serializers.BooleanField(
+        help_text="Build E64 (S15): her live bag, listed without LegitApp, may be sent now "
+        "(POST `/authenticate-now/`)."
     )
 
 

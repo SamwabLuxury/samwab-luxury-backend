@@ -19,7 +19,9 @@ SUBMISSION = StateMachine(
         # Build E55: an authenticate-first bag that fails LegitApp is declined, never listed.
         S.ACCEPTED: {S.LISTED, S.DECLINED, S.WITHDRAWN},
         S.DECLINED: set(),
-        S.LISTED: set(),
+        # Build E64: a live bag sent to LegitApp with "Authenticate now" (S15) that fails is
+        # taken off sale and declined.
+        S.LISTED: {S.DECLINED},
         S.WITHDRAWN: set(),
     },
 )

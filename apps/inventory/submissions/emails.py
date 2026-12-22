@@ -179,15 +179,17 @@ def _first_check(submission: SellSubmission, passed: bool) -> tuple[str, str, di
     """LegitApp's verdict on her bag, authenticated before listing (build E55)."""
     context = _seller_context(submission)
     name = context["name"]
+    listed = submission.authenticated_after_listing  # build E64: already on sale
     context.update(
         eyebrow="Authentication",
         passed=passed,
+        listed=listed,
         reference=submission.first_check_reference,
         heading="LegitApp authenticated your bag." if passed else "Your bag didn’t pass.",
         preheader=f"Your {name} was authenticated by LegitApp."
         if passed
         else f"Your {name} didn’t pass LegitApp’s authentication.",
-        button_label="List it" if passed else "See your bag",
+        button_label="See your bag" if listed or not passed else "List it",
         rows=[{"label": "LegitApp case", "value": submission.first_check_reference}],
     )
     subject = (

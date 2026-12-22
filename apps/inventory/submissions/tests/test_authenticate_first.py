@@ -93,6 +93,7 @@ def test_a_required_design_must_be_authenticated_first(
         "offered": True,
         "route": "",
         "first_check": None,
+        "can_authenticate_now": False,
     }
     refused = choose(client, submission, "before_shipping")
     assert (refused.status_code, refused.json()["code"]) == (409, "authenticate_first_required")
