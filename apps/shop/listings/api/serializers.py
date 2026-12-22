@@ -28,7 +28,8 @@ class ListingSerializer(serializers.ModelSerializer[Listing]):
         "reservations are built."
     )
     reserved_until = serializers.SerializerMethodField(
-        help_text="Set while another buyer's checkout holds the piece (15 minutes)."
+        help_text="Set while a buyer's checkout holds the piece (`CHECKOUT_HOLD_MINUTES`, 10): "
+        "when it goes back on sale if they don't pay. Never who."
     )
     verification_label = serializers.SerializerMethodField()
 

@@ -355,7 +355,24 @@ def test_a_listing_error_for_one_piece_is_plain_words() -> None:
     with pytest.raises(ListingUnavailableError) as refused:
         place_order(buyer(), bag=[kelly(), sold])
 
-    assert str(refused.value).startswith(f"Sorry, {ROLEX} isn't available right now.")
+    # E68: held by another buyer's checkout (unpaid), so it may come back.
+    assert str(refused.value) == (
+        f"Someone is paying for {ROLEX} right now. If they don't finish within 10 minutes, "
+        "it goes back on sale and you can buy it. Remove it from your bag to pay for the rest now."
+    )
+
+
+def test_a_sold_piece_says_so() -> None:
+    from apps.shop.listings.enums import ListingStatus
+    from apps.shop.listings.models import Listing
+
+    sold = datejust()
+    Listing.objects.filter(pk=sold.pk).update(status=ListingStatus.SOLD)
+
+    with pytest.raises(ListingUnavailableError) as refused:
+        place_order(buyer(), bag=[kelly(), Listing.objects.get(pk=sold.pk)])
+
+    assert str(refused.value).startswith(f"Sorry, {ROLEX} isn't available any more.")
 
 
 def test_address_helper_still_works_for_one_piece() -> None:
