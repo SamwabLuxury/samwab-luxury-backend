@@ -142,3 +142,53 @@ def test_an_iphone_heic_photo_is_kept_as_a_clean_jpeg() -> None:
     assert clean.format == "JPEG"
     assert clean.mode == "RGB"
     assert not clean.getexif()
+
+
+# ---------- memory (build E63) ----------
+
+
+@pytest.fixture
+def small_limit(settings: Any) -> int:
+    settings.PHOTO_MAX_SIDE = 400
+    return 400
+
+
+@pytest.mark.parametrize(
+    ("size", "kept"),
+    [
+        ((1600, 1200), (400, 300)),  # a JPEG decoded at 1/4: exactly the limit
+        ((1000, 750), (250, 188)),  # 1/2 is 500, too large: decoded at 1/4
+        ((3600, 2700), (400, 300)),  # 1/8 is still 450: then made exact
+        ((400, 300), (400, 300)),  # within the limit: untouched
+    ],
+)
+def test_a_large_jpeg_is_decoded_smaller_and_kept_within_the_limit(
+    small_limit: int, size: tuple[int, int], kept: tuple[int, int]
+) -> None:
+    prepared = photos.prepare(upload(images.jpeg(size, with_location=True)))
+
+    assert (prepared.width, prepared.height) == kept
+    image = reopen(prepared)
+    assert image.size == kept
+    assert not image.getexif() and "exif" not in image.info
+
+
+def test_a_large_sideways_jpeg_is_smaller_and_still_upright(small_limit: int) -> None:
+    prepared = photos.prepare(upload(images.jpeg((1600, 1200), orientation=6)))
+
+    assert (prepared.width, prepared.height) == (300, 400)
+    assert not reopen(prepared).getexif()
+
+
+def test_a_large_png_or_webp_is_made_smaller_too(small_limit: int) -> None:
+    png = photos.prepare(upload(images.png((900, 600))))
+    webp = photos.prepare(upload(images.webp((600, 900))))
+
+    assert (png.width, png.height, png.extension) == (400, 267, "png")
+    assert (webp.width, webp.height, webp.extension) == (267, 400, "webp")
+
+
+def test_the_live_limit_keeps_phone_and_camera_photos_sharp(settings: Any) -> None:
+    # Above the 2000 px the sell flow asks for and the largest size shown (zoom).
+    assert settings.PHOTO_SIZES["zoom"] < settings.PHOTO_MAX_SIDE
+    assert settings.PHOTO_MAX_SIDE >= 3840  # the live camera's widest photo stays whole
