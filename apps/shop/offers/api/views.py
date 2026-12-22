@@ -143,8 +143,8 @@ class ConversationListView(APIView):
         summary="My conversations",
         description="As buyer and as seller, newest first, with the latest offer and any "
         "reservation. `?listing={id}` (build E67): only those about that listing, for the "
-        "piece page to show her own offer (the listing page itself is cached for everyone, "
-        "so it never carries hers). An unknown id gives an empty list.",
+        "piece page to show her own offer (the website draws the piece page once for every "
+        "visitor, so it never carries hers). An unknown id gives an empty list.",
         operation_id="conversations_list",
         tags=TAG,
         parameters=[

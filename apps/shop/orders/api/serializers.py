@@ -429,7 +429,8 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         "or for orders placed before 2 December 2026."
     )
     pay_by = serializers.DateTimeField(
-        source="hold_until", help_text="Unpaid by then, the order is cancelled (15 minutes)."
+        source="hold_until",
+        help_text="Unpaid by then, the order is cancelled (`CHECKOUT_HOLD_MINUTES`: 10).",
     )
     reserved_until = serializers.SerializerMethodField()
     bring_in_deadline = serializers.SerializerMethodField()
