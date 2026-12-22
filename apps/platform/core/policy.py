@@ -25,9 +25,8 @@ VAULT_TRADE_HOLDING_PERIOD: Final = timedelta(days=7)
 # Staff can set a different rate on a fee schedule; this is the starting value.
 DEFAULT_RESERVATION_DEPOSIT_BPS: Final = 5_000
 
-# How long an unpaid checkout holds a piece before it goes back on sale
-# (the lead, 23 Nov 2026). Not the reservation above, which needs a deposit.
-CHECKOUT_HOLD: Final = timedelta(minutes=15)
+# How long an unpaid checkout holds a piece before it goes back on sale: now the
+# setting CHECKOUT_HOLD_MINUTES (10, the lead, 22 Dec 2026; was 15 from 23 Nov).
 
 # The most pieces one order (one payment) may hold (build E27). Bag errors say "10".
 MAX_PIECES_PER_ORDER: Final = 10

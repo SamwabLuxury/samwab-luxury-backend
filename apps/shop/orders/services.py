@@ -9,6 +9,7 @@ repeated, late or crossing messages cannot move an order twice or backwards.
 import logging
 import time
 from collections.abc import Sequence
+from datetime import timedelta
 from functools import partial
 from typing import Any
 
@@ -127,11 +128,17 @@ def _check_buyable(listing: Listing, buyer: User) -> None:
     if (
         listing.status != ListingStatus.LIVE
         or listing.piece.verification_status == VerificationStatus.NOT_AUTHENTIC
-        or listing.order_items.filter(holds_listing=True).exists()
     ):
         raise ListingUnavailableError(
-            f"Sorry, {title} isn't available right now. It may have sold, or someone else "
-            "may be checking out. Remove it from your bag to pay for the rest."
+            f"Sorry, {title} isn't available any more. Remove it from your bag to pay for the rest."
+        )
+    if listing.order_items.filter(holds_listing=True).exists():
+        # Build E68 (the lead, 22 Dec): say plainly that someone is paying and that it may come
+        # back; the piece page shows the exact time (`reserved_until`).
+        raise ListingUnavailableError(
+            f"Someone is paying for {title} right now. If they don't finish within "
+            f"{settings.CHECKOUT_HOLD_MINUTES} minutes, it goes back on sale and you can buy "
+            "it. Remove it from your bag to pay for the rest now."
         )
     if listing.seller_id == buyer.pk:
         raise CannotBuyOwnListingError(f"You can't buy {title}: you're selling it.")
@@ -207,7 +214,7 @@ def create_order(
             currency=bag[0].currency,
             delivery_choice=delivery_choice,
             shipping_address=address_copy.write(shipping_address) if shipping_address else None,
-            hold_until=timezone.now() + policy.CHECKOUT_HOLD,
+            hold_until=timezone.now() + timedelta(minutes=settings.CHECKOUT_HOLD_MINUTES),
         )
         order.order_number = next_order_number(timezone.now())
         _add_sales_tax(order, shipping_address)
