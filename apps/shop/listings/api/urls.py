@@ -1,5 +1,6 @@
 from django.urls import path
 
+from apps.shop.listings.api.desk_views import DeskSummaryView, MyListingsView
 from apps.shop.listings.api.drop_views import DropListView, DropPageView
 from apps.shop.listings.api.saved_views import SavedListingView, SavedListView
 from apps.shop.listings.api.views import ListingDetailView, ListingListView, ShopFacetsView
@@ -13,5 +14,7 @@ urlpatterns = [
     path("drops/", DropListView.as_view(), name="drops"),
     path("drops/<int:number>/", DropPageView.as_view(), name="drop"),
     path("me/saved/", SavedListView.as_view(), name="saved-list"),
+    path("sell/listings/", MyListingsView.as_view(), name="desk-listings"),
+    path("sell/desk/", DeskSummaryView.as_view(), name="desk-summary"),
     path("me/saved/<uuid:listing_id>/", SavedListingView.as_view(), name="saved"),
 ]
