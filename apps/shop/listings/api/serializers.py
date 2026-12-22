@@ -293,3 +293,74 @@ class DropPageSerializer(DropSerializer):
     @extend_schema_field(LotSerializer(many=True))
     def get_lots(self, drop: Any) -> Any:
         return LotSerializer(self.context["lots"], many=True).data
+
+
+# ---------- the selling desk (build E65) ----------
+
+
+class BestOfferSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    amount = MoneySerializer(source="money")
+    expires_at = serializers.DateTimeField()
+
+
+class MyListingSerializer(ListingSerializer):
+    """One of her listings on her selling desk: as buyers see it, plus what only she sees."""
+
+    floor = serializers.SerializerMethodField(
+        help_text="Her lowest price: offers below it are declined for her. Only she sees it."
+    )
+    takes_offers = serializers.BooleanField(help_text="“Let buyers make offers” (E62).")
+    open_offers = serializers.IntegerField(
+        help_text="Buyers' offers waiting for her answer (open, not past their time)."
+    )
+    best_offer = serializers.SerializerMethodField(
+        help_text="The highest of those offers, or null."
+    )
+    drop_number = serializers.IntegerField(allow_null=True)
+    submission_id = serializers.UUIDField(
+        allow_null=True, help_text="Her bag in the sell flow, when she listed it from there."
+    )
+
+    class Meta(ListingSerializer.Meta):
+        fields = (
+            *ListingSerializer.Meta.fields,
+            "floor",
+            "takes_offers",
+            "open_offers",
+            "best_offer",
+            "drop_number",
+            "submission_id",
+            "updated_at",
+        )
+
+    @extend_schema_field(MoneySerializer(allow_null=True))
+    def get_floor(self, listing: Listing) -> Any:
+        if listing.floor_minor is None:
+            return None
+        from apps.platform.core.money import Money
+
+        return MoneySerializer(Money(listing.floor_minor, listing.currency)).data
+
+    @extend_schema_field(BestOfferSerializer(allow_null=True))
+    def get_best_offer(self, listing: Listing) -> Any:
+        if not getattr(listing, "open_offers", 0):
+            return None
+        from django.db.models.functions import Now
+
+        from apps.shop.offers.enums import OfferStatus, Party
+
+        offer = (
+            listing.offers.filter(
+                status=OfferStatus.OPEN, from_party=Party.BUYER, expires_at__gt=Now()
+            )
+            .order_by("-amount_minor", "expires_at")
+            .first()
+        )
+        return BestOfferSerializer(offer).data if offer else None
+
+
+class DeskSummarySerializer(serializers.Serializer[Any]):
+    live = serializers.IntegerField(help_text="On sale now.")
+    sold = serializers.IntegerField()
+    open_offers = serializers.IntegerField(help_text="Buyers' offers waiting for her answer.")

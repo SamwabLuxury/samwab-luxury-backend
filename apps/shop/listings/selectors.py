@@ -235,3 +235,66 @@ def drop_lots(drop: Drop, viewer: User | None) -> QuerySet[Listing]:
         .select_related("drop_lot")
         .order_by("drop_lot__lot_number")
     )
+
+
+# ---------- her own listings, for the selling desk (build E65) ----------
+
+# What she sees on her desk: never drafts (staff's), everything after.
+DESK_STATUSES = (
+    ListingStatus.LIVE,
+    ListingStatus.MATCHED,
+    ListingStatus.SOLD,
+    ListingStatus.WITHDRAWN,
+    ListingStatus.EXPIRED,
+)
+
+
+def _open_offers_to_seller() -> Q:
+    """Offers waiting for her answer: a buyer's, open and not yet past their time."""
+    from apps.shop.offers.enums import OfferStatus, Party
+
+    return Q(
+        offers__status=OfferStatus.OPEN,
+        offers__from_party=Party.BUYER,
+        offers__expires_at__gt=Now(),
+    )
+
+
+def my_listings(user: User) -> QuerySet[Listing]:
+    """Her listings (the view orders them by last change), each with ``open_offers`` (buyers'
+    offers waiting for her), ``drop_number`` and ``submission_id`` (her bag in the sell flow)."""
+    from apps.inventory.submissions.models import SellSubmission
+
+    submission = SellSubmission.objects.filter(piece_id=OuterRef("piece_id")).values("id")[:1]
+    return (
+        Listing.objects.filter(seller=user, status__in=DESK_STATUSES)
+        .select_related(
+            "piece__brand", "piece__category", "piece__product_model", "piece__passport"
+        )
+        .prefetch_related(
+            Prefetch("piece__photos", queryset=Media.objects.order_by("sort_order", "id"))
+        )
+        .annotate(
+            open_offers=Count("offers", filter=_open_offers_to_seller(), distinct=True),
+            drop_number=F("drop_lot__drop__number"),
+            submission_id=Subquery(submission),
+        )
+    )
+
+
+def desk_summary(user: User) -> dict[str, int]:
+    """The desk's counts: on sale, sold, and buyers' offers waiting for her."""
+    from apps.shop.offers.enums import OfferStatus, Party
+    from apps.shop.offers.models import Offer
+
+    mine = Listing.objects.filter(seller=user)
+    return {
+        "live": mine.filter(status__in=(ListingStatus.LIVE, ListingStatus.MATCHED)).count(),
+        "sold": mine.filter(status=ListingStatus.SOLD).count(),
+        "open_offers": Offer.objects.filter(
+            listing__seller=user,
+            status=OfferStatus.OPEN,
+            from_party=Party.BUYER,
+            expires_at__gt=timezone.now(),
+        ).count(),
+    }
