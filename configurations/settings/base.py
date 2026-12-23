@@ -322,6 +322,8 @@ PHOTO_MAX_BYTES = 20 * 1024 * 1024
 # Build E68 (the lead, 22 Dec): starting payment holds the pieces for this long; anyone else
 # sees when it comes back on sale. Adding to the bag holds nothing. Unpaid by then, the next
 # buyer can have it at once (no job needed: an expired hold is released when someone buys).
+# How long the status page's answer is kept (build E69), in seconds.
+STATUS_SECONDS = env.int("DJANGO_STATUS_SECONDS", default=60)
 CHECKOUT_HOLD_MINUTES = env.int("DJANGO_CHECKOUT_HOLD_MINUTES", default=10)
 # Photos are kept at most this many pixels on their long side (build E63, memory):
 # above the zoom size below and the 2000 px the sell flow asks for.

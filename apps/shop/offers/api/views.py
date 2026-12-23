@@ -22,6 +22,7 @@ from apps.shop.offers.api.serializers import (
     MessagePostSerializer,
     MessageSerializer,
     OfferSettingsSerializer,
+    conversation_bodies,
     conversation_body,
     message_body,
 )
@@ -160,9 +161,8 @@ class ConversationListView(APIView):
         listing = request.query_params.get("listing")
         if listing is not None:
             found = found.filter(listing_id=listing) if _valid_uuid(listing) else found.none()
-        found = found[:100]
         return Response(
-            ConversationSerializer([conversation_body(c, user) for c in found], many=True).data
+            ConversationSerializer(conversation_bodies(list(found[:100]), user), many=True).data
         )
 
 

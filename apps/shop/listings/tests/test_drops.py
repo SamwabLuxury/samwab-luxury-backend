@@ -423,3 +423,25 @@ def test_an_email_that_fails_is_counted_and_the_others_still_go(
     assert [m.to for m in mail.outbox] == [["ada@example.com"]]
     event = AuditEvent.objects.get(action="listings.drop.announced")
     assert event.changes == {"sent": 1, "failed": 1}
+
+
+def test_the_listing_page_knows_its_lot_and_the_lots_either_side(client: Client) -> None:
+    """Build E69: the piece page's "Lot 08 · Lot 02" arrows go round the drop."""
+    drop = make_drop("open", number=3, name="Everyday Classics")
+    first, second, third = (lot(drop, number=n) for n in (1, 2, 3))
+    gone = lot(drop, number=4)
+    services.withdraw_listing(gone, by=make_admin())  # a withdrawn lot is skipped
+
+    def drop_of(listing: Listing) -> Any:
+        return client.get(f"/api/v1/listings/{listing.pk}/").json()["drop"]
+
+    assert drop_of(first) == {
+        "number": 3,
+        "name": "Everyday Classics",
+        "lot_number": 1,
+        "lot_count": 3,
+        "previous_lot": str(third.pk),
+        "next_lot": str(second.pk),
+    }
+    assert drop_of(third)["next_lot"] == str(first.pk)
+    assert client.get(f"/api/v1/listings/{make_live_listing().pk}/").json()["drop"] is None

@@ -31,6 +31,7 @@ class FakeProvider:
         self.reset()
 
     def reset(self) -> None:
+        self.down = False  # build E69: the status page sees payments down
         self.payments: dict[str, ProviderPayment] = {}
         self.refunds: dict[str, ProviderRefund] = {}
         self._by_key: dict[str, str] = {}
@@ -54,6 +55,9 @@ class FakeProvider:
         # Sellers' ID checks (build E59).
         self.identity_checks: dict[str, ProviderIdentityCheck] = {}
         self.identity_returns: dict[str, str] = {}
+
+    def is_reachable(self) -> bool:
+        return not self.down
 
     def _maybe_fail(self) -> None:
         if self.fail_next:
