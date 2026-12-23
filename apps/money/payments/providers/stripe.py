@@ -156,6 +156,10 @@ class StripeProvider:
         self._client = stripe.StripeClient(
             secret_key, max_network_retries=2, http_client=http_client
         )
+        # The status page's check must answer fast, so it never retries.
+        self._quick = stripe.StripeClient(
+            secret_key, max_network_retries=0, http_client=http_client
+        )
         self._webhook_secret = webhook_secret
 
     def _call(self, what: str, request: Any) -> ProviderPayment:
@@ -263,6 +267,21 @@ class StripeProvider:
             region=region,
             rate=rate,
         )
+
+    def is_reachable(self) -> bool:
+        """One payment intent listed: a call this site's key can always make.
+
+        Only no connection, a refused key or Stripe's own failure count as down; any other
+        answer means Stripe heard us.
+        """
+        try:
+            self._quick.v1.payment_intents.list({"limit": 1})
+        except (stripe.APIConnectionError, stripe.AuthenticationError, stripe.APIError):
+            logger.warning("Stripe did not answer the status check", exc_info=True)
+            return False
+        except stripe.StripeError:
+            return True
+        return True
 
     def get_payment(self, payment_id: str) -> ProviderPayment:
         # The latest charge, expanded, says how it was paid ("Visa", "Apple Pay").

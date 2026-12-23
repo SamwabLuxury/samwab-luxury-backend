@@ -129,6 +129,35 @@ def _offers_on_listing() -> Any:
     return OffersOnListingSerializer()
 
 
+class ListingDropSerializer(serializers.Serializer[None]):
+    """The drop a listing is a lot of, for the piece page (build E69)."""
+
+    number = serializers.IntegerField(help_text="Drop Nº 3 is 3.")
+    name = serializers.CharField()
+    lot_number = serializers.IntegerField()
+    lot_count = serializers.IntegerField(help_text="Its lots for sale or sold.")
+    previous_lot = serializers.UUIDField(
+        allow_null=True, help_text="The listing before it, round the drop; null if alone."
+    )
+    next_lot = serializers.UUIDField(
+        allow_null=True, help_text="The listing after it, round the drop; null if alone."
+    )
+
+
+class MaterialNoticeSerializer(serializers.Serializer[None]):
+    """What a listing's materials mean for buying it (build E69)."""
+
+    materials = serializers.ListField(
+        child=serializers.CharField(), help_text="The materials that carry a rule."
+    )
+    exotic = serializers.BooleanField(help_text="An exotic skin, such as crocodile.")
+    cites_listed = serializers.BooleanField(help_text="On the CITES list: it can't be sent abroad.")
+    domestic_only = serializers.BooleanField(help_text="Sold only within the United States.")
+    notes = serializers.ListField(
+        child=serializers.CharField(), help_text="Staff notes on the materials, if any."
+    )
+
+
 class ListingDetailSerializer(ListingSerializer):
     """One listing, for its own page: a listing card plus the price explainer (a sold piece
     keeps its page with `sold_at` and no price explainer, E19)."""
@@ -143,9 +172,72 @@ class ListingDetailSerializer(ListingSerializer):
     )
 
     offers = serializers.SerializerMethodField()
+    material_notice = serializers.SerializerMethodField()
+    drop = serializers.SerializerMethodField()
 
     class Meta(ListingSerializer.Meta):
-        fields = (*ListingSerializer.Meta.fields, "sold_at", "price_explainer", "offers")
+        fields = (
+            *ListingSerializer.Meta.fields,
+            "sold_at",
+            "price_explainer",
+            "offers",
+            "material_notice",
+            "drop",
+        )
+
+    @extend_schema_field(ListingDropSerializer(allow_null=True))
+    def get_drop(self, listing: Listing) -> Any:
+        """Build E69: its drop and lot, and the lots either side for the page's arrows
+        (round the drop: lot 1's previous is the last). Whoever may see one lot of a drop
+        may see them all, so this tells nothing new. Null outside a drop."""
+        from apps.shop.listings.models import DropLot
+
+        try:
+            lot = listing.drop_lot
+        except DropLot.DoesNotExist:
+            return None
+        drop = lot.drop
+        shown = list(
+            DropLot.objects.filter(
+                drop=drop,
+                listing__status__in=(
+                    ListingStatus.LIVE,
+                    ListingStatus.MATCHED,
+                    ListingStatus.SOLD,
+                ),
+            )
+            .order_by("lot_number", "id")
+            .values_list("listing_id", flat=True)
+        )
+        place = shown.index(listing.pk) if listing.pk in shown else None
+        around = place is not None and len(shown) > 1
+        return {
+            "number": drop.number,
+            "name": drop.name,
+            "lot_number": lot.lot_number,
+            "lot_count": len(shown),
+            "previous_lot": shown[place - 1] if around and place is not None else None,
+            "next_lot": shown[(place + 1) % len(shown)] if around and place is not None else None,
+        }
+
+    @extend_schema_field(MaterialNoticeSerializer(allow_null=True))
+    def get_material_notice(self, listing: Listing) -> Any:
+        """Build E69: the rules its materials carry (an exotic skin, CITES), for the piece
+        page's notice bar; null when none does. One query, on the detail page only."""
+        ruled = [
+            material
+            for material in listing.piece.materials.order_by("name")
+            if material.is_exotic or material.cites_listed or material.domestic_only
+        ]
+        if not ruled:
+            return None
+        return {
+            "materials": [material.name for material in ruled],
+            "exotic": any(material.is_exotic for material in ruled),
+            "cites_listed": any(material.cites_listed for material in ruled),
+            "domestic_only": any(material.domestic_only for material in ruled),
+            "notes": [m.restriction_note.strip() for m in ruled if m.restriction_note.strip()],
+        }
 
     @extend_schema_field(_offers_on_listing())
     def get_offers(self, listing: Listing) -> Any:

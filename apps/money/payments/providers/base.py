@@ -125,6 +125,10 @@ class ProviderEvent:
 class PaymentProvider(Protocol):
     name: str
 
+    def is_reachable(self) -> bool:
+        """Whether the provider answers our key right now (the status page, build E69)."""
+        ...
+
     def create_payment(
         self,
         amount: Money,

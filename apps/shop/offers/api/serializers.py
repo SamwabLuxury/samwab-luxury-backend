@@ -5,6 +5,7 @@ setting or that an offer was declined automatically (it reads as ``declined``, B
 The seller sees what she would receive after Samwab's fee.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from django.utils import timezone
@@ -119,10 +120,67 @@ def _photo(conversation: Conversation) -> str:
     return core_emails.photo_url(conversation.listing.piece)
 
 
-def conversation_body(conversation: Conversation, viewer: User) -> dict[str, Any]:
+_ASK: Any = object()  # "not looked up yet": conversation_body asks the database itself
+
+
+def conversation_bodies(
+    conversations: Sequence[Conversation], viewer: User
+) -> list[dict[str, Any]]:
+    """The list of conversations in a fixed number of queries, however many (build E69):
+    one for their offers, one for the listings' reservations, one for their photos."""
+    from apps.inventory.pieces.models import Media
+    from apps.platform.core import emails as core_emails
+    from apps.shop.offers.enums import ReservationStatus
+    from apps.shop.offers.models import ListingReservation
+
+    if not conversations:
+        return []
+    latest: dict[Any, Offer] = {}
+    for found in Offer.objects.filter(conversation__in=conversations).order_by(
+        "-created_at", "-id"
+    ):
+        latest.setdefault(found.conversation_id, found)
+    held = {
+        reservation.listing_id: reservation
+        for reservation in ListingReservation.objects.filter(
+            listing_id__in={c.listing_id for c in conversations},
+            status=ReservationStatus.ACTIVE,
+            pay_by__gt=timezone.now(),
+        ).select_related("offer")
+    }
+    # The first listing photo of each piece, else its first photo (as in the emails).
+    photos: dict[Any, Any] = {}
+    for media in Media.objects.filter(
+        piece_id__in={c.listing.piece_id for c in conversations}
+    ).order_by("sort_order", "id"):
+        chosen = photos.get(media.piece_id)
+        if chosen is None or (chosen.kind != "listing" and media.kind == "listing"):
+            photos[media.piece_id] = media
+    return [
+        conversation_body(
+            conversation,
+            viewer,
+            latest=latest.get(conversation.pk),
+            reservation=held.get(conversation.listing_id),
+            photo_url=core_emails.media_url(photos.get(conversation.listing.piece_id)),
+        )
+        for conversation in conversations
+    ]
+
+
+def conversation_body(
+    conversation: Conversation,
+    viewer: User,
+    *,
+    latest: Any = _ASK,
+    reservation: Any = _ASK,
+    photo_url: str | None = None,
+) -> dict[str, Any]:
     party = conversation.party(viewer.pk) or Party.BUYER
-    latest = conversation.offers.order_by("-created_at").first()
-    reservation = services.active_reservation(conversation.listing)
+    if latest is _ASK:
+        latest = conversation.offers.order_by("-created_at").first()
+    if reservation is _ASK:
+        reservation = services.active_reservation(conversation.listing)
     if reservation is not None and reservation.offer.conversation_id != conversation.pk:
         reservation = None  # reserved for someone else: buyers here don't learn the price
     listing = conversation.listing
@@ -133,7 +191,7 @@ def conversation_body(conversation: Conversation, viewer: User) -> dict[str, Any
             "id": listing.pk,
             "title": listing.piece.title,
             "ask": listing.ask,
-            "photo_url": _photo(conversation),
+            "photo_url": _photo(conversation) if photo_url is None else photo_url,
         },
         "latest_offer": offer_body(latest, party) if latest is not None else None,
         "reservation": {

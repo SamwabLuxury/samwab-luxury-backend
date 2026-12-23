@@ -48,6 +48,11 @@ def photo_url(piece: Any) -> str:
     photo = piece.photos.filter(kind="listing").order_by("sort_order", "id").first()
     if photo is None:
         photo = piece.photos.order_by("sort_order", "id").first()
+    return media_url(photo)
+
+
+def media_url(photo: Any) -> str:
+    """One photo at page size, if it has a full web address; otherwise empty."""
     if photo is None:
         return ""
     link = photo_links(photo.file.name)["medium"]
