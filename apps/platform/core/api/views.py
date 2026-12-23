@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.platform.core import jobs
+from apps.platform.core import jobs, status
 from apps.platform.core.exceptions import NotFoundError
 
 
@@ -30,6 +30,36 @@ class HealthView(APIView):
     )
     def get(self, request: Request) -> Response:
         return Response({"status": "ok"})
+
+
+class StatusView(APIView):
+    """What the website's status page shows (build E69).
+
+    The API answering at all means the site's server is up. The database and payments
+    are checked at most once a minute (see ``core.status``).
+    """
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    @extend_schema(
+        summary="Whether the database and payments are working",
+        description="Checked at most once a minute; `checked_at` says when. "
+        "`not_set_up`: no payment key on this server.",
+        responses=inline_serializer(
+            "SiteStatus",
+            {
+                "checked_at": serializers.DateTimeField(),
+                "database": serializers.ChoiceField(choices=["working", "down"]),
+                "payments": serializers.ChoiceField(choices=["working", "down", "not_set_up"]),
+            },
+        ),
+        auth=[],
+    )
+    def get(self, request: Request) -> Response:
+        response = Response(status.current())
+        add_never_cache_headers(response)
+        return response
 
 
 class JobsView(APIView):

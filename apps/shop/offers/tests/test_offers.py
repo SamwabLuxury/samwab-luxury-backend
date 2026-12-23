@@ -318,6 +318,37 @@ def test_conversations_list(client: Client, listing: Listing, seller: Any) -> No
     assert [c["role"] for c in client.get("/api/v1/conversations/").json()] == ["seller"]
 
 
+def test_the_list_takes_the_same_queries_however_long(
+    client: Client, listing: Listing, seller: Any
+) -> None:
+    """Build E69: one query each for offers, reservations and photos, not per conversation."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.shop.listings.tests.helpers import ready_piece
+
+    def other_listing(n: int) -> Listing:
+        piece = ready_piece(source="consigned", current_owner=seller, title=f"Bag {n}")
+        found = Listing(piece=piece, fulfilment="from_vault", ask_minor=ASK, floor_minor=FLOOR)
+        found.listed_by_owner = True  # type: ignore[attr-defined]
+        listings.create_listing(found, by=seller)
+        return listings.publish_listing(found, by=seller)
+
+    as_user(client, "buyer@example.com")
+    offer(client, listing, 700_000)
+
+    def count() -> int:
+        with CaptureQueriesContext(connection) as queries:
+            assert client.get("/api/v1/conversations/").status_code == 200
+        return len(queries)
+
+    one = count()
+    for n in range(3):
+        offer(client, other_listing(n), 700_000, key=f"k{n + 2}")
+    assert len(client.get("/api/v1/conversations/").json()) == 4
+    assert count() == one
+
+
 def test_conversations_about_one_listing(client: Client, listing: Listing, seller: Any) -> None:
     """Build E67: the piece page asks for hers on that listing only."""
     as_user(client, "buyer@example.com")
