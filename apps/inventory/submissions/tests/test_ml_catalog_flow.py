@@ -122,3 +122,46 @@ def test_opening_the_sell_flow_wakes_the_photo_service(
     assert response.status_code == 204
     assert service.pings and service.pings[-1].endswith("/health")
     assert service.sent == []  # a plain GET /health, nothing signed
+
+
+def test_staff_see_which_bag_the_photos_point_to_and_how_it_was_decided(
+    client: Client, service: FakeService
+) -> None:
+    """Build E72: what sellers never see, the review page shows staff."""
+    from apps.inventory.submissions.tests.helpers import chanel_flap
+    from apps.inventory.submissions.tests.test_originality import reviewer
+    from apps.users.accounts.tests.helpers import admin_login
+
+    submission, _, run = checking(client)
+    flap = chanel_flap().slug
+    identified(
+        client,
+        run,
+        candidates=[
+            {
+                "brand": "chanel",
+                "product_model": flap,
+                "similarity": 0.83,
+                "source": "photos",
+            },
+            {
+                "brand": "coach",
+                "product_model": "aria",
+                "similarity": 0.41,
+                "source": "photo_reader",
+            },
+        ],
+        brand_suggestion=suggestion("chanel"),
+        model_versions={"embedder": "dinov2-small"},
+    )
+    seller_view = status(client, submission)  # the seller still sees none of it
+    assert len(seller_view["candidates"]) == 1
+
+    admin_login(client, reviewer())
+    page = client.get(f"/admin/submissions/bagtoreview/{submission.pk}/review/").content.decode()
+    assert "Which bag the photos point to (staff only)" in page
+    assert "decided by photo_reader" in page
+    assert "Second opinion:" in page and "agrees" in page
+    assert f"chanel / {flap}" in page and "83%" in page and "photos" in page
+    assert "coach / aria" in page and "not in our catalog" in page and "photo_reader" in page
+    assert "dinov2-small" in page
