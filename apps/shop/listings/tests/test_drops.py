@@ -435,7 +435,10 @@ def test_the_listing_page_knows_its_lot_and_the_lots_either_side(client: Client)
     def drop_of(listing: Listing) -> Any:
         return client.get(f"/api/v1/listings/{listing.pk}/").json()["drop"]
 
-    assert drop_of(first) == {
+    body = drop_of(first)
+    # Build E70: when it opens to everyone, as the drop's own page gives it.
+    assert body.pop("opens_at") == client.get(f"{DROPS}{drop.number}/").json()["opens_at"]
+    assert body == {
         "number": 3,
         "name": "Everyday Classics",
         "lot_number": 1,
