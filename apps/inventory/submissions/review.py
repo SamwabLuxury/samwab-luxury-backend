@@ -152,8 +152,16 @@ def take_originality(run: MlRun) -> None:
         .values_list("pk", flat=True)
         .first()
     )
-    if newest != run.pk or submission.status != S.CHECKING:
-        return  # an older run, or staff decided meanwhile: recorded on the run only
+    if newest != run.pk:
+        return  # an older run: recorded on the run only
+    if submission.status == S.IN_REVIEW and submission.typed_model_name:
+        # Build E71: her typed model is with a specialist already; the reading is kept
+        # for them (and for the outcome later), and the bag stays where it is.
+        if run.status == RunStatus.DONE and submission.confirmed_product_model_id is None:
+            record_model_assessment(run)
+        return
+    if submission.status != S.CHECKING:
+        return  # staff decided meanwhile: recorded on the run only
     if run.status != RunStatus.DONE:
         _move(submission, S.IN_REVIEW)  # the model couldn't answer: staff decide
         return
