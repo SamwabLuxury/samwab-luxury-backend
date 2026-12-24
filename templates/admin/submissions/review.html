@@ -23,6 +23,29 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
     </ul>
   {% endcomponent %}
 
+  {% component "unfold/components/card.html" with title="Which bag the photos point to (staff only)" %}
+    {% if not identify %}
+      <p class="samwab-import-hint">The photo service hasn't been asked which bag this is.</p>
+    {% elif not identify.answered %}
+      <p class="samwab-import-hint">Asked {{ identify.run.queued_at|date:"j M, H:i" }}: {{ identify.run.get_status_display|lower }}{% if identify.run.error %} ({{ identify.run.error }}){% endif %}.</p>
+    {% else %}
+      <ul class="samwab-steps-pieces">
+        <li>House: {% if identify.decided %}<strong>{% if identify.decided_brand %}{{ identify.decided_brand.name }}{% else %}{{ identify.decided }} (not in our catalog){% endif %}</strong>{% if identify.decided_by %} · decided by {{ identify.decided_by }}{% endif %}{% else %}not decided{% endif %}</li>
+        {% if identify.second_opinion %}<li>Second opinion: {{ identify.second_opinion }}</li>{% endif %}
+        <li>Her own choice in the list: {% if identify.claimed_rank %}number {{ identify.claimed_rank }}{% else %}not in the top three{% endif %}</li>
+        {% if identify.model_versions %}<li>Versions: {{ identify.model_versions }}</li>{% endif %}
+      </ul>
+      {% if identify.candidates %}
+        <table class="samwab-evidence">
+          <thead><tr><th>Suggested</th><th>Our catalog</th><th>Match</th><th>From</th></tr></thead>
+          <tbody>{% for row in identify.candidates %}<tr><td>{{ row.sent }}</td><td>{% if row.in_catalog %}{{ row.design.brand.name }} · {{ row.design.name }}{% elif row.design %}{{ row.design.brand.name }} · {{ row.design.name }} (retired){% else %}not in our catalog{% endif %}</td><td>{% if row.similarity is not None %}{{ row.similarity }}%{% endif %}</td><td>{{ row.source }}</td></tr>{% endfor %}</tbody>
+        </table>
+      {% else %}
+        <p class="samwab-import-hint">No model suggested.</p>
+      {% endif %}
+    {% endif %}
+  {% endcomponent %}
+
   {% component "unfold/components/card.html" with title="The model's view (staff only)" %}
     {% if model %}
       <ul class="samwab-steps-pieces">

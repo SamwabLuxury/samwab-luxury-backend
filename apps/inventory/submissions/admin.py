@@ -25,6 +25,7 @@ from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import ProductModel
 from apps.inventory.submissions import authenticate_first, review
 from apps.inventory.submissions.enums import QualityStatus
+from apps.inventory.submissions.identify_view import identify_view
 from apps.inventory.submissions.models import (
     AuthenticateFirstRule,
     BagToReview,
@@ -528,6 +529,8 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             "submission": submission,
             "decidable": submission.status in review.DECIDABLE,
             "model": model,
+            # Build E72: which bag the photos point to, and how the service decided.
+            "identify": identify_view(submission),
             "history": submission.assessments.order_by("-created_at")[:10],
             "slots": [
                 {
