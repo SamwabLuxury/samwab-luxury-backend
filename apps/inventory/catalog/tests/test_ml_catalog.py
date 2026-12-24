@@ -76,3 +76,36 @@ def test_running_twice_changes_nothing_and_going_back_removes_only_its_rows() ->
     migration.unload(django_apps, None)
     assert list(ProductModel.objects.all()) == [used]
     assert list(Brand.objects.all()) == [kept]
+
+
+hermes_fix = importlib.import_module("apps.inventory.catalog.migrations.0010_hermes_name")
+
+
+def test_the_hermes_brand_named_bvlgari_is_named_hermes_again() -> None:
+    """E73: the name goes right; its pieces are listed for staff to check, none moves."""
+    from apps.inventory.pieces.tests.helpers import make_piece
+
+    wrong = make_brand("Bvlgari", slug="hermes")
+    piece = make_piece(brand=wrong, title="Birkin 30 Gold Togo")
+    hermes_fix.rename(django_apps, None)
+
+    wrong.refresh_from_db()
+    piece.refresh_from_db()
+    assert wrong.name == "Hermès" and piece.brand == wrong
+    event = AuditEvent.objects.get(action="catalog.brand.renamed")
+    assert event.changes["name"] == {"from": "Bvlgari", "to": "Hermès"}
+    assert event.changes["pieces_to_check"] == [
+        {"id": str(piece.pk), "title": "Birkin 30 Gold Togo"}
+    ]
+
+    hermes_fix.unrename(django_apps, None)
+    wrong.refresh_from_db()
+    assert wrong.name == "Bvlgari"
+
+
+def test_a_name_staff_set_since_is_left_alone() -> None:
+    kept = make_brand("Hermès Paris", slug="hermes")
+    hermes_fix.rename(django_apps, None)
+    kept.refresh_from_db()
+    assert kept.name == "Hermès Paris"
+    assert not AuditEvent.objects.filter(action="catalog.brand.renamed").exists()
