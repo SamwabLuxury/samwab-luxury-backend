@@ -134,6 +134,9 @@ class ListingDropSerializer(serializers.Serializer[None]):
 
     number = serializers.IntegerField(help_text="Drop Nº 3 is 3.")
     name = serializers.CharField()
+    opens_at = serializers.DateTimeField(
+        help_text='When it opens to everyone (build E70): "presented live" on the piece page.'
+    )
     lot_number = serializers.IntegerField()
     lot_count = serializers.IntegerField(help_text="Its lots for sale or sold.")
     previous_lot = serializers.UUIDField(
@@ -214,6 +217,7 @@ class ListingDetailSerializer(ListingSerializer):
         return {
             "number": drop.number,
             "name": drop.name,
+            "opens_at": drop.public_at,
             "lot_number": lot.lot_number,
             "lot_count": len(shown),
             "previous_lot": shown[place - 1] if around and place is not None else None,
