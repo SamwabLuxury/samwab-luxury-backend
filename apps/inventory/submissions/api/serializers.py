@@ -7,6 +7,7 @@ from rest_framework import serializers
 
 from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.services import latest_finished
+from apps.inventory.catalog import ml_slugs
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import Brand, Category, ProductModel
 from apps.inventory.submissions import authenticate_first, review, services
@@ -256,6 +257,11 @@ class IdentificationSerializer(serializers.Serializer):  # type: ignore[type-arg
         allow_null=True,
         help_text="Where her own choice is in the list (1 = first); null if not in it.",
     )
+    suggested_brand = NamedSerializer(
+        allow_null=True,
+        help_text="E71: the brand to fill in for her, even when no model matched (the "
+        "service's decided brand, else the first candidate's); null if neither.",
+    )
     confirmed = CandidateSerializer(allow_null=True, help_text="The design she confirmed.")
     needs_confirmation = serializers.BooleanField(
         help_text="Ask her to confirm or correct the design (S8)."
@@ -466,6 +472,20 @@ class ListRequestSerializer(serializers.Serializer):  # type: ignore[type-arg]
     )
 
 
+def _suggested_brand(answer: dict[str, Any], found: list[dict[str, Any]]) -> Any:
+    """Build E71: the brand the service settled on (``brand_suggestion.decided_brand``),
+    to fill her Brand box even when no model matched; else the top candidate's brand.
+    How it decided (``decided_by``, second opinions) stays with staff."""
+    suggestion = answer.get("brand_suggestion")
+    decided = suggestion.get("decided_brand") if isinstance(suggestion, dict) else None
+    if isinstance(decided, dict):
+        decided = decided.get("slug")
+    brand = ml_slugs.brand_for(decided) if isinstance(decided, str) else None
+    if brand is not None and brand.is_active:
+        return _named(brand)
+    return found[0]["brand"] if found else None
+
+
 def identification(submission: SellSubmission) -> dict[str, Any] | None:
     """Null until the bag has been identified; after a failed run, no candidates."""
     run = latest_finished(submission, RunStep.IDENTIFY)
@@ -480,8 +500,9 @@ def identification(submission: SellSubmission) -> dict[str, Any] | None:
         design = (
             ProductModel.objects.select_related("brand")
             .filter(
-                brand__slug=candidate.get("brand"),
+                brand__slug=ml_slugs.ours(candidate.get("brand")),
                 slug=candidate.get("product_model"),
+                is_active=True,
             )
             .first()
         )
@@ -490,6 +511,7 @@ def identification(submission: SellSubmission) -> dict[str, Any] | None:
     rank = answer.get("claimed_rank")
     return {
         "candidates": found,
+        "suggested_brand": _suggested_brand(answer, found),
         "claimed_rank": rank if isinstance(rank, int) else None,
         "confirmed": None
         if confirmed is None

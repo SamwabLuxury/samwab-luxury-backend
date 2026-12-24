@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.intelligence.ml import client, selectors
+from apps.inventory.catalog import ml_slugs
 from apps.inventory.pieces.models import Media
 from apps.platform.core.api.pagination import CursorPagination
 from apps.platform.core.exceptions import NotFoundError
@@ -35,7 +36,7 @@ def _row(photo: Media) -> dict[str, Any]:
         "sha256": photo.sha256,
         "piece_id": str(piece.pk),
         "category": piece.category.slug,
-        "brand": piece.brand.slug,
+        "brand": ml_slugs.theirs(piece.brand),  # E71: the service's slug (dior)
         "product_model": design.slug if design else None,
         "label": photo.label or None,
         "updated_at": photo.updated_at.isoformat(),
