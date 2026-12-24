@@ -18,6 +18,7 @@ from django.utils import timezone
 from apps.intelligence.ml import client, services
 from apps.intelligence.ml.enums import Authenticity, OutcomeSource, RunStatus, RunStep
 from apps.intelligence.ml.models import MlOutcome, MlRun
+from apps.inventory.catalog import ml_slugs
 from apps.inventory.catalog.models import ProductModel
 from apps.inventory.submissions.models import SellSubmission
 from apps.platform.core.jobs import Counts
@@ -46,9 +47,33 @@ def seller_confirmed(submission: SellSubmission, design: ProductModel) -> MlOutc
         run=run,
         step=RunStep.IDENTIFY,
         source=OutcomeSource.SELLER_CONFIRMED,
-        brand=design.brand.slug,
+        brand=ml_slugs.theirs(design.brand) or "",
         model=design.slug,
     )
+
+
+def seller_named(submission: SellSubmission) -> MlOutcome | None:
+    """Build E71: her model isn't in the list, so she typed it: the truth for the identify
+    run is her brand, with no model of ours. What she typed goes in the note."""
+    run = _latest(submission, RunStep.IDENTIFY)
+    if run is None or submission.confirmed_brand is None:
+        return None
+    return MlOutcome.objects.create(
+        run=run,
+        step=RunStep.IDENTIFY,
+        source=OutcomeSource.SELLER_CONFIRMED,
+        brand=ml_slugs.theirs(submission.confirmed_brand) or "",
+        model="",
+        note=f"Not in the list; she typed: {submission.typed_model_name}"[:500],
+    )
+
+
+def _brand_and_model(submission: SellSubmission) -> tuple[str, str]:
+    """What we know for the originality truth: her confirmed design, else her brand alone."""
+    design = submission.confirmed_product_model
+    if design is not None:
+        return ml_slugs.theirs(design.brand) or "", design.slug
+    return ml_slugs.theirs(submission.confirmed_brand) or "", ""
 
 
 def staff_decided(submission: SellSubmission, *, accepted: bool) -> MlOutcome | None:
@@ -59,13 +84,13 @@ def staff_decided(submission: SellSubmission, *, accepted: bool) -> MlOutcome | 
     run = _latest(submission, RunStep.ORIGINALITY)
     if run is None:
         return None
-    design = submission.confirmed_product_model
+    brand, model = _brand_and_model(submission)
     return MlOutcome.objects.create(
         run=run,
         step=RunStep.ORIGINALITY,
         source=OutcomeSource.STAFF,
-        brand=design.brand.slug if design else "",
-        model=design.slug if design else "",
+        brand=brand,
+        model=model,
         authenticity=Authenticity.AUTHENTIC if accepted else Authenticity.NOT_AUTHENTIC,
     )
 
@@ -87,7 +112,7 @@ def provider_verdict(piece: Any, *, authentic: bool) -> MlOutcome | None:
         return None
     submission = (
         SellSubmission.objects.filter(piece=piece)
-        .select_related("confirmed_product_model__brand")
+        .select_related("confirmed_product_model__brand", "confirmed_brand")
         .first()
     )
     if submission is None:
@@ -114,13 +139,13 @@ def _verdict(
     run = _latest(submission, RunStep.ORIGINALITY)
     if run is None:
         return None
-    design = submission.confirmed_product_model
+    brand, model = _brand_and_model(submission)
     return MlOutcome.objects.create(
         run=run,
         step=RunStep.ORIGINALITY,
         source=source,
-        brand=design.brand.slug if design else "",
-        model=design.slug if design else "",
+        brand=brand,
+        model=model,
         authenticity=Authenticity.AUTHENTIC if authentic else Authenticity.NOT_AUTHENTIC,
         note=note[:500],
     )

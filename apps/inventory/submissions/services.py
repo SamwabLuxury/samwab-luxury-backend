@@ -27,6 +27,7 @@ from apps.intelligence.ml import client as ml_client
 from apps.intelligence.ml import services as ml
 from apps.intelligence.ml.enums import RunStatus, RunStep
 from apps.intelligence.ml.models import MlRun
+from apps.inventory.catalog import ml_slugs
 from apps.inventory.catalog.models import Brand, CaptureShot, Category, ProductModel
 from apps.inventory.catalog.selectors import active_protocol_for
 from apps.inventory.pieces.photos import PreparedPhoto
@@ -249,10 +250,13 @@ def _context(submission: SellSubmission) -> dict[str, Any]:
     """
     brand = submission.confirmed_brand or submission.claimed_brand
     design = submission.confirmed_product_model or submission.claimed_product_model
+    if submission.typed_model_name and submission.confirmed_product_model is None:
+        # E71: she said her model isn't in our list, so the brand alone is sent.
+        design = None
     seller = submission.seller
     return {
         "category": submission.category.slug,
-        "claimed_brand": brand.slug if brand else None,
+        "claimed_brand": ml_slugs.theirs(brand),  # E71: the service's slug (dior)
         "claimed_model": design.slug if design else None,
         "department": design.department if design and design.department else None,
         "production_year": submission.production_year,
@@ -517,7 +521,10 @@ def name_design(
 ) -> SellSubmission:
     """Build E62 (S8): her model isn't in our list, so she types its name. A specialist
     reviews the bag and chooses the design (the review page asks for it before accepting).
-    Only while her bag is being checked (409 ``submission_locked`` otherwise)."""
+    Only while her bag is being checked (409 ``submission_locked`` otherwise).
+
+    Build E71 (the ML team): the originality check still runs, against her brand alone,
+    so the specialist sees its reading too; and her brand is the identify run's truth."""
     submission = SellSubmission.objects.select_for_update().get(pk=submission.pk)
     if submission.status != SubmissionStatus.CHECKING:
         raise SubmissionLockedError(
@@ -537,6 +544,10 @@ def name_design(
     )
     audit.record_saved(submission, before=before, by=by, exclude=("serial_code",))
     review.send_to_staff(submission)
+    review.start_originality(submission)
+    from apps.intelligence.ml import outcomes
+
+    outcomes.seller_named(submission)
     return submission
 
 

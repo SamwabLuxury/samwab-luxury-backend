@@ -24,6 +24,7 @@ from django.utils.dateparse import parse_date
 
 from apps.intelligence.ml import client
 from apps.intelligence.ml.exceptions import MlSignatureInvalidError
+from apps.inventory.catalog import ml_slugs
 from apps.inventory.catalog.enums import ConditionGrade, SaleSource
 from apps.inventory.catalog.models import Brand, Category, ComparableSale, ProductModel
 from apps.platform.audit import services as audit
@@ -139,7 +140,7 @@ def _store(fields: dict[str, Any]) -> bool:
         return False
     design = (
         ProductModel.objects.select_related("brand", "category")
-        .filter(brand__slug=fields["brand_slug"], slug=fields["product_model_slug"])
+        .filter(brand__slug=ml_slugs.ours(fields["brand_slug"]), slug=fields["product_model_slug"])
         .first()
         if fields["brand_slug"] and fields["product_model_slug"]
         else None
