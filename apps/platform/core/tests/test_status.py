@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import caches
 from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -21,9 +21,9 @@ URL = "/api/v1/status/"
 
 @pytest.fixture(autouse=True)
 def fresh() -> Iterator[None]:
-    cache.delete(status.CACHE_KEY)
+    caches["local"].delete(status.CACHE_KEY)
     yield
-    cache.delete(status.CACHE_KEY)
+    caches["local"].delete(status.CACHE_KEY)
 
 
 def test_everything_working(client: Client) -> None:

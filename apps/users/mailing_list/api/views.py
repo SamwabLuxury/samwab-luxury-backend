@@ -22,6 +22,8 @@ class PublicView(APIView):
 
 
 class JoinView(PublicView):
+    throttle_scope = "mailing_list"  # build E74: per visitor, see REST_FRAMEWORK
+
     @extend_schema(
         summary="Join the mailing list",
         description="Sends a confirmation email; the address is on the list only after "
@@ -42,6 +44,8 @@ class JoinView(PublicView):
 
 
 class ConfirmView(PublicView):
+    throttle_scope = "mailing_list"
+
     @extend_schema(
         summary="Confirm from the emailed link",
         description="`token` is the last part of the confirmation link. Works for 7 days; "
@@ -60,6 +64,8 @@ class ConfirmView(PublicView):
 
 
 class UnsubscribeView(PublicView):
+    throttle_scope = "mailing_list"
+
     @extend_schema(
         summary="Leave the mailing list",
         description="`token` is the last part of the unsubscribe link in any list email. "
@@ -80,7 +86,10 @@ class OneClickUnsubscribeView(PublicView):
     """One-click unsubscribe (RFC 8058), build E32b: the address in a list email's
     ``List-Unsubscribe`` header. A mail app POSTs ``List-Unsubscribe=One-Click`` to it
     with no cookies, so there is no sign-in and no CSRF check (the signed token in the
-    address is the proof). GET does nothing: mail scanners open links."""
+    address is the proof). GET does nothing: mail scanners open links.
+
+    No rate limit (build E74): the POST comes from the mail provider's servers, shared by
+    all its users, and a signed token can only unsubscribe its own address."""
 
     @extend_schema(exclude=True)
     def post(self, request: Request, token: str) -> Response:

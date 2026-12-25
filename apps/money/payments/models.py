@@ -170,3 +170,42 @@ class IdentityCheck(BaseModel):
 
     def __str__(self) -> str:
         return f"ID check of {self.user_id}: {self.status}"
+
+
+class Dispute(BaseModel):
+    """A chargeback (build E74): the buyer's bank took a payment back and the business has
+    a deadline to answer with evidence.
+
+    Like payments and refunds, the row only mirrors what Stripe says
+    (``services.dispute_changed``). Staff answer in Stripe's dashboard; finance is emailed
+    when one opens and when it is decided.
+    """
+
+    # Stripe's statuses after which nothing more happens.
+    CLOSED = ("won", "lost", "warning_closed", "prevented")
+
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="disputes")
+    provider_dispute_id = models.CharField(
+        max_length=255, unique=True, db_column="stripe_dispute_id"
+    )
+    amount_minor = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3)
+    reason = models.CharField(
+        max_length=40, help_text="The buyer's bank's reason, as Stripe names it."
+    )
+    status = models.CharField(max_length=30)
+    evidence_due_by = models.DateTimeField(
+        null=True, blank=True, help_text="The last moment to answer in Stripe's dashboard."
+    )
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "disputes"
+        ordering = ("-id",)
+
+    def __str__(self) -> str:
+        return f"{self.provider_dispute_id} · {self.status}"
+
+    @property
+    def is_closed(self) -> bool:
+        return self.status in self.CLOSED

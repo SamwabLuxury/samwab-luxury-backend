@@ -12,6 +12,7 @@ from typing import Any
 from apps.money.payments.exceptions import PaymentProviderError, TaxAddressError
 from apps.money.payments.providers.base import (
     ProviderCardSetup,
+    ProviderDispute,
     ProviderEvent,
     ProviderIdentityCheck,
     ProviderPayment,
@@ -55,6 +56,8 @@ class FakeProvider:
         # Sellers' ID checks (build E59).
         self.identity_checks: dict[str, ProviderIdentityCheck] = {}
         self.identity_returns: dict[str, str] = {}
+        # Chargebacks (build E74).
+        self.disputes: dict[str, ProviderDispute] = {}
 
     def is_reachable(self) -> bool:
         return not self.down
@@ -284,6 +287,28 @@ class FakeProvider:
         self.identity_checks[check_id] = replace(
             self.identity_checks[check_id], status=status, url="", error_code=error
         )
+
+    def open_dispute(self, payment_id: str, **values: Any) -> ProviderDispute:
+        """Act as a buyer's bank taking a payment back (tests). Returns the new dispute."""
+        payment = self.payments[payment_id]
+        dispute = ProviderDispute(
+            id=values.pop("id", f"dp_fake_{new_uuid().hex[:12]}"),
+            status=values.pop("status", "needs_response"),
+            reason=values.pop("reason", "fraudulent"),
+            amount=values.pop("amount", payment.amount),
+            payment_id=payment_id,
+            evidence_due_by=values.pop("evidence_due_by", None),
+        )
+        self.disputes[dispute.id] = dispute
+        return dispute
+
+    def set_dispute_status(self, dispute_id: str, status: str) -> None:
+        """Act as Stripe moving a chargeback on (tests): such as to ``won`` or ``lost``."""
+        self.disputes[dispute_id] = replace(self.disputes[dispute_id], status=status)
+
+    def get_dispute(self, dispute_id: str) -> ProviderDispute:
+        self._maybe_fail()
+        return self.disputes[dispute_id]
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         data = json.loads(body)

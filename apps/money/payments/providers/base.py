@@ -6,6 +6,7 @@ Amounts go in and out as ``Money`` (whole cents).
 """
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -113,6 +114,25 @@ class ProviderIdentityCheck:
 
 
 @dataclass(frozen=True)
+class ProviderDispute:
+    """A chargeback: the buyer's bank took a payment back (build E74).
+
+    ``status`` is Stripe's: ``warning_needs_response``, ``warning_under_review``,
+    ``warning_closed`` (an inquiry, not yet a chargeback), ``needs_response``,
+    ``under_review``, ``appeal_needs_response``, ``appeal_under_review``, ``won``, ``lost``
+    or ``prevented``. ``payment_id`` is the disputed payment (empty if Stripe gives none).
+    ``evidence_due_by`` is the last moment to answer, when there is one.
+    """
+
+    id: str
+    status: str
+    reason: str
+    amount: Money
+    payment_id: str
+    evidence_due_by: datetime | None = None
+
+
+@dataclass(frozen=True)
 class ProviderEvent:
     """A webhook event that passed the provider's signature check."""
 
@@ -206,6 +226,10 @@ class PaymentProvider(Protocol):
         ...
 
     def get_identity_check(self, check_id: str) -> ProviderIdentityCheck: ...
+
+    def get_dispute(self, dispute_id: str) -> ProviderDispute:
+        """A chargeback's current state (build E74)."""
+        ...
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         """Check the signature on the raw body and return the event, or raise
