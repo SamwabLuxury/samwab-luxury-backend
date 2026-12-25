@@ -322,8 +322,37 @@ PHOTO_MAX_BYTES = 20 * 1024 * 1024
 # Build E68 (the lead, 22 Dec): starting payment holds the pieces for this long; anyone else
 # sees when it comes back on sale. Adding to the bag holds nothing. Unpaid by then, the next
 # buyer can have it at once (no job needed: an expired hold is released when someone buys).
-# How long the status page's answer is kept (build E69), in seconds.
+# How long the status page's answer is kept (build E69), in seconds. It lives in the
+# "local" cache below, so a visitor to the status page never wakes the database.
 STATUS_SECONDS = env.int("DJANGO_STATUS_SECONDS", default=60)
+
+# ---------- Caches (build E74, pre-launch check 12 Dec, item 2) ----------
+# "default" is shared by every server process and survives restarts and deploys: a table
+# in PostgreSQL (Django's database cache; the table comes from migration core.0001). It
+# holds what must be the same everywhere: allauth's sign-in and sign-up limits, the
+# two-step wrong-code count and used codes, the admin's reset limit and the API's rate
+# limits. Before E74 each process kept its own copy, so limits loosened with every worker
+# and reset on every deploy. MAX_ENTRIES: Django's default of 300 would drop live counts
+# early under load. "local" is one process's memory, for answers that may differ a little
+# between processes and must not touch the database (the status page).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        "OPTIONS": {"MAX_ENTRIES": 20000},
+    },
+    "local": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+}
+
+# ---------- Error alerts (build E74, pre-launch check 12 Dec, item 1) ----------
+# Every logged error (a crash in a request, a failed job, a failed webhook) emails this
+# address, at most once per kind of error per ERROR_ALERT_EVERY_SECONDS. The email holds
+# no personal data: where it happened, the kind of error and the request ID to find it
+# in Render's logs. Empty: no alerts (local machines, tests).
+ERROR_ALERT_EMAIL = env("DJANGO_ERROR_ALERT_EMAIL", default="")
+ERROR_ALERT_EVERY_SECONDS = env.int("DJANGO_ERROR_ALERT_EVERY_SECONDS", default=3600)
+# Chargebacks (build E74) go to finance; until a finance address is set, to the alert address.
+FINANCE_ALERT_EMAIL = env("DJANGO_FINANCE_ALERT_EMAIL", default="") or ERROR_ALERT_EMAIL
 CHECKOUT_HOLD_MINUTES = env.int("DJANGO_CHECKOUT_HOLD_MINUTES", default=10)
 # Photos are kept at most this many pixels on their long side (build E63, memory):
 # above the zoom size below and the 2000 px the sell flow asks for.
@@ -474,6 +503,22 @@ REST_FRAMEWORK: dict[str, Any] = {
     # Builds the OpenAPI file from the code.
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
+    # Rate limits (build E74, pre-launch check item 2) on the endpoints anyone can call.
+    # Only views that name a ``throttle_scope`` are limited. Counts live in the shared cache.
+    # NUM_PROXIES 0: the address is REMOTE_ADDR, which ClientIpMiddleware has already set to
+    # the visitor's (core/client_ip.py), so DRF must not read X-Forwarded-For itself.
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        # Join, confirm and leave the mailing list: sends emails.
+        "mailing_list": env("DJANGO_RATE_MAILING_LIST", default="20/hour"),
+        # Passport look-ups (Verify, QR codes): stops anyone trying codes one after another.
+        # Generous, because the website's server renders Verify and piece pages from a few
+        # Cloudflare addresses.
+        "passport": env("DJANGO_RATE_PASSPORT", default="120/min"),
+        # Waking the photo service: harmless, but each call starts a request to it.
+        "wake": env("DJANGO_RATE_WAKE", default="30/min"),
+    },
+    "NUM_PROXIES": 0,
 }
 
 SPECTACULAR_SETTINGS: dict[str, Any] = {
@@ -532,12 +577,18 @@ LOGGING: dict[str, Any] = {
             "filters": ["request_id"],
             "formatter": "json",
         },
+        # Build E74: errors also email ERROR_ALERT_EMAIL (apps/platform/core/alerts.py).
+        "alert": {
+            "class": "apps.platform.core.alerts.ErrorAlertHandler",
+            "level": "ERROR",
+            "filters": ["request_id"],
+        },
     },
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "root": {"handlers": ["console", "alert"], "level": "INFO"},
     "loggers": {
-        "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "django": {"handlers": ["console", "alert"], "level": "INFO", "propagate": False},
         # Stripe's library logs every request at INFO; keep only its warnings.
-        "stripe": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "stripe": {"handlers": ["console", "alert"], "level": "WARNING", "propagate": False},
     },
 }
 
