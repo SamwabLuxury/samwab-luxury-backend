@@ -73,6 +73,7 @@ class WakeView(APIView):
 
     authentication_classes = ()
     permission_classes = (AllowAny,)
+    throttle_scope = "wake"  # build E74
 
     @extend_schema(
         summary="Wake the photo service before a seller's first photo",

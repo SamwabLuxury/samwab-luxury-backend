@@ -15,6 +15,8 @@ class PassportView(PublicCache, APIView):
     # A public page opened from a QR code: no login and no cookies needed.
     authentication_classes = ()
     permission_classes = (AllowAny,)
+    # Build E74: a limit per visitor, so nobody can try codes one after another.
+    throttle_scope = "passport"
 
     @extend_schema(
         summary="Public passport",
