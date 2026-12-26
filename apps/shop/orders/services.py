@@ -198,6 +198,9 @@ def create_order(
         bag = [locked[pk] for pk in ids]  # in the buyer's order
         for listing in bag:
             _check_buyable(listing, buyer)
+        from apps.shop.orders import seller_shipping
+
+        seller_shipping.check_bag(bag, delivery_choice)  # build E75: a seller's bag alone
         if len({listing.currency for listing in bag}) != 1:
             raise BagNotValidError()
         from apps.shop.offers.services import checkout_price_minor
@@ -398,6 +401,10 @@ def on_payment_update(update: payments.PaymentUpdate) -> None:
         if all(listing.status == ListingStatus.LIVE for listing in bag):
             _move(order, OrderStatus.PAID, verb="paid", by=None, paid_at=timezone.now())
             from apps.shop.offers.services import on_sold
+            from apps.shop.orders import seller_shipping
+
+            order.refresh_from_db(fields=["paid_at", "status"])
+            seller_shipping.on_paid(order)  # build E75: her deadline and "you've sold it"
 
             for listing in bag:
                 listings.mark_sold(listing)

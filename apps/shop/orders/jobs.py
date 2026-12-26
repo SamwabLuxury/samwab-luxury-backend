@@ -45,6 +45,23 @@ def complete_after_return_window(until: float) -> Counts:
     return delivery.complete_finished(until=until)
 
 
+def send_waiting_seller_emails(until: float) -> Counts:
+    """Send "you've sold it" emails a mail outage held back, and "send it by tomorrow"
+    reminders (build E75)."""
+    from apps.shop.orders import seller_emails, seller_shipping
+
+    told = seller_emails.send_waiting_sold(until=until)
+    reminded = seller_shipping.send_reminders(until=until)
+    return {"sold": told["sent"], "reminded": reminded["sent"], "left": told["left"]}
+
+
+def refund_unsent_seller_sales(until: float) -> Counts:
+    """Refund sales a seller didn't send within 3 working days (build E75)."""
+    from apps.shop.orders import seller_shipping
+
+    return seller_shipping.refund_unsent(until=until)
+
+
 def send_waiting_return_emails(until: float) -> Counts:
     """Send return emails a mail outage held back (build E34)."""
     sent, left = emails.send_waiting_return_notices(until=until)

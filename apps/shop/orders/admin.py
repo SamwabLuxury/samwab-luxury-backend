@@ -527,6 +527,9 @@ class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg
                     "confirmation_sent_at",
                     "cancelled_at",
                     "cancel_reason",
+                    "ship_by",
+                    "seller_told_at",
+                    "ship_reminder_sent_at",
                 )
             },
         ),
@@ -542,6 +545,8 @@ class OrderAdmin(_DeliverySteps, ReadOnly, ModelAdmin):  # type: ignore[type-arg
         "order_number",
         "tax_calculation_id",
         "confirmation_sent_at",
+        "seller_told_at",  # build E75
+        "ship_reminder_sent_at",
         "created_at",
     )
     state = status_column("status", TONES["order_status"], "Status")

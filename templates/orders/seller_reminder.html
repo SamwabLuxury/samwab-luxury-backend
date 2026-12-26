@@ -1,0 +1,3 @@
+{% extends "emails/base.html" %}
+{% block content %}{% if first_name %}{{ first_name }}, your{% else %}Your{% endif %} <strong style="color:#2b1712;">{{ title }}</strong> hasn't been sent yet. Send it by <strong style="color:#2b1712;">{{ deadline }}</strong>, then enter the courier and tracking number on the "Ship it" page.<br><br>
+<span style="font-size:14px;">If it isn't sent by then, the sale is cancelled and the buyer refunded.</span>{% endblock %}
