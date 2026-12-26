@@ -388,6 +388,9 @@ CONSIGNMENT_FEE_BPS = env.int("DJANGO_CONSIGNMENT_FEE_BPS", default=2500)
 # Sellers' listed bags stay with them until sold (build E43). Buying one needs the
 # seller-ships flow (ML handoff step 7), so checkout refuses them until this is on.
 SELLER_HELD_SALES_OPEN = env.bool("DJANGO_SELLER_HELD_SALES_OPEN", default=False)
+# Build E75: after a sale she sends the bag herself, within this many working days
+# (Monday to Friday, Chicago time; the day ends at 23:59). Missed: the buyer is refunded.
+SELLER_SHIP_WORKING_DAYS = env.int("DJANGO_SELLER_SHIP_WORKING_DAYS", default=3)
 
 # Delivery choices a buyer may pick at checkout (apps/shop/orders, D49 option A).
 # For now only the buyer's own courier; add "keep_in_vault" here to switch it on.
@@ -426,6 +429,9 @@ VAULT_HANDOVER_HOURS = env.json(
 )
 if VAULT_ADDRESS["line1"] and VAULT_ADDRESS["city"] and VAULT_ADDRESS["postal_code"]:
     DELIVERY_CHOICES_OFFERED.append("collect_in_person")
+# Build E75: buying a seller's bag (it goes from her home to the buyer's address).
+if SELLER_HELD_SALES_OPEN:
+    DELIVERY_CHOICES_OFFERED.append("seller_ships")
 
 # Jobs that run every few minutes (apps/platform/core/jobs.py, build E30). Render's
 # free plan has no scheduler, so a monitor calls GET /api/v1/jobs/run/<JOBS_SECRET>/

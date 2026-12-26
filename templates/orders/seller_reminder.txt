@@ -1,0 +1,3 @@
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, your{% else %}Your{% endif %} {{ title }} hasn't been sent yet. Send it by {{ deadline }}, then enter the courier and tracking number on the "Ship it" page.
+
+If it isn't sent by then, the sale is cancelled and the buyer refunded.{% endblock %}

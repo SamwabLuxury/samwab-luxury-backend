@@ -64,6 +64,10 @@ class OrderCreateSerializer(serializers.Serializer[None]):
             raise serializers.ValidationError(
                 {"shipping_address_id": "Choose one of your addresses for the courier."}
             )
+        elif data["delivery_choice"] == DeliveryChoice.SELLER_SHIPS:  # build E75
+            raise serializers.ValidationError(
+                {"shipping_address_id": "Choose the address the seller sends it to."}
+            )
         if data["delivery_choice"] == DeliveryChoice.COLLECT_IN_PERSON:
             data.pop("shipping_address", None)  # she collects it: taxed at the vault (E34)
         return data
@@ -400,6 +404,31 @@ class HandOverSerializer(serializers.Serializer[Order]):
         }
 
 
+class SellerShipmentSerializer(serializers.Serializer[Shipment]):
+    """The seller's parcel to the buyer (build E75)."""
+
+    carrier = serializers.CharField()
+    tracking_number = serializers.CharField()
+    tracking_url = serializers.CharField(
+        allow_null=True, help_text="The courier's tracking page, for UPS, FedEx and USPS."
+    )
+    sent_at = serializers.DateTimeField()
+
+    def to_representation(self, shipment: Shipment) -> dict[str, Any]:
+        from apps.shop.orders import seller_shipping
+
+        return {
+            "carrier": shipment.carrier,
+            "tracking_number": shipment.tracking_number,
+            "tracking_url": seller_shipping.tracking_url(shipment) or None,
+            "sent_at": (
+                serializers.DateTimeField().to_representation(shipment.shipped_at)
+                if shipment.shipped_at
+                else None
+            ),
+        }
+
+
 class OrderSerializer(serializers.ModelSerializer[Order]):
     """One order for the pieces in her bag, paid once (build E27). The buyer sees
     ``tax`` and ``amount_due``; a seller sees only her own pieces, with her share."""
@@ -457,11 +486,23 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
     refunded = serializers.SerializerMethodField(
         help_text="How much has reached her so far (refunds with status sent)."
     )
+    ship_by = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+        help_text="A seller's bag (delivery seller_ships, build E75): the seller sends it by "
+        "then, or the order is refunded. Null for every other order.",
+    )
+    seller_shipment = serializers.SerializerMethodField(
+        help_text="The seller's parcel to her, once sent (build E75); null before and for "
+        "other delivery choices."
+    )
 
     class Meta:
         model = Order
         fields = (
             "id",
+            "ship_by",
+            "seller_shipment",
             "order_number",
             "channel",
             "status",
@@ -544,6 +585,13 @@ class OrderSerializer(serializers.ModelSerializer[Order]):
         for shipment in order.shipments.all():  # prefetched
             if shipment.direction == ShipmentDirection.VAULT_TO_BUYER:
                 return CourierSerializer(shipment).data
+        return None
+
+    @extend_schema_field(SellerShipmentSerializer(allow_null=True))
+    def get_seller_shipment(self, order: Order) -> dict[str, Any] | None:
+        for shipment in order.shipments.all():  # prefetched
+            if shipment.direction == ShipmentDirection.OWNER_TO_BUYER:
+                return SellerShipmentSerializer(shipment).data
         return None
 
     @extend_schema_field(HandOverSerializer(allow_null=True))

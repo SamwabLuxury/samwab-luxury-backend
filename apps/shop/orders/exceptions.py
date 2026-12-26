@@ -1,4 +1,4 @@
-from apps.platform.core.exceptions import AppError, ConflictError
+from apps.platform.core.exceptions import AppError, ConflictError, NotFoundError
 
 
 class ListingUnavailableError(ConflictError):
@@ -253,3 +253,34 @@ class SellerShippingNotReadyError(ConflictError):
 
     code = "seller_shipping_not_ready"
     message = "This bag can't be bought online just yet. Save it and check back soon."
+
+
+# ---------- Build E75: a seller's bag, sent by the seller ----------
+
+
+class SellerPieceOnItsOwnError(AppError):
+    code = "seller_piece_on_its_own"
+    message = (
+        "This piece comes straight from its seller, so it's paid for on its own. "
+        "Keep only it in your bag to pay, then buy the rest separately."
+    )
+
+
+class NotYoursToSendError(NotFoundError):
+    code = "not_found"
+    message = "We couldn't find that sale."
+
+
+class NothingToSendError(ConflictError):
+    code = "nothing_to_send"
+    message = "This sale doesn't need sending: it has already gone, or it was cancelled."
+
+
+class CarrierInvalidError(AppError):
+    code = "carrier_invalid"
+    message = "Choose UPS, FedEx or USPS, or type the courier's name."
+
+
+class TrackingNumberInvalidError(AppError):
+    code = "tracking_number_invalid"
+    message = "Type the tracking number the courier gave you (letters and numbers only)."
