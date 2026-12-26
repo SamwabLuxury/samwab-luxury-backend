@@ -18,7 +18,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 
 from apps.platform.core import emails as core_emails
-from apps.shop.orders.enums import OrderStatus
+from apps.shop.orders.enums import OrderStatus, ShipmentDirection
 from apps.shop.orders.models import Order, OrderRefund, OrderReturn, Shipment
 from apps.shop.orders.tax_places import place_name
 
@@ -125,12 +125,16 @@ def render_shipped(shipment: Shipment) -> tuple[str, str, str]:
     """Subject, plain text and HTML of the "on its way" email (Figma Email 02's frame)."""
     order = shipment.order
     items = list(order.items.select_related("piece").order_by("position"))
+    from_seller = shipment.direction == ShipmentDirection.OWNER_TO_BUYER  # build E75
     context: dict[str, Any] = {
         "order": order,
         "shipment": shipment,
+        "from_seller": from_seller,
         "first_name": order.buyer.first_name,
         "titles": [item.piece.title for item in items],
-        "preheader": f"Order {order.order_number} was handed to your courier today.",
+        "preheader": f"The seller sent order {order.order_number} today."
+        if from_seller
+        else f"Order {order.order_number} was handed to your courier today.",
         "eyebrow": f"Order {order.order_number}",
         "heading": "Your order is on its way.",
         "hero_url": core_emails.photo_url(items[0].piece) if items else "",
@@ -145,6 +149,12 @@ def render_shipped(shipment: Shipment) -> tuple[str, str, str]:
             {"label": "Hand-over", "value": "Filmed"},
         ],
     }
+    if from_seller:
+        context["rows"] = [
+            {"label": "Courier", "value": shipment.carrier},
+            {"label": "Tracking number", "value": shipment.tracking_number},
+            {"label": "Sent by", "value": "The seller, from their home"},
+        ]
     subject = f"Your Samwab order {order.order_number} is on its way"
     text, html = core_emails.render("orders/shipped", context)
     return subject, text, html

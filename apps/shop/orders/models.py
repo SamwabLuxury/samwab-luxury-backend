@@ -96,6 +96,17 @@ class Order(BaseModel):
     completed_at = models.DateTimeField(
         null=True, blank=True, help_text="When the sale became final (no return asked in time)."
     )
+    # Build E75: a seller's bag (delivery "seller_ships") must be sent by then, or the
+    # buyer is refunded. Set when the payment arrives; empty for every other order.
+    ship_by = models.DateTimeField(
+        null=True, blank=True, help_text="The seller must send it by then (3 working days)."
+    )
+    ship_reminder_sent_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text='When "send it by tomorrow" went.'
+    )
+    seller_told_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text='When "you\'ve sold it" went.'
+    )
 
     class Meta:
         db_table = "orders"
@@ -247,6 +258,11 @@ class Shipment(BaseModel):
                 condition=models.Q(direction="vault_to_buyer"),
                 name="shipments_one_to_the_buyer_per_order",
             ),
+            models.UniqueConstraint(
+                fields=("order",),
+                condition=models.Q(direction="owner_to_buyer"),
+                name="shipments_one_from_the_seller_per_order",
+            ),
             models.CheckConstraint(
                 condition=models.Q(direction__in=ShipmentDirection.values),
                 name="shipments_direction_is_known",
@@ -279,8 +295,9 @@ class OrderRefund(BaseModel):
     tax_minor = models.PositiveBigIntegerField(default=0)
     reason = models.CharField(max_length=30, choices=RefundReason.choices)
     note = models.TextField(blank=True, help_text="For staff only; the buyer never sees it.")
+    # Empty when the jobs gave it back on their own (build E75: the seller didn't send it).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )
     notice_sent_at = models.DateTimeField(
         null=True, blank=True, help_text='When the "refund sent" email went out.'

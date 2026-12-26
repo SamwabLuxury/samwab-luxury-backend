@@ -30,6 +30,13 @@ WORDS: dict[str, tuple[str, str]] = {
         "Keep it in the vault",
         "We keep it safe in our vault until you want it.",
     ),
+    # Build E75: offered only for a seller's bag (a listing shipped ``from_home``), on its
+    # own in the bag; the web app picks it for such a bag and the others for the rest.
+    DeliveryChoice.SELLER_SHIPS: (
+        "Sent to you by the seller",
+        "The seller sends it to your address within 3 working days, with tracking. "
+        "You have 12 hours after it arrives to ask for a return.",
+    ),
 }
 
 
@@ -57,7 +64,7 @@ def offered() -> Offered:
             "code": code,
             "name": WORDS[code][0],
             "detail": WORDS[code][1],
-            "needs_address": code == DeliveryChoice.BUYER_COURIER,
+            "needs_address": code in (DeliveryChoice.BUYER_COURIER, DeliveryChoice.SELLER_SHIPS),
         }
         for code in codes
     ]

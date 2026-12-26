@@ -167,7 +167,7 @@ def can_relist(order: Order, item: OrderItem) -> bool:
 def refund_order(
     order: Order,
     *,
-    by: User,
+    by: User | None,
     scope: str,
     reason: str,
     note: str = "",
@@ -178,7 +178,8 @@ def refund_order(
     """Give money back on ``order`` and record it. See the module notes.
 
     Raises ``PaymentProviderError`` (502) if Stripe cannot be reached: nothing is
-    recorded and nothing was sent, so staff can try again.
+    recorded and nothing was sent, so staff can try again. ``by`` is None when the jobs
+    give the money back on their own (build E75: a seller's bag not sent in time).
     """
     note = note.strip()
     if reason not in RefundReason.values or (reason == RefundReason.OTHER and not note):
@@ -296,7 +297,8 @@ def settle(made: OrderRefund) -> None:
         if item.holds_listing:
             item.holds_listing = False
             item.save(update_fields=["holds_listing", "updated_at"])
-        if item.relist_after_refund and item.relisted_at is None:
+        # Only staff choose to relist; the jobs' own refunds (E75) never put a piece back.
+        if item.relist_after_refund and item.relisted_at is None and made.created_by:
             _relist(item, by=made.created_by)
             item.relisted_at = now
             item.save(update_fields=["relisted_at", "updated_at"])

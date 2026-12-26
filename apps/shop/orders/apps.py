@@ -28,6 +28,9 @@ class OrdersConfig(AppConfig):
         jobs.register("send_waiting_refund_emails", order_jobs.send_waiting_refund_emails)
         jobs.register("complete_after_return_window", order_jobs.complete_after_return_window)
         jobs.register("send_waiting_return_emails", order_jobs.send_waiting_return_emails)
+        # Build E75: a seller's sold bag. Refunds before reminders, so a late one isn't nagged.
+        jobs.register("refund_unsent_seller_sales", order_jobs.refund_unsent_seller_sales)
+        jobs.register("send_waiting_seller_emails", order_jobs.send_waiting_seller_emails)
 
         from apps.shop.orders.permissions import ROLE_PERMISSIONS
         from apps.users.accounts.permissions import connect_role_permissions
