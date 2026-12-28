@@ -156,6 +156,8 @@ def send_waiting(until: float) -> Counts:
     counts: Counts = {"sent": 0, "failed": 0, "left": 0}
     if not client.is_configured():
         return {"not_configured": 1}
+    if MlOutcome.objects.filter(sent_at__isnull=True, attempts__lt=GIVE_UP).exists():
+        client.wake()  # build E77: a sleeping service is starting by the next run
     while True:
         waiting = list(
             MlOutcome.objects.filter(sent_at__isnull=True, attempts__lt=GIVE_UP)
@@ -170,7 +172,7 @@ def send_waiting(until: float) -> Counts:
         ids = [outcome.pk for outcome in waiting]
         try:
             answer = client.send_outcomes(
-                [outcome.as_payload() for outcome in waiting], timeout=services.JOB_TIMEOUT
+                [outcome.as_payload() for outcome in waiting], timeout=services.job_timeout(until)
             )
         except OSError:
             logger.warning("photo service unreachable for %s outcomes", len(waiting))

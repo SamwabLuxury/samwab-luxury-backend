@@ -10,7 +10,7 @@ from apps.intelligence.ml.services import latest_finished
 from apps.inventory.catalog import ml_slugs
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import Brand, Category, ProductModel
-from apps.inventory.submissions import authenticate_first, review, services
+from apps.inventory.submissions import authenticate_first, price_hold, review, services
 from apps.inventory.submissions.enums import (
     OPEN_FOR_PHOTOS,
     Completeness,
@@ -437,6 +437,11 @@ class StatusSerializer(serializers.Serializer):  # type: ignore[type-arg]
     listing_id = serializers.UUIDField(
         allow_null=True, help_text="Her live listing once she has listed the bag (E43)."
     )
+    listing_held = serializers.BooleanField(
+        help_text="Build E77: she listed it but we're checking her price before buyers see "
+        "it; show `listing_held_message` instead of “live”, and don't link to the listing."
+    )
+    listing_held_message = serializers.CharField(allow_null=True)
 
 
 class AgreementPointSerializer(serializers.Serializer):  # type: ignore[type-arg]
@@ -536,6 +541,7 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
     # Build E54c: a retake on an optional photo doesn't hold her up (the bag goes to the
     # check without it); a needed one is already in ``missing``.
     checking = any(state == "checking" for state in states.values())
+    held = price_hold.is_held(submission)  # build E77
     return {
         "id": submission.pk,
         "status": submission.status,
@@ -547,4 +553,6 @@ def status_body(submission: SellSubmission) -> dict[str, Any]:
         "authentication": authenticate_first.body(submission),
         "price": seller_price(submission),
         "listing_id": submission.listing_id,
+        "listing_held": held,
+        "listing_held_message": price_hold.SELLER_MESSAGE if held else None,
     }

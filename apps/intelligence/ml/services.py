@@ -13,7 +13,9 @@ What a result means for the seller's photos is the submissions app's business:
 
 import json
 import logging
+import time
 import uuid
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -44,6 +46,18 @@ RUNNING_TIMEOUT = timedelta(minutes=5)
 # the 5-minute job waits the guide's 90 s.
 IN_REQUEST_TIMEOUT = 10
 JOB_TIMEOUT = client.LONG_TIMEOUT
+# Build E77: the jobs run inside one web request, which the live server ends at 30 s
+# (it killed two workers on 27 Dec waiting 90 s for a sleeping service). A send from a
+# job waits at most until the jobs' own stop time plus this, never the full 90 s; a
+# service that is still waking is tried again on the next run.
+JOB_GRACE_SECONDS = 6.0
+
+
+def job_timeout(until: float, clock: Callable[[], float] = time.monotonic) -> float:
+    """How long a send from a job may wait: up to ``until`` plus the grace, at most 90 s."""
+    return max(1.0, min(float(JOB_TIMEOUT), until + JOB_GRACE_SECONDS - clock()))
+
+
 MAX_ATTEMPTS = 5
 # The service refuses jobs with more photos than this (too_many_images).
 MAX_IMAGES = 40
