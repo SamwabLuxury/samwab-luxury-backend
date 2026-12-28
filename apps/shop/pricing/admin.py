@@ -40,6 +40,10 @@ _FLAG_WORDS = {
     "price_job_late": "the price service didn't answer in time, so past sales were used",
     "price_job_no_range": "the price service had too little data, so past sales were used",
     "ebay_far_from_model": "eBay far from the service's model",
+    # Build E77 (the ML engineer's wording, 27 Dec 2026).
+    "ebay_condition_order": (
+        "eBay prices adjusted so a worse condition never costs more than a better one"
+    ),
 }
 
 

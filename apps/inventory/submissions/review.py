@@ -78,8 +78,13 @@ def start_originality(submission: SellSubmission) -> MlRun:
     """Send every current photo for the originality check, against her confirmed design."""
     from apps.inventory.submissions.services import _context
 
+    context = _context(submission)
+    if submission.declared_repairs.strip():
+        # Build E77: the repairs she declared, so the service can check them against the
+        # photos too (the ML engineer, 27 Dec 2026). Her own words about the bag only.
+        context["listing_description"] = submission.declared_repairs.strip()[:2000]
     return ml.start_run(
-        submission, RunStep.ORIGINALITY, images=_images(submission), context=_context(submission)
+        submission, RunStep.ORIGINALITY, images=_images(submission), context=context
     )
 
 
@@ -92,6 +97,7 @@ def latest_assessment(submission: SellSubmission) -> OriginalityAssessment | Non
 def latest_model_assessment(submission: SellSubmission) -> OriginalityAssessment | None:
     return (
         OriginalityAssessment.objects.filter(submission=submission, decided_by=DecidedBy.MODEL)
+        .select_related("ml_run", "threshold_set")
         .order_by("-created_at")
         .first()
     )

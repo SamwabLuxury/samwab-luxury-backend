@@ -11,6 +11,7 @@ that request and Gunicorn starts a fresh one in its place: nothing is cut off.
 ``gunicorn.conf.py`` (at the project root, read by Gunicorn by itself) uses this.
 """
 
+import contextlib
 import ctypes
 import ctypes.util
 import logging
@@ -74,3 +75,18 @@ def after_request(worker: Worker) -> None:
             RESTART_ABOVE_MB,
         )
         worker.alive = False  # Gunicorn replaces it once this request is answered
+
+
+def worker_timed_out(worker: Worker) -> None:
+    """Gunicorn's ``worker_abort`` hook (build E77): a request ran past the 30-second limit.
+
+    Gunicorn's own "WORKER TIMEOUT" line never reaches Django's logging, so the error
+    email (E74) didn't hear of it. This logs it as an error through Django's logging,
+    which emails the alert address once an hour. No address, query or body: the jobs
+    address carries a key.
+    """
+    # The worker is going away; never fail here.
+    with contextlib.suppress(Exception):
+        logger.error(
+            "Worker %s was stopped: a request ran past the server's time limit.", worker.pid
+        )
