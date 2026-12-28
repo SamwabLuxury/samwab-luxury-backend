@@ -464,3 +464,6 @@ class DeskSummarySerializer(serializers.Serializer[Any]):
     live = serializers.IntegerField(help_text="On sale now.")
     sold = serializers.IntegerField()
     open_offers = serializers.IntegerField(help_text="Buyers' offers waiting for her answer.")
+    in_vault = serializers.IntegerField(
+        help_text="Her pieces kept in the vault and not for sale (build E76)."
+    )

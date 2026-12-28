@@ -73,7 +73,7 @@ def test_her_desk_lists_her_bags_with_the_offers_waiting_for_her(
     assert mine["submission_id"] is not None
     assert mine["piece"]["media"], "her photos, as buyers see them"
 
-    assert client.get(DESK).json() == {"live": 1, "sold": 0, "open_offers": 2}
+    assert client.get(DESK).json() == {"live": 1, "sold": 0, "open_offers": 2, "in_vault": 0}
 
 
 def test_only_offers_waiting_for_her_count(
@@ -105,7 +105,7 @@ def test_sold_and_taken_down_stay_on_her_desk(
 
     Listing.objects.filter(pk=listing.pk).update(status=ListingStatus.SOLD)
     assert [item["status"] for item in client.get(LISTINGS).json()["results"]] == ["sold"]
-    assert client.get(DESK).json() == {"live": 0, "sold": 1, "open_offers": 0}
+    assert client.get(DESK).json() == {"live": 0, "sold": 1, "open_offers": 0, "in_vault": 0}
 
     Listing.objects.filter(pk=listing.pk).update(status=ListingStatus.WITHDRAWN)
     assert [item["status"] for item in client.get(LISTINGS).json()["results"]] == ["withdrawn"]
@@ -119,7 +119,7 @@ def test_never_anyone_elses(client: Client, service: FakeService, agreement: Any
     client.force_login(buyer("someone@example.com"))
 
     assert client.get(LISTINGS).json()["results"] == []
-    assert client.get(DESK).json() == {"live": 0, "sold": 0, "open_offers": 0}
+    assert client.get(DESK).json() == {"live": 0, "sold": 0, "open_offers": 0, "in_vault": 0}
 
 
 def test_members_only() -> None:
