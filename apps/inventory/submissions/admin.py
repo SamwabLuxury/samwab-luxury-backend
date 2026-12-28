@@ -11,7 +11,7 @@ from typing import Any
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
@@ -20,10 +20,11 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
+from apps.intelligence.ml import staff_advice
 from apps.intelligence.ml.models import AssessmentDecision
 from apps.inventory.catalog.enums import ConditionGrade
 from apps.inventory.catalog.models import ProductModel
-from apps.inventory.submissions import authenticate_first, review
+from apps.inventory.submissions import authenticate_first, price_hold, review
 from apps.inventory.submissions.enums import QualityStatus
 from apps.inventory.submissions.identify_view import identify_view
 from apps.inventory.submissions.models import (
@@ -36,6 +37,7 @@ from apps.inventory.submissions.models import (
 )
 from apps.inventory.submissions.selectors import slots
 from apps.platform.core.admin_badges import TONES, status_column, thumbnail
+from apps.platform.core.admin_dollars import cents_as_dollars
 from apps.platform.core.admin_look import ModelAdmin, TabularInline
 from apps.platform.core.exceptions import AppError
 
@@ -306,7 +308,16 @@ class SellSubmissionAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         if submission is None:
             raise Http404
         error, typed = "", {"step": "", "reference": "", "note": ""}
-        if request.method == "POST":
+        if request.method == "POST" and request.POST.get("release_price") == "1":
+            # Build E77: staff checked a very low price; the listing goes live.
+            try:
+                price_hold.release(submission, by=request.user)  # type: ignore[arg-type]
+            except AppError as refused:
+                error = refused.message
+            else:
+                self.message_user(request, f"{self.what(submission)} is live.")
+                return redirect("admin:submissions_bagtoreview_changelist")
+        elif request.method == "POST":
             typed = {name: request.POST.get(name, "").strip() for name in typed}
             by = request.user
             try:
@@ -413,7 +424,11 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         return (
             super()
             .get_queryset(request)
-            .filter(status__in=review.DECIDABLE)
+            .filter(
+                Q(status__in=review.DECIDABLE)
+                # Build E77: listed at a very low price; waiting for staff to check it.
+                | Q(price_held_at__isnull=False, price_released_at__isnull=True)
+            )
             .order_by(F("submitted_at").asc(nulls_last=True), "created_at")
         )
 
@@ -425,6 +440,8 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
 
     @admin.display(description="The model's call")
     def model_call(self, submission: SellSubmission) -> str:
+        if price_hold.is_held(submission):
+            return "Listed: price far below our range"
         model = review.latest_model_assessment(submission)
         if model is None:
             return "Not answered yet"
@@ -468,6 +485,7 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
                 "claimed_brand",
                 "claimed_product_model",
                 "confirmed_product_model__brand",
+                "listing",
             )
             .filter(pk=pk)
             .first()
@@ -475,13 +493,19 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
         if submission is None:
             raise Http404
         model = review.latest_model_assessment(submission)
+        # Build E77: the service's advice for staff, and the photos it says are missing
+        # pre-ticked under "Photos to take again" (the ML engineer, 27 Dec 2026).
+        advice = staff_advice.read(model.ml_run.response if model and model.ml_run else None)
+        shot_codes = {slot.shot.code for slot in slots(submission)}
         default_grade = (model.suggested_grade if model else "") or submission.declared_condition
         error, typed = (
             "",
             {
                 "decision": "",
                 "note": "",
-                "slots": [],
+                "slots": [
+                    code for code in (model.missing_slots if model else []) if code in shot_codes
+                ],
                 "grade": default_grade,
                 "design": "",
             },
@@ -494,7 +518,16 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             if submission.confirmed_product_model is None
             else ProductModel.objects.none()
         )
-        if request.method == "POST":
+        if request.method == "POST" and request.POST.get("release_price") == "1":
+            # Build E77: staff checked a very low price; the listing goes live.
+            try:
+                price_hold.release(submission, by=request.user)  # type: ignore[arg-type]
+            except AppError as refused:
+                error = refused.message
+            else:
+                self.message_user(request, f"{self.what(submission)} is live.")
+                return redirect("admin:submissions_bagtoreview_changelist")
+        elif request.method == "POST":
             typed = {
                 "decision": request.POST.get("decision", ""),
                 "note": request.POST.get("note", ""),
@@ -528,7 +561,17 @@ class BagToReviewAdmin(ReadOnly, ModelAdmin):  # type: ignore[type-arg]
             "opts": self.model._meta,
             "submission": submission,
             "decidable": submission.status in review.DECIDABLE,
+            "price_held": price_hold.is_held(submission),
+            "held_ask": (
+                f"${cents_as_dollars(submission.listing.ask_minor)}" if submission.listing else ""
+            ),
+            "held_low": (
+                f"${cents_as_dollars(submission.price_hold_low_minor)}"
+                if submission.price_hold_low_minor
+                else ""
+            ),
             "model": model,
+            "advice": advice,
             # Build E72: which bag the photos point to, and how the service decided.
             "identify": identify_view(submission),
             "history": submission.assessments.order_by("-created_at")[:10],

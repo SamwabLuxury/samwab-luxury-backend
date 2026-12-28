@@ -324,3 +324,20 @@ img.samwab-thumb { overflow: hidden; object-fit: cover; color: transparent; font
 .samwab-review-slot { display: inline-flex; gap: 0.375rem; align-items: center; margin: 0 1rem 0.5rem 0; min-height: 44px; }
 .samwab-evidence { border-collapse: collapse; margin-top: 0.5rem; }
 .samwab-evidence th, .samwab-evidence td { text-align: left; padding: 0.25rem 0.75rem 0.25rem 0; border-bottom: 1px solid #e7dfd8; }
+
+/* ---------- Build E77: the photo service's advice on "Review a bag" (staff only) ---------- */
+.samwab-advice { border: 1px solid #e7dfd8; border-left-width: 6px; border-radius: 8px; padding: 1rem 1.25rem; background: #fff; display: flex; flex-direction: column; gap: 0.75rem; }
+.samwab-advice h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
+.samwab-advice h3 { font-size: 0.875rem; font-weight: 600; margin: 0 0 0.25rem; }
+.samwab-advice ul { list-style: disc; padding-left: 1.25rem; margin: 0; }
+.samwab-advice-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1rem; }
+.samwab-advice-risk, .samwab-advice-points { font-size: 0.875rem; padding: 0.125rem 0.5rem; border-radius: 999px; background: #f2ece6; color: #2b1712; }
+.samwab-advice-headline { margin: 0; font-size: 1rem; }
+.samwab-advice-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+.samwab-advice-note { margin: 0; font-style: italic; }
+.samwab-advice-calm { border-left-color: #2f6b3a; }
+.samwab-advice-waiting { border-left-color: #8a6a34; }
+.samwab-advice-attention { border-left-color: #b45309; }
+.samwab-advice-danger { border-left-color: #991b1b; }
+.samwab-advice-danger h2 { color: #991b1b; }
+.samwab-advice .samwab-import-hint { padding: 0; margin: 0; }
