@@ -109,6 +109,10 @@ class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-ar
     can_change = serializers.SerializerMethodField(
         help_text="Photos and details can still change (draft, retake or more photos)."
     )
+    listing_held = serializers.SerializerMethodField(
+        help_text="Build E78: listed, but we're checking her price before buyers see it "
+        "(E77), so the selling desk keeps it under her bags in progress."
+    )
 
     class Meta:
         model = SellSubmission
@@ -130,12 +134,16 @@ class SubmissionSerializer(serializers.ModelSerializer):  # type: ignore[type-ar
             "declared_repairs",
             "completeness",
             "can_change",
+            "listing_held",
             "created_at",
             "submitted_at",
         )
 
     def get_category(self, submission: SellSubmission) -> dict[str, str] | None:
         return _named(submission.category)
+
+    def get_listing_held(self, submission: SellSubmission) -> bool:
+        return price_hold.is_held(submission)
 
     def get_claimed_brand(self, submission: SellSubmission) -> dict[str, str] | None:
         return _named(submission.claimed_brand)
