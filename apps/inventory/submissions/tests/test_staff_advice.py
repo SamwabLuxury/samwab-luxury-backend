@@ -179,6 +179,8 @@ def test_a_price_far_below_our_range_waits_for_staff(
     assert submission.listing is not None
     assert submission.listing.status == ListingStatus.DRAFT
     assert submission.price_hold_low_minor == 1_400_000
+    mine = client.get(f"{SELL}").json()["results"]  # build E78: the desk's bags in progress
+    assert [each["listing_held"] for each in mine if each["id"] == str(submission.pk)] == [True]
     assert not [m for m in mail.outbox if "live" in m.subject.lower()]
 
     member = staff()

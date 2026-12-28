@@ -767,7 +767,7 @@ the branch and the database file. The full log is saved in `~/samwab-build-logs/
 | `403` with `"code": "csrf_failed"` | A request that changes something was sent without the `X-CSRFToken` header | Call `/_allauth/browser/v1/config` first and send the `csrftoken` cookie's value in `X-CSRFToken` |
 | The admin sends you to **Set up two-step login** | Every staff account needs two-step login (build 06) | Follow the page: scan the QR code with an authenticator app and type its code (Try it, "Two-step login for staff") |
 | `That code is not right` on the admin's code page | The code is old, or the phone's clock is wrong | Type the newest code; turn on automatic date and time on the phone |
-| `Too many wrong codes` | Five wrong codes in a row | Wait 15 minutes. Each Render worker counts on its own until the background-jobs build adds Redis |
+| `Too many wrong codes` | Five wrong codes in a row | Wait 15 minutes. The count is shared by every worker (database cache, build E74) |
 | A staff member lost the phone and the recovery codes | Nothing else can pass the second step | `python manage.py reset_two_step <email>` (on the live site: Deploying, "One-off commands") |
 | `ModuleNotFoundError: No module named 'qrcode'` | Packages from before build 06 | `python -m pip install -r requirements/dev.txt` |
 | `400` with `too_many_login_attempts` | 5 wrong passwords for that email, or a login in the first 10 seconds after sign-up | Wait 5 minutes (or 10 seconds after sign-up) |
@@ -2360,6 +2360,13 @@ Every job is safe to run twice. A call stops starting new work after
 `DJANGO_JOBS_SECONDS` (20) seconds, under Render's 30-second limit per request; what
 is left waits for the next call. A job that fails is logged and the others still run.
 The answer and the log line (`jobs ran: ...`) say what each job did.
+
+A job that calls the photo service waits at most until that stop time plus 6 seconds
+(about 26 seconds in all), never the service's usual 90 (build E77). On 27 Dec a 90-second
+wait made Gunicorn stop two workers. The service takes about a minute to start when it
+has been asleep, so the job first sends it a wake-up ping and simply tries again on the
+next call. A worker stopped for running too long is logged as an error, so it reaches the
+error email (`worker_abort` in `gunicorn.conf.py`).
 
 **Set it up (once):**
 
