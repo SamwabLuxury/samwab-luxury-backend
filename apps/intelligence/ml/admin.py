@@ -8,10 +8,12 @@ from typing import Any
 from django.contrib import admin
 from django.db.models import Max
 from django.http import HttpRequest
+from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
 
+from apps.intelligence.ml import staff_advice
 from apps.intelligence.ml.models import (
     ImageEmbedding,
     MlModelVersion,
@@ -24,10 +26,51 @@ from apps.platform.core.admin_badges import TONES, status_column
 from apps.platform.core.admin_look import ModelAdmin
 
 
-def _pretty(value: Any) -> SafeString:
+def _pretty(value: Any, label: str = "Show the service's full answer") -> SafeString:
+    """Raw JSON folded away (build E78): kept exactly as sent, for the record and the ML
+    engineer, but staff read the review page, not this."""
+    if value in (None, {}, []):
+        return format_html("{}", "—")
     return format_html(
-        '<pre style="white-space:pre-wrap;max-width:60rem">{}</pre>',
+        '<details><summary>{}</summary><pre style="white-space:pre-wrap;max-width:60rem">{}'
+        "</pre></details>",
+        label,
         json.dumps(value, indent=2, sort_keys=True),
+    )
+
+
+def _review_link(submission_id: Any) -> SafeString:
+    """The readable page for this bag (build E78; the ML engineer's voice note, 27 Dec)."""
+    if not submission_id:
+        return format_html("{}", "—")
+    url = reverse("admin:submissions_bagtoreview_review", args=[submission_id])
+    return format_html(
+        '<a class="button" href="{}">Open the review page</a> '
+        '<span class="help">The bag, the photos and the service\'s advice, in words.</span>',
+        url,
+    )
+
+
+def _lines(values: Any) -> SafeString:
+    items = [str(value) for value in values or [] if value not in (None, "")]
+    if not items:
+        return format_html("{}", "—")
+    return format_html("<ul>{}</ul>", format_html_join("", "<li>{}</li>", ((i,) for i in items)))
+
+
+def _evidence_table(rows: Any) -> SafeString:
+    rows = [row for row in rows or [] if isinstance(row, dict)]
+    if not rows:
+        return format_html("{}", "—")
+    body = format_html_join(
+        "",
+        "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+        ((row.get("detail", ""), row.get("score", ""), row.get("status", "")) for row in rows),
+    )
+    return format_html(
+        '<table class="samwab-evidence"><thead><tr><th>Detail</th><th>Score</th>'
+        "<th>Looks</th></tr></thead><tbody>{}</tbody></table>",
+        body,
     )
 
 
@@ -40,12 +83,14 @@ class MlRunAdmin(ModelAdmin):  # type: ignore[type-arg]
     ordering = ("-queued_at",)
     state = status_column("status", TONES["ml_run_status"], "Status")
     fields = (
+        "review_page",
         "submission",
         "step",
         "state",
+        "advice",
         "attempts",
         "error",
-        "model_versions",
+        "versions",
         "sent",
         "answer",
         "queued_at",
@@ -54,9 +99,27 @@ class MlRunAdmin(ModelAdmin):  # type: ignore[type-arg]
     )
     readonly_fields = fields
 
+    @admin.display(description="Read it")
+    def review_page(self, run: MlRun) -> SafeString:
+        return _review_link(run.submission_id)
+
+    @admin.display(description="The service's advice")
+    def advice(self, run: MlRun) -> SafeString:
+        found = staff_advice.read(run.response)
+        if found is None:
+            return format_html("{}", "—")
+        words = [found["label"], found["headline"], found["points"]]
+        if found["risk"]:
+            words.append(f"Risk: {found['risk']}")
+        return _lines(words)
+
+    @admin.display(description="Model versions")
+    def versions(self, run: MlRun) -> SafeString:
+        return _pretty(run.model_versions, "Show the versions")
+
     @admin.display(description="Sent")
     def sent(self, run: MlRun) -> SafeString:
-        return _pretty(run.request)
+        return _pretty(run.request, "Show what we sent")
 
     @admin.display(description="Answer")
     def answer(self, run: MlRun) -> SafeString:
@@ -171,6 +234,7 @@ class OriginalityAssessmentAdmin(ModelAdmin):  # type: ignore[type-arg]
     list_select_related = ("submission",)
     ordering = ("-created_at",)
     fields = (
+        "review_page",
         "submission",
         "decided_by",
         "staff_user",
@@ -181,9 +245,9 @@ class OriginalityAssessmentAdmin(ModelAdmin):  # type: ignore[type-arg]
         "threshold_set",
         "model_version",
         "weakest_detail",
-        "evidence",
-        "missing_slots",
-        "seller_reasons",
+        "evidence_table",
+        "missing_photos",
+        "reasons_for_her",
         "confidence_label",
         "suggested_grade",
         "overrides",
@@ -192,6 +256,22 @@ class OriginalityAssessmentAdmin(ModelAdmin):  # type: ignore[type-arg]
         "created_at",
     )
     readonly_fields = fields
+
+    @admin.display(description="Read it")
+    def review_page(self, assessment: OriginalityAssessment) -> SafeString:
+        return _review_link(assessment.submission_id)
+
+    @admin.display(description="Evidence")
+    def evidence_table(self, assessment: OriginalityAssessment) -> SafeString:
+        return _evidence_table(assessment.evidence)
+
+    @admin.display(description="Photos missing")
+    def missing_photos(self, assessment: OriginalityAssessment) -> SafeString:
+        return _lines(assessment.missing_slots)
+
+    @admin.display(description="Reasons she reads (codes)")
+    def reasons_for_her(self, assessment: OriginalityAssessment) -> SafeString:
+        return _lines(assessment.seller_reasons)
 
     def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
