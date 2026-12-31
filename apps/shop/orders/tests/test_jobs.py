@@ -62,6 +62,8 @@ def test_the_jobs_are_registered_in_a_sensible_order() -> None:
         "send_waiting_refund_emails",  # build E33
         "complete_after_return_window",  # build E34
         "send_waiting_return_emails",  # build E34
+        "refund_unsent_seller_sales",  # build E75 (a seller's bag not sent in time)
+        "send_waiting_seller_emails",  # build E75
         "send_waiting_sell_emails",  # build E45 (sell-flow emails)
         "resend_stuck_ml_runs",  # build E38 (the photo service)
         "send_ml_outcomes",  # build E51 (what turned out true, back to the photo service)
@@ -128,6 +130,16 @@ def test_one_call_does_them_all(
                 "counts": {"sent": 0, "left": 0},
             },
             {
+                "job": "refund_unsent_seller_sales",
+                "status": "done",
+                "counts": {"refunded": 0, "failed": 0, "left": 0},
+            },
+            {
+                "job": "send_waiting_seller_emails",
+                "status": "done",
+                "counts": {"sold": 0, "reminded": 0, "left": 0},
+            },
+            {
                 "job": "send_waiting_sell_emails",
                 "status": "done",
                 "counts": {"sent": 0, "failed": 0, "left": 0},
@@ -172,6 +184,8 @@ def test_nothing_to_do_reports_zeros(client: Client) -> None:
         {"sent": 0, "left": 0},
         {"completed": 0, "left": 0},
         {"sent": 0, "left": 0},
+        {"refunded": 0, "failed": 0, "left": 0},  # a seller's bag not sent (E75)
+        {"sold": 0, "reminded": 0, "left": 0},  # seller emails (E75)
         {"sent": 0, "failed": 0, "left": 0},  # sell-flow emails (E45)
         {"not_configured": 1},  # no photo service set in tests
         {"not_configured": 1},  # outcomes: likewise

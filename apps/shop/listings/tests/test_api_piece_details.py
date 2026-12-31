@@ -205,3 +205,29 @@ def test_more_listings_and_photos_cost_no_more_queries(client: Client) -> None:
         assert client.get(LISTINGS).status_code == 200
 
     assert len(later) == len(first)
+
+
+def test_material_notice(client: Client) -> None:
+    """Build E69: the rules a listing's materials carry, for the piece page's notice bar."""
+    from apps.inventory.catalog.tests.helpers import make_material
+
+    plain = make_live_listing()
+    assert client.get(f"{LISTINGS}{plain.pk}/").json()["material_notice"] is None
+
+    croc = make_material(
+        "Crocodile", is_exotic=True, cites_listed=True, restriction_note="Porosus, with papers."
+    )
+    calf = make_material("Calf leather")
+    listing = make_live_listing()
+    listing.piece.materials.add(croc, calf)
+
+    body = client.get(f"{LISTINGS}{listing.pk}/").json()
+    assert body["material_notice"] == {
+        "materials": ["Crocodile"],
+        "exotic": True,
+        "cites_listed": True,
+        "domestic_only": False,
+        "notes": ["Porosus, with papers."],
+    }
+    # Not on the shop's list: one query on the detail page only.
+    assert "material_notice" not in client.get(LISTINGS).json()["results"][0]

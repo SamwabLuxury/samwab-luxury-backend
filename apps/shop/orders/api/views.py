@@ -73,7 +73,8 @@ class OrderListView(ListAPIView):  # type: ignore[type-arg]
         summary="Pay for the pieces in the bag",
         description="One order and one payment for every piece in `listing_ids` (1 to 10, "
         "build E27): returns the order and a Stripe PaymentIntent to confirm in the browser. "
-        "The pieces are held for 15 minutes (`pay_by`); the order is paid only when Stripe "
+        "The pieces are held for `CHECKOUT_HOLD_MINUTES` (10 minutes, `pay_by`); "
+        "the order is paid only when Stripe "
         "confirms it, and then every piece is sold together. 404 if a listing does not "
         "exist; 409 `listing_unavailable` naming the piece that is sold, withdrawn or being "
         "paid for by another buyer (nothing is held: remove it and try again); 422 "

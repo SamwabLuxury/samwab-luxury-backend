@@ -7,6 +7,7 @@ idempotency key, so a retry never charges twice.
 
 import json
 import logging
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -19,6 +20,7 @@ from apps.money.payments.exceptions import (
 )
 from apps.money.payments.providers.base import (
     ProviderCardSetup,
+    ProviderDispute,
     ProviderEvent,
     ProviderIdentityCheck,
     ProviderPayment,
@@ -147,6 +149,20 @@ def _identity_check(session: Any) -> ProviderIdentityCheck:
     )
 
 
+def _dispute(dispute: Any) -> ProviderDispute:
+    data = dispute.to_dict() if hasattr(dispute, "to_dict") else dict(dispute)
+    payment = data.get("payment_intent")
+    due = (data.get("evidence_details") or {}).get("due_by")
+    return ProviderDispute(
+        id=str(data.get("id") or ""),
+        status=str(data.get("status") or ""),
+        reason=str(data.get("reason") or ""),
+        amount=Money(int(data.get("amount") or 0), str(data.get("currency") or "usd").upper()),
+        payment_id=str(payment.get("id") if isinstance(payment, dict) else payment or ""),
+        evidence_due_by=datetime.fromtimestamp(int(due), tz=UTC) if due else None,
+    )
+
+
 class StripeProvider:
     name = "stripe"
 
@@ -155,6 +171,10 @@ class StripeProvider:
     ) -> None:
         self._client = stripe.StripeClient(
             secret_key, max_network_retries=2, http_client=http_client
+        )
+        # The status page's check must answer fast, so it never retries.
+        self._quick = stripe.StripeClient(
+            secret_key, max_network_retries=0, http_client=http_client
         )
         self._webhook_secret = webhook_secret
 
@@ -263,6 +283,21 @@ class StripeProvider:
             region=region,
             rate=rate,
         )
+
+    def is_reachable(self) -> bool:
+        """One payment intent listed: a call this site's key can always make.
+
+        Only no connection, a refused key or Stripe's own failure count as down; any other
+        answer means Stripe heard us.
+        """
+        try:
+            self._quick.v1.payment_intents.list({"limit": 1})
+        except (stripe.APIConnectionError, stripe.AuthenticationError, stripe.APIError):
+            logger.warning("Stripe did not answer the status check", exc_info=True)
+            return False
+        except stripe.StripeError:
+            return True
+        return True
 
     def get_payment(self, payment_id: str) -> ProviderPayment:
         # The latest charge, expanded, says how it was paid ("Visa", "Apple Pay").
@@ -428,6 +463,12 @@ class StripeProvider:
             lambda: self._client.v1.identity.verification_sessions.retrieve(check_id),
         )
         return _identity_check(session)
+
+    def get_dispute(self, dispute_id: str) -> ProviderDispute:
+        dispute = self._connect(
+            "dispute read", lambda: self._client.v1.disputes.retrieve(dispute_id)
+        )
+        return _dispute(dispute)
 
     def read_webhook(self, body: bytes, signature: str | None) -> ProviderEvent:
         if not self._webhook_secret:

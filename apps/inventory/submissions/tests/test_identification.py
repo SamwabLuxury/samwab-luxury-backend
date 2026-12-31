@@ -293,6 +293,7 @@ def test_after_a_failed_identification_she_chooses_herself(
     assert body == {
         "candidates": [],
         "claimed_rank": None,
+        "suggested_brand": None,  # build E71: nothing to fill in after a failed run
         "confirmed": None,
         "needs_confirmation": True,
         "typed_model": None,

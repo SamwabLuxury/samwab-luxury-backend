@@ -5,16 +5,16 @@ The public sees live listings only, and never a piece found not authentic.
 
 from typing import Any
 
-from django.db.models import Count, F, Max, OuterRef, Prefetch, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, F, Max, OuterRef, Prefetch, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce, Now
 from django.utils import timezone
 
 from apps.inventory.catalog.models import Category
-from apps.inventory.pieces.enums import ConditionGrade, VerificationStatus
-from apps.inventory.pieces.models import Media
+from apps.inventory.pieces.enums import ConditionGrade, CustodyStatus, VerificationStatus
+from apps.inventory.pieces.models import Media, Piece
 from apps.platform.core import policy
 from apps.shop.listings import drops
-from apps.shop.listings.enums import ListingStatus
+from apps.shop.listings.enums import OPEN_STATUSES, ListingStatus
 from apps.shop.listings.models import Drop, Listing, SavedListing
 from apps.users.accounts.models import User
 
@@ -282,13 +282,44 @@ def my_listings(user: User) -> QuerySet[Listing]:
     )
 
 
+def my_vault_pieces(user: User) -> QuerySet[Piece]:
+    """Pieces of hers that sit in the vault and aren't for sale (build E76): the desk's
+    "In Vault 1 · not listed" rows.
+
+    Hers: staff made her the owner (a piece she sent in), or she bought it and chose to
+    keep it in the vault (paid or final, not refunded). Ownership doesn't move with a sale
+    yet (the ledger, roadmap build 17), so the order says it. Not here: a piece with an open
+    listing (it is on the desk already) and one she bought to take away, which waits for her
+    courier or her visit (My Vault shows it)."""
+    from apps.shop.orders.enums import DeliveryChoice, OrderStatus
+    from apps.shop.orders.models import OrderItem
+
+    kept = OrderItem.objects.filter(
+        piece=OuterRef("pk"),
+        order__buyer=user,
+        order__delivery_choice=DeliveryChoice.KEEP_IN_VAULT,
+        order__status__in=(OrderStatus.PAID, OrderStatus.DELIVERED, OrderStatus.COMPLETED),
+    )
+    return (
+        Piece.objects.filter(custody_status=CustodyStatus.IN_VAULT)
+        .filter(Q(current_owner=user) | Q(Exists(kept)))
+        .exclude(listings__status__in=OPEN_STATUSES)
+        .select_related("brand", "category", "product_model", "passport")
+        .prefetch_related(Prefetch("photos", queryset=Media.objects.order_by("sort_order", "id")))
+        .distinct()
+        .order_by("-updated_at", "-id")
+    )
+
+
 def desk_summary(user: User) -> dict[str, int]:
-    """The desk's counts: on sale, sold, and buyers' offers waiting for her."""
+    """The desk's counts: on sale, sold, buyers' offers waiting for her, and her pieces
+    kept in the vault and not for sale (build E76)."""
     from apps.shop.offers.enums import OfferStatus, Party
     from apps.shop.offers.models import Offer
 
     mine = Listing.objects.filter(seller=user)
     return {
+        "in_vault": my_vault_pieces(user).count(),
         "live": mine.filter(status__in=(ListingStatus.LIVE, ListingStatus.MATCHED)).count(),
         "sold": mine.filter(status=ListingStatus.SOLD).count(),
         "open_offers": Offer.objects.filter(

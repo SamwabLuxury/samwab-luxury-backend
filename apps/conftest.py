@@ -4,13 +4,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import caches
 
 
 @pytest.fixture(autouse=True)
 def _empty_cache() -> None:
-    """allauth counts login and sign-up attempts in the cache. Start every test at zero."""
-    cache.clear()
+    """allauth counts login and sign-up attempts in the cache, the API counts requests for
+    its rate limits, and the status page keeps its answer. Start every test at zero."""
+    for name in ("default", "local"):
+        caches[name].clear()
 
 
 @pytest.fixture(autouse=True)

@@ -1,6 +1,7 @@
 """Leaving checkout: the buyer cancels, or the 15-minute hold runs out."""
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from django.core.management import call_command
@@ -19,14 +20,24 @@ def expire_hold(order: Order) -> None:
     Order.objects.filter(pk=order.pk).update(hold_until=timezone.now() - timedelta(seconds=1))
 
 
-def test_the_hold_is_fifteen_minutes() -> None:
+def test_the_hold_is_ten_minutes() -> None:
+    """Build E68 (the lead, 22 Dec): 10 minutes, a setting."""
     before = timezone.now()
 
     order, _ = place_order()
 
     assert (
-        before + timedelta(minutes=15) <= order.hold_until <= timezone.now() + timedelta(minutes=15)
+        before + timedelta(minutes=10) <= order.hold_until <= timezone.now() + timedelta(minutes=10)
     )
+
+
+def test_the_hold_is_a_setting(settings: Any) -> None:
+    settings.CHECKOUT_HOLD_MINUTES = 15
+    before = timezone.now()
+
+    order, _ = place_order()
+
+    assert before + timedelta(minutes=15) <= order.hold_until
 
 
 def test_cancelling_frees_the_piece_and_cancels_the_payment() -> None:

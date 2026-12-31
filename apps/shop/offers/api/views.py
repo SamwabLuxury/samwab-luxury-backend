@@ -22,6 +22,7 @@ from apps.shop.offers.api.serializers import (
     MessagePostSerializer,
     MessageSerializer,
     OfferSettingsSerializer,
+    conversation_bodies,
     conversation_body,
     message_body,
 )
@@ -143,8 +144,8 @@ class ConversationListView(APIView):
         summary="My conversations",
         description="As buyer and as seller, newest first, with the latest offer and any "
         "reservation. `?listing={id}` (build E67): only those about that listing, for the "
-        "piece page to show her own offer (the listing page itself is cached for everyone, "
-        "so it never carries hers). An unknown id gives an empty list.",
+        "piece page to show her own offer (the website draws the piece page once for every "
+        "visitor, so it never carries hers). An unknown id gives an empty list.",
         operation_id="conversations_list",
         tags=TAG,
         parameters=[
@@ -160,9 +161,8 @@ class ConversationListView(APIView):
         listing = request.query_params.get("listing")
         if listing is not None:
             found = found.filter(listing_id=listing) if _valid_uuid(listing) else found.none()
-        found = found[:100]
         return Response(
-            ConversationSerializer([conversation_body(c, user) for c in found], many=True).data
+            ConversationSerializer(conversation_bodies(list(found[:100]), user), many=True).data
         )
 
 

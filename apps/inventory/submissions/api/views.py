@@ -12,6 +12,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 from rest_framework import status
 from rest_framework.generics import ListAPIView
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -60,6 +61,31 @@ def _mine(request: Request, submission_id: str) -> SellSubmission:
     if found is None:
         raise NotFoundError()
     return found
+
+
+class WakeView(APIView):
+    """Build E71 (the ML team): the photo service sleeps when nobody sells and takes about
+    75 seconds to start. Opening the sell flow starts it, so it's up by her first photo.
+
+    Never waits: the ping runs in the background, at most once a minute per server process.
+    Open to anyone (the sell pages are), and it tells nothing back.
+    """
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+    throttle_scope = "wake"  # build E74
+
+    @extend_schema(
+        summary="Wake the photo service before a seller's first photo",
+        request=None,
+        responses={204: OpenApiResponse(description="Asked; nothing to wait for.")},
+        auth=[],
+    )
+    def post(self, request: Request) -> Response:
+        from apps.intelligence.ml import client
+
+        client.wake()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class SubmissionListView(ListAPIView):  # type: ignore[type-arg]
@@ -328,7 +354,9 @@ class ListView(APIView):
         "optional lowest price, every agreement point ticked and the consignment agreement "
         "signed with her typed name. The bag goes live, shipped from her home, marked "
         "`authenticated_before_it_ships`, or `authenticated_by_legitapp` when it passed "
-        "LegitApp first (build E55); the answer is like `/status/` with `listing_id`. 409 "
+        "LegitApp first (build E55); the answer is like `/status/` with `listing_id`. Build "
+        "E77: a price under 60% of the low end of our range is listed but waits for staff; "
+        "the answer then has `listing_held` true. 409 "
         "`authentication_first_pending` (it must pass LegitApp first), `not_ready_to_list`; "
         "422 `floor_above_ask`, `agreement_points_missing` (per point "
         "in `errors`), `signed_name_required`; 409 `legal_document_not_current` when the "

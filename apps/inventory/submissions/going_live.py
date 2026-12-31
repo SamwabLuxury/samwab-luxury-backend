@@ -195,20 +195,35 @@ def list_submission(
     )
     listing.listed_by_owner = True  # type: ignore[attr-defined]
     listings.create_listing(listing, by=seller)
-    listings.publish_listing(listing, by=seller)
+    from apps.inventory.submissions import price_hold
+
+    # Build E77: a price far under our range waits for staff (a common sign of a fake).
+    held_against = price_hold.too_low(found, ask_minor)
+    if held_against is None:
+        listings.publish_listing(listing, by=seller)
 
     SUBMISSION.check(found.status, SubmissionStatus.LISTED)
     found.status = SubmissionStatus.LISTED
     found.piece, found.listing, found.listed_at = piece, listing, timezone.now()
-    found.save(update_fields=["status", "piece", "listing", "listed_at", "updated_at"])
+    fields = ["status", "piece", "listing", "listed_at", "updated_at"]
+    if held_against is not None:
+        found.price_held_at, found.price_hold_low_minor = timezone.now(), held_against
+        fields += ["price_held_at", "price_hold_low_minor"]
+    found.save(update_fields=fields)
     from apps.inventory.submissions import emails
 
-    emails.queue(found, "listed", str(listing.pk))
+    if held_against is None:
+        emails.queue(found, "listed", str(listing.pk))  # when held: once staff release it
     audit.record(
         "listed",
         found,
         by=seller,
-        changes={"listing": str(listing.pk), "ask_minor": ask_minor, "floor_minor": floor_minor},
+        changes={
+            "listing": str(listing.pk),
+            "ask_minor": ask_minor,
+            "floor_minor": floor_minor,
+            "held_for_price_check": held_against is not None,
+        },
     )
     return listing
 

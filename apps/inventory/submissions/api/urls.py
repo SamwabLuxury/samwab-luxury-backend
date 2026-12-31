@@ -5,6 +5,8 @@ from apps.inventory.submissions.api import camera, views
 app_name = "submissions"
 
 urlpatterns = [
+    # Build E71: the website calls this when a seller opens the sell flow.
+    path("sell/wake/", views.WakeView.as_view(), name="wake"),
     path("sell/submissions/", views.SubmissionListView.as_view(), name="list"),
     path("sell/submissions/<str:id>/", views.SubmissionDetailView.as_view(), name="detail"),
     path("sell/submissions/<str:id>/shots/", views.ShotsView.as_view(), name="shots"),

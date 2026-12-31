@@ -1,0 +1,7 @@
+{% extends "emails/base.html" %}
+{% block content %}{% if first_name %}{{ first_name }}, a{% else %}A{% endif %} buyer has paid for your <strong style="color:#2b1712;">{{ title }}</strong>.<br><br>
+Send it to them by <strong style="color:#2b1712;">{{ deadline }}</strong>. Open "Ship it" to see where it goes:<br><br>
+1. Book a courier yourself (UPS, FedEx or USPS) and pay for it.<br>
+2. Declare the bag's full value when you book: a courier's standard cover is far below what it is worth.<br>
+3. Enter the courier and the tracking number on the "Ship it" page.<br><br>
+<span style="font-size:14px;">If it isn't sent by then, the sale is cancelled and the buyer refunded.</span>{% endblock %}

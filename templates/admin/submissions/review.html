@@ -10,6 +10,37 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
 <div class="flex flex-col gap-6 samwab-steps samwab-review">
   {% if error %}<p class="samwab-import-error" role="alert">{{ error }}</p>{% endif %}
 
+  {% if price_held %}
+  {# Build E77: listed at under 60% of the low end of our range; buyers can't see it yet. #}
+  <section class="samwab-advice samwab-advice-attention" aria-labelledby="samwab-hold-title">
+    <h2 id="samwab-hold-title">Her price is far below our range</h2>
+    <p class="samwab-advice-headline">She listed at {{ held_ask }}; the low end of our range was {{ held_low }}. A very low price is a common sign of a fake, so buyers can't see it yet.</p>
+    <p class="samwab-import-hint">She's been told we're checking her price, not why. If it's fine, put it live. If not, withdraw it from Listings and write to her.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="release_price" value="1"><button type="submit" class="samwab-import-go">Put it live</button></form>
+  </section>
+  {% endif %}
+
+  {% if advice %}
+  {# Build E77: the photo service's advice (the ML engineer, 27 Dec 2026). Staff only; a pre-check is not authentication. #}
+  <section class="samwab-advice samwab-advice-{{ advice.tone }}" aria-labelledby="samwab-advice-title">
+    <div class="samwab-advice-head">
+      <h2 id="samwab-advice-title">{{ advice.label|default:"The photo service's advice" }}</h2>
+      {% if advice.risk %}<span class="samwab-advice-risk">Risk: {{ advice.risk }}</span>{% endif %}
+      {% if advice.points %}<span class="samwab-advice-points">{{ advice.points }}</span>{% endif %}
+    </div>
+    {% if advice.headline %}<p class="samwab-advice-headline">{{ advice.headline }}</p>{% endif %}
+    {% if advice.warnings or advice.passed %}
+    <div class="samwab-advice-columns">
+      {% if advice.warnings %}<div><h3>What looks wrong</h3><ul>{% for line in advice.warnings %}<li>{{ line }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if advice.passed %}<div><h3>What looks right</h3><ul>{% for line in advice.passed %}<li>{{ line }}</li>{% endfor %}</ul></div>{% endif %}
+    </div>
+    {% endif %}
+    {% if advice.still_needed %}<div><h3>Photos to ask for</h3><ul>{% for line in advice.still_needed %}<li>{{ line }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if advice.note %}<p class="samwab-advice-note">{{ advice.note }}</p>{% endif %}
+    <p class="samwab-import-hint">Staff only. A pre-check isn't authentication: a bag is authenticated only once LegitApp or Entrupy passes it.</p>
+  </section>
+  {% endif %}
+
   {% component "unfold/components/card.html" with title="The bag" %}
     <ul class="samwab-steps-pieces">
       <li>Seller: {{ submission.seller.email }}</li>
@@ -23,12 +54,35 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
     </ul>
   {% endcomponent %}
 
+  {% component "unfold/components/card.html" with title="Which bag the photos point to (staff only)" %}
+    {% if not identify %}
+      <p class="samwab-import-hint">The photo service hasn't been asked which bag this is.</p>
+    {% elif not identify.answered %}
+      <p class="samwab-import-hint">Asked {{ identify.run.queued_at|date:"j M, H:i" }}: {{ identify.run.get_status_display|lower }}{% if identify.run.error %} ({{ identify.run.error }}){% endif %}.</p>
+    {% else %}
+      <ul class="samwab-steps-pieces">
+        <li>House: {% if identify.decided %}<strong>{% if identify.decided_brand %}{{ identify.decided_brand.name }}{% else %}{{ identify.decided }} (not in our catalog){% endif %}</strong>{% if identify.decided_by %} · decided by {{ identify.decided_by }}{% endif %}{% else %}not decided{% endif %}</li>
+        {% if identify.second_opinion %}<li>Second opinion: {{ identify.second_opinion }}</li>{% endif %}
+        <li>Her own choice in the list: {% if identify.claimed_rank %}number {{ identify.claimed_rank }}{% else %}not in the top three{% endif %}</li>
+        {% if identify.model_versions %}<li>Versions: {{ identify.model_versions }}</li>{% endif %}
+      </ul>
+      {% if identify.candidates %}
+        <table class="samwab-evidence">
+          <thead><tr><th>Suggested</th><th>Our catalog</th><th>Match</th><th>From</th></tr></thead>
+          <tbody>{% for row in identify.candidates %}<tr><td>{{ row.sent }}</td><td>{% if row.in_catalog %}{{ row.design.brand.name }} · {{ row.design.name }}{% elif row.design %}{{ row.design.brand.name }} · {{ row.design.name }} (retired){% else %}not in our catalog{% endif %}</td><td>{% if row.similarity is not None %}{{ row.similarity }}%{% endif %}</td><td>{{ row.source }}</td></tr>{% endfor %}</tbody>
+        </table>
+      {% else %}
+        <p class="samwab-import-hint">No model suggested.</p>
+      {% endif %}
+    {% endif %}
+  {% endcomponent %}
+
   {% component "unfold/components/card.html" with title="The model's view (staff only)" %}
     {% if model %}
       <ul class="samwab-steps-pieces">
         <li>Score: <strong>{{ model.score|default:"none" }}</strong> → {{ model.get_decision_display }}{% if model.is_shadow %} (shadow mode: advice only){% endif %}</li>
         {% if model.weakest_detail %}<li>Weakest detail: <strong>{{ model.weakest_detail }}</strong></li>{% endif %}
-        {% if model.suggested_grade %}<li>Suggested grade: {{ model.suggested_grade }}</li>{% endif %}
+        {% if model.suggested_grade %}<li>Suggested grade: {{ model.suggested_grade }}{% if advice.grade_reason %} · why: {{ advice.grade_reason }}{% endif %}</li>{% endif %}
         {% if model.missing_slots %}<li>Photos that would help: {{ model.missing_slots|join:", " }}</li>{% endif %}
         <li>Model version: {{ model.model_version|default:"not given" }}{% if model.threshold_set %} · thresholds v{{ model.threshold_set.version }}{% endif %}</li>
       </ul>
@@ -97,7 +151,7 @@ submissions.review.staff_decide. Scores and evidence are for staff only.
           <option value="">Not sure</option>
           {% for value, label in grades %}<option value="{{ value }}" {% if typed.grade == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select></label>
-        <span class="samwab-import-hint">Seller said: {{ submission.get_declared_condition_display|default:"nothing" }}{% if model.suggested_grade %} · model suggests: {{ model.suggested_grade }}{% endif %}</span></p>
+        <span class="samwab-import-hint">Seller said: {{ submission.get_declared_condition_display|default:"nothing" }}{% if model.suggested_grade %} · model suggests: {{ model.suggested_grade }}{% if advice.grade_reason %} ({{ advice.grade_reason }}){% endif %}{% endif %}</span></p>
       <p><label>Note for staff (the seller never sees it)<br><textarea name="note" rows="3" maxlength="2000" class="border rounded px-2 py-1 w-full max-w-xl">{{ typed.note }}</textarea></label></p>
       <button type="submit" class="samwab-import-go">Save decision</button>
       <a href="{% url 'admin:submissions_bagtoreview_changelist' %}" class="samwab-import-hint">Back to the queue</a>

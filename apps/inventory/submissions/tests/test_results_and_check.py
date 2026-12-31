@@ -385,6 +385,7 @@ def test_the_status_shows_slots_and_the_identification_never_a_score(
             }
         ],
         "claimed_rank": 1,
+        "suggested_brand": {"slug": "chanel", "name": "Chanel"},  # build E71
         "confirmed": None,
         "needs_confirmation": True,  # build E40
         "typed_model": None,  # build E62

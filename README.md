@@ -428,6 +428,20 @@ a different account from the admin (an admin cannot buy the house's own stock).
 To see a decline, confirm with `-d payment_method=pm_card_chargeDeclined` instead:
 the order stays `pending_payment` and the admin shows the reason on its payment.
 
+### A seller's sold bag, sent by the seller (build E75)
+- Off until `DJANGO_SELLER_HELD_SALES_OPEN=true`: until then a seller's listed bag can't be bought. Turn it on only once sellers can be paid (Stripe Connect), because the money waits with Samwab.
+- A seller's bag is bought on its own (never with vault pieces) and sent by her to the buyer's address (delivery `seller_ships`).
+- When the payment arrives she is emailed "You've sold it": send it by the end (11:59 pm Chicago time) of the third working day, Monday to Friday (`DJANGO_SELLER_SHIP_WORKING_DAYS`, default 3; US holidays aren't counted). A day before, a reminder.
+- She books her own courier (UPS, FedEx, USPS or another), declares the full value, and enters the courier and tracking number on the website's "Ship it" page (`POST /api/v1/sell/sales/{id}/sent/`). The buyer is emailed the tracking number; she presses "It arrived", then 12 hours to ask for a return, then the sale is final.
+- Not sent in time: the jobs refund the buyer in full (reason "The seller didn't send it in time", no staff name) and email the seller that the sale was cancelled. The bag isn't put back on sale.
+- In the admin, the order shows "Ship by" (staff can move it) and when the seller emails went.
+
+### Error alerts, the shared cache and rate limits (build E74)
+- **Error alerts.** Set `DJANGO_ERROR_ALERT_EMAIL` (for example `dev@samwabluxury.com`) on Render. Every error the backend logs then emails that address, at most once an hour for each kind of error (`DJANGO_ERROR_ALERT_EVERY_SECONDS`, default 3600). The email says where it happened, the kind of error and the request ID; it never holds the error's text, a buyer's details or an address with IDs. Search Render's logs for the request ID to see the rest. Empty (the default): no alerts.
+- **Chargebacks.** Set `DJANGO_FINANCE_ALERT_EMAIL` for the email when a buyer's bank opens or decides a chargeback (default: the alert address). In Stripe, add the events `charge.dispute.created`, `charge.dispute.updated` and `charge.dispute.closed` to the webhook endpoint. Staff see them in the admin under Money, Chargebacks, and answer them in Stripe's dashboard before the deadline.
+- **Shared cache.** Sign-in limits, two-step wrong-code counts and the API's rate limits are kept in a table in the database (`django_cache`, made by `migrate`), so they are the same in every worker and survive deploys. Nothing to set.
+- **Rate limits.** Per visitor: joining, confirming and leaving the mailing list 20 an hour (`DJANGO_RATE_MAILING_LIST`), passport look-ups 120 a minute (`DJANGO_RATE_PASSPORT`), waking the photo service 30 a minute (`DJANGO_RATE_WAKE`). Over the limit, the API answers 429 `throttled` with `Retry-After`. Rates are written like `20/hour` or `120/min`.
+
 ### Run a drop
 
 In the admin site, **Drops** > **Add drop**: a number, a name, when it opens to
@@ -737,6 +751,7 @@ the branch and the database file. The full log is saved in `~/samwab-build-logs/
 | `ImproperlyConfigured: Set the DJANGO_SECRET_KEY environment variable` | No `.env` file, or no key in it | Step 5 |
 | `You have unapplied migration(s)` or `no such table` | Someone added a model since your last `migrate` | `python manage.py migrate` |
 | `Error: That port is already in use.` | `runserver` is already running somewhere | Stop the other one with `Ctrl+C`, or use `python manage.py runserver 8001` |
+| `no such table: django_cache` | The shared cache's table (build E74) is made by a migration you have not run | `python manage.py migrate` |
 | The admin login page says the email or password is wrong | Only staff can use the admin; or a typo | `python manage.py createsuperuser` makes a new staff login |
 | The admin login page says "Too many tries. Wait 15 minutes" | Five wrong passwords for that email (build E32c) | Wait 15 minutes, or use **Forgot password?** on the same page |
 | A staff member logs in and sees "You don't have permission to view or edit anything" | **Staff status** is ticked but they hold no role | Add them to a role group (`catalog_editor`, `intake_staff`) on their user page |
@@ -752,7 +767,7 @@ the branch and the database file. The full log is saved in `~/samwab-build-logs/
 | `403` with `"code": "csrf_failed"` | A request that changes something was sent without the `X-CSRFToken` header | Call `/_allauth/browser/v1/config` first and send the `csrftoken` cookie's value in `X-CSRFToken` |
 | The admin sends you to **Set up two-step login** | Every staff account needs two-step login (build 06) | Follow the page: scan the QR code with an authenticator app and type its code (Try it, "Two-step login for staff") |
 | `That code is not right` on the admin's code page | The code is old, or the phone's clock is wrong | Type the newest code; turn on automatic date and time on the phone |
-| `Too many wrong codes` | Five wrong codes in a row | Wait 15 minutes. Each Render worker counts on its own until the background-jobs build adds Redis |
+| `Too many wrong codes` | Five wrong codes in a row | Wait 15 minutes. The count is shared by every worker (database cache, build E74) |
 | A staff member lost the phone and the recovery codes | Nothing else can pass the second step | `python manage.py reset_two_step <email>` (on the live site: Deploying, "One-off commands") |
 | `ModuleNotFoundError: No module named 'qrcode'` | Packages from before build 06 | `python -m pip install -r requirements/dev.txt` |
 | `400` with `too_many_login_attempts` | 5 wrong passwords for that email, or a login in the first 10 seconds after sign-up | Wait 5 minutes (or 10 seconds after sign-up) |
@@ -1473,7 +1488,7 @@ from what the browser says.**
 | Webhook missed or late | `python manage.py reconcile_payments` asks Stripe about every waiting order |
 | The same event twice, late, or out of order | Every event makes us ask Stripe for the payment's current state, and orders only move forward: a late failure never undoes a payment |
 | The amount paid is not the order total | Not accepted: logged as an error, the payment shows `amount_mismatch` |
-| The buyer walks away | After 15 minutes (`CHECKOUT_HOLD` in `apps/platform/core/policy.py`) the order is cancelled (`hold_expired`) and its payment cancelled: when the next buyer comes, or by `python manage.py expire_orders` |
+| The buyer walks away | After 10 minutes (`CHECKOUT_HOLD_MINUTES`, setting `DJANGO_CHECKOUT_HOLD_MINUTES`) the order is cancelled (`hold_expired`) and its payment cancelled: when the next buyer comes, or by `python manage.py expire_orders` |
 | Money arrives after the order closed (or after the listing was withdrawn) | Refunded in full at once (`missed_deadline`); the order becomes `refunded`; finance sees a warning in the logs |
 | Cancelling just as the payment succeeds | The order ends `paid` and the cancel answers 409 `order_already_paid` |
 | Sales tax on, and Stripe cannot place the delivery address | 422 `tax_address_invalid` ("check the state and the ZIP or postal code"); nothing is saved and the order number is given back |
@@ -2346,6 +2361,13 @@ Every job is safe to run twice. A call stops starting new work after
 is left waits for the next call. A job that fails is logged and the others still run.
 The answer and the log line (`jobs ran: ...`) say what each job did.
 
+A job that calls the photo service waits at most until that stop time plus 6 seconds
+(about 26 seconds in all), never the service's usual 90 (build E77). On 27 Dec a 90-second
+wait made Gunicorn stop two workers. The service takes about a minute to start when it
+has been asleep, so the job first sends it a wake-up ping and simply tries again on the
+next call. A worker stopped for running too long is logged as an error, so it reaches the
+error email (`worker_abort` in `gunicorn.conf.py`).
+
 **Set it up (once):**
 
 1. Make a secret on your machine: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
@@ -2517,6 +2539,14 @@ One line per build, newest last. Each build is one feature, merged into `dev`.
 | E65 | 22 Dec 2026 | Selling desk on real data: `GET /api/v1/sell/listings/` (her listings, never drafts: as buyers see them plus her lowest price, `takes_offers`, `open_offers` waiting for her, `best_offer`, `drop_number`, `submission_id`; paginated, last change first) and `GET /api/v1/sell/desk/` (`live`, `sold`, `open_offers`). No migration |
 | E66 | 22 Dec 2026 | Sign-ins use 19 MiB, not 100 MiB: `SamwabArgon2PasswordHasher` (Argon2id m=19456 KiB, t=2, p=1, OWASP's minimum) is the only "argon2" hasher; older hashes still work and are re-hashed at the next sign-in. Desk: `best_offer.conversation_id` (where she answers it). No migration |
 | E67 | 22 Dec 2026 | `GET /api/v1/conversations/?listing={id}`: only her conversations about that listing, so the piece page can show her own offer (the listing page is cached for everyone and never carries it). No migration |
+| E68 | 22 Dec 2026 | Checkout hold 10 minutes, was 15 (`DJANGO_CHECKOUT_HOLD_MINUTES`, the lead, 22 Dec). Checkout tells a held piece ("Someone is paying for … right now. If they don't finish within 10 minutes, it goes back on sale") from a sold one. Adding to the bag holds nothing; starting payment holds the pieces; `reserved_until` on listings tells others when it comes back on sale; unpaid, the next buyer can have it at once (an expired hold is released when someone buys, no job needed). No migration |
+| E69 | 23 Dec 2026 | `GET /api/v1/status/` for the website's status page: database and payments, `working`/`down`/`not_set_up`, checked at most once a minute per server process (`DJANGO_STATUS_SECONDS`, 60) so visitors don't keep the database awake; the Stripe check lists one payment intent with no retries. The listing detail gains `material_notice` (exotic, CITES, US-only materials and staff notes; null when none) and `drop` (number, name, lot number, lots shown, and the lots either side, round the drop, for the piece page's arrows; null outside a drop). `GET /api/v1/conversations/` takes a fixed number of queries however many conversations. No migration |
+| E70 | 23 Dec 2026 | The listing detail's `drop` gains `opens_at` (when the drop opens to everyone), for "presented live Thu 18:00" on the piece page. No migration |
+| E71 | 24 Dec 2026 | The ML team's sell-flow fixes. Migration `catalog.0009_ml_catalog` loads `catalog/data/ml_catalog.csv` (15 brands, 862 models, the photo service's slugs) into Bags: missing rows made, retired ones switched on, staff names and categories kept, one audit entry per brand; no Bags category = nothing. `catalog/ml_slugs.py`: the service's `dior` is our `christian-dior`, mapped on everything sent and received. Identification gains `suggested_brand` (the service's `brand_suggestion.decided_brand`, else the first candidate's brand); how it decided stays staff-only. A typed model now also gets the originality check on its brand alone (reading kept for the specialist) and sends the identify outcome (brand, typed name in the note). `POST /api/v1/sell/wake/` starts the photo service when a seller opens the sell flow. Migration |
+| E73 | 24 Dec 2026 | Migration `catalog.0010_hermes_name`: the brand `hermes` named "Bvlgari" in production is named Hermès (only while it still reads "Bvlgari"); the audit entry lists its pieces for staff to check; nothing moves. Migration |
+| E74 | 25 Dec 2026 | Pre-launch check items: error alerts by email (`DJANGO_ERROR_ALERT_EMAIL`, once an hour per kind, nothing personal); a shared cache in the database (migration `core.0001_cache_table`) for sign-in and rate limits; rate limits on the mailing list, passport look-ups and the photo-service wake-up; chargebacks from Stripe (`charge.dispute.*`) kept, shown under Money, Chargebacks, and emailed to finance (migration `payments.0007_disputes`). Migrations |
+| E75 | 26 Dec 2026 | A seller's sold bag, sent by the seller (behind `DJANGO_SELLER_HELD_SALES_OPEN`): delivery `seller_ships`, one seller's bag per order, a 3-working-day deadline, "You've sold it" and reminder emails, `GET/POST /api/v1/sell/sales/…` ("Ship it"), the buyer's order shows the seller's parcel, automatic refund when not sent. Migration `orders.0014_seller_ships` |
+| E76 | 26 Dec 2026 | The selling desk shows her pieces kept in the vault and not for sale: `GET /api/v1/sell/vault-pieces/` (pieces she owns, or bought and kept in the vault; not listed), `in_vault` on `GET /api/v1/sell/desk/`. No migration |
 | E60 | 20 Dec 2026 | A new delivery address asks "confirm it's you": `POST /api/v1/orders/` by courier to an address she has never had a paid order delivered to answers 403 `reauthentication_required` (`errors[].field` `password` / `mfa`) unless she gave her password or two-step code in the last 10 minutes (allauth `/auth/reauthenticate`, `/mfa/reauthenticate`). `migrate` sets `lock_timeout` (10 s) on PostgreSQL |
 | E59 | 20 Dec 2026 | S1.3 ID check: `GET /api/v1/sell/identity/` (`not_started`, `processing`, `verified`, `try_again` with what to do) and `POST …/start/` (Stripe Identity: document + live matching selfie, hosted page); webhook `identity.verification_session.*`; listing gated by `DJANGO_SELL_IDENTITY_REQUIRED` (default off). Migration `payments.0006_identity_checks` |
 | E58 | 19 Dec 2026 | S13 payouts: `GET /api/v1/sell/payouts/`, `POST …/account-link/` (Stripe Connect Express, US, USD; her bank details only on Stripe's form), `POST …/card/` and `…/card/done/` (card for the failed-sale fee, SetupIntent); webhooks `setup_intent.*`, `account.updated`; listing gated by `DJANGO_SELL_PAYOUTS_REQUIRED` (default off). Migration `payments.0005_payout_setups` |

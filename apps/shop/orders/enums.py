@@ -39,6 +39,8 @@ class DeliveryChoice(models.TextChoices):
     KEEP_IN_VAULT = "keep_in_vault", "Keep it in the vault"
     # Build E34 (the owners, 5 Dec): she comes to the Illinois vault herself.
     COLLECT_IN_PERSON = "collect_in_person", "She collects it at the vault in person"
+    # Build E75 (ML handoff step 7): a seller's bag goes from her home to the buyer's address.
+    SELLER_SHIPS = "seller_ships", "The seller sends it to the buyer"
 
 
 class CancelReason(models.TextChoices):
@@ -68,6 +70,8 @@ class ShipmentDirection(models.TextChoices):
     BUYER_TO_VAULT = "buyer_to_vault", "From the buyer back to the vault"
     VAULT_TO_OWNER = "vault_to_owner", "From the vault back to the owner"
     VAULT_TO_VAULT = "vault_to_vault", "Between vaults"
+    # Build E75: the seller sends her sold bag straight to the buyer.
+    OWNER_TO_BUYER = "owner_to_buyer", "From the seller to the buyer"
 
 
 class ShipmentStatus(models.TextChoices):
@@ -100,6 +104,8 @@ class RefundReason(models.TextChoices):
     GOODWILL = "goodwill", "A goodwill gesture"
     # Build E53 (the ML team): the bag failed LegitApp / Entrupy authentication.
     FAILED_AUTHENTICATION = "failed_authentication", "It failed authentication"
+    # Build E75: the seller didn't send the bag within 3 working days of the sale.
+    SELLER_DID_NOT_SHIP = "seller_did_not_ship", "The seller didn't send it in time"
     OTHER = "other", "Other"
 
 

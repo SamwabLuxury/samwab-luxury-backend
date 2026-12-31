@@ -128,6 +128,21 @@ class SellSubmission(BaseModel):
         help_text="Build E64: she asked for LegitApp with “Authenticate now” while it was on sale.",
     )
 
+    # ---------- a very low price waits for staff (build E77) ----------
+    price_held_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Her price was under 60% of the low end of our range, so the listing "
+        "waits for staff before buyers see it.",
+    )
+    price_hold_low_minor = models.PositiveBigIntegerField(
+        null=True, blank=True, help_text="The low end of the range when it was held, in cents."
+    )
+    price_released_at = models.DateTimeField(null=True, blank=True)
+    price_released_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
     class Meta:
         db_table = "sell_submissions"
         ordering = ("-created_at",)

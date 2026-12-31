@@ -262,6 +262,13 @@ def handle_stripe_event(stored: StripeEvent) -> None:
                 from apps.money.payments import payout_setup
 
                 payout_setup.payout_account_changed(stored.payload["data"]["object"]["id"])
+            elif stored.type.startswith("charge.dispute."):
+                # Build E74: a chargeback opened, moved or was decided.
+                from apps.money.payments import disputes
+
+                disputes.dispute_changed(
+                    stored.payload["data"]["object"]["id"], source=f"webhook {stored.id}"
+                )
             elif stored.type.startswith(("refund.", "charge.refund.")):
                 # Build E33: a refund moved (refund.updated, refund.failed, ...).
                 refund_changed(

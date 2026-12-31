@@ -22,6 +22,18 @@ if "DATABASE_URL" in os.environ:
 # Tests never run collectstatic; skip WhiteNoise's start-up scan (WhiteNoise docs).
 WHITENOISE_AUTOREFRESH = True
 
+# Build E74: the live site's shared cache is a database table (base.py). Tests keep it in
+# memory, so tests that never touch the database still can clear it (apps/conftest.py);
+# apps/platform/core/tests/test_cache.py checks the real table on its own.
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "shared"},
+    "local": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "local"},
+}
+
+# Alerts are off in tests whatever a developer's .env says; their tests switch them on.
+ERROR_ALERT_EMAIL = ""
+FINANCE_ALERT_EMAIL = ""
+
 # Fast hashing keeps tests quick. Never use this outside tests.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 

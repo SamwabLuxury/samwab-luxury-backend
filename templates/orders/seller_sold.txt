@@ -1,0 +1,8 @@
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, a{% else %}A{% endif %} buyer has paid for your {{ title }}.
+
+Send it to them by {{ deadline }}. Open "Ship it" to see where it goes:
+1. Book a courier yourself (UPS, FedEx or USPS) and pay for it.
+2. Declare the bag's full value when you book: a courier's standard cover is far below what it is worth.
+3. Enter the courier and the tracking number on the "Ship it" page.
+
+If it isn't sent by then, the sale is cancelled and the buyer refunded.{% endblock %}

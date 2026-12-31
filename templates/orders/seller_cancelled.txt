@@ -1,0 +1,3 @@
+{% extends "emails/base.txt" %}{% block content %}{% if first_name %}{{ first_name }}, your{% else %}Your{% endif %} {{ title }} wasn't sent within the time allowed, so the sale was cancelled and the buyer refunded in full. Please keep the bag.
+
+It isn't on sale any more. If something stopped you sending it, reply to this email.{% endblock %}

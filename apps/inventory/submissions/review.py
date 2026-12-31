@@ -78,8 +78,13 @@ def start_originality(submission: SellSubmission) -> MlRun:
     """Send every current photo for the originality check, against her confirmed design."""
     from apps.inventory.submissions.services import _context
 
+    context = _context(submission)
+    if submission.declared_repairs.strip():
+        # Build E77: the repairs she declared, so the service can check them against the
+        # photos too (the ML engineer, 27 Dec 2026). Her own words about the bag only.
+        context["listing_description"] = submission.declared_repairs.strip()[:2000]
     return ml.start_run(
-        submission, RunStep.ORIGINALITY, images=_images(submission), context=_context(submission)
+        submission, RunStep.ORIGINALITY, images=_images(submission), context=context
     )
 
 
@@ -92,6 +97,7 @@ def latest_assessment(submission: SellSubmission) -> OriginalityAssessment | Non
 def latest_model_assessment(submission: SellSubmission) -> OriginalityAssessment | None:
     return (
         OriginalityAssessment.objects.filter(submission=submission, decided_by=DecidedBy.MODEL)
+        .select_related("ml_run", "threshold_set")
         .order_by("-created_at")
         .first()
     )
@@ -152,8 +158,16 @@ def take_originality(run: MlRun) -> None:
         .values_list("pk", flat=True)
         .first()
     )
-    if newest != run.pk or submission.status != S.CHECKING:
-        return  # an older run, or staff decided meanwhile: recorded on the run only
+    if newest != run.pk:
+        return  # an older run: recorded on the run only
+    if submission.status == S.IN_REVIEW and submission.typed_model_name:
+        # Build E71: her typed model is with a specialist already; the reading is kept
+        # for them (and for the outcome later), and the bag stays where it is.
+        if run.status == RunStatus.DONE and submission.confirmed_product_model_id is None:
+            record_model_assessment(run)
+        return
+    if submission.status != S.CHECKING:
+        return  # staff decided meanwhile: recorded on the run only
     if run.status != RunStatus.DONE:
         _move(submission, S.IN_REVIEW)  # the model couldn't answer: staff decide
         return

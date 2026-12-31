@@ -17,6 +17,8 @@ def resend_stuck_runs(until: float) -> Counts:
     if not client.is_configured():
         return {"not_configured": 1}
     waiting = services.stuck_runs()
+    if waiting:
+        client.wake()  # build E77: a sleeping service is starting by the next run
     for index, (run_id, attempts) in enumerate(waiting):
         if time.monotonic() >= until:
             counts["left"] = len(waiting) - index
@@ -25,7 +27,7 @@ def resend_stuck_runs(until: float) -> Counts:
             services.fail(run_id, error="no_answer")
             counts["failed"] += 1
             continue
-        outcome = services.send(run_id, timeout=services.JOB_TIMEOUT)
+        outcome = services.send(run_id, timeout=services.job_timeout(until))
         if outcome == "sent":
             counts["sent"] += 1
         elif outcome == "refused":
