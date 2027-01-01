@@ -27,6 +27,7 @@ from apps.users.addresses.models import Address
     ),
 )
 class AddressListView(ListCreateAPIView):  # type: ignore[type-arg]
+    change_throttle_scope = "addresses"  # build E80
     serializer_class = AddressSerializer
 
     def get_queryset(self) -> QuerySet[Address]:
@@ -63,6 +64,7 @@ class AddressListView(ListCreateAPIView):  # type: ignore[type-arg]
     ),
 )
 class AddressDetailView(RetrieveUpdateDestroyAPIView):  # type: ignore[type-arg]
+    change_throttle_scope = "addresses"  # build E80
     """One of her own addresses: anyone else's answers 404."""
 
     serializer_class = AddressSerializer

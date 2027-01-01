@@ -30,11 +30,20 @@ def join(client: Client, address: str = "10.0.0.1", email: str = "ada@example.co
 
 def test_the_live_limits() -> None:
     rest = base.REST_FRAMEWORK
-    assert rest["DEFAULT_THROTTLE_CLASSES"] == ["rest_framework.throttling.ScopedRateThrottle"]
+    assert rest["DEFAULT_THROTTLE_CLASSES"] == [
+        "rest_framework.throttling.ScopedRateThrottle",
+        "apps.platform.core.throttles.ChangeRateThrottle",  # build E80
+    ]
     assert rest["DEFAULT_THROTTLE_RATES"] == {
         "mailing_list": "20/hour",
         "passport": "120/min",
         "wake": "30/min",
+        "offers": "30/hour",
+        "messages": "60/hour",
+        "checkout": "20/hour",
+        "sell_start": "20/day",
+        "sell_photos": "300/hour",
+        "addresses": "30/hour",
     }
     assert rest["NUM_PROXIES"] == 0  # ClientIpMiddleware already put the visitor in REMOTE_ADDR
 
