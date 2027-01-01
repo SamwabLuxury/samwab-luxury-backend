@@ -138,9 +138,9 @@ class SaleSentView(APIView):
     )
     def post(self, request: Request, id: str) -> Response:
         seller = _seller(request)
+        order = seller_shipping.her_sale(seller, id)  # E80: whose it is before what was sent
         body = MarkSentSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        order = seller_shipping.her_sale(seller, id)
         seller_shipping.mark_sent(
             order,
             by=seller,

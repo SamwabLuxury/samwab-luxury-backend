@@ -42,6 +42,7 @@ def _user(request: Request) -> User:
 
 
 class OrderListView(ListAPIView):  # type: ignore[type-arg]
+    change_throttle_scope = "checkout"  # build E80
     serializer_class = OrderSerializer
 
     def get_serializer_context(self) -> dict[str, Any]:
