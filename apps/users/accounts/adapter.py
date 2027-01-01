@@ -1,6 +1,7 @@
 from typing import Any, ClassVar
 
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.core import context as allauth_context
 from django.http import HttpRequest
 
 from apps.users.accounts.managers import normalise_email
@@ -96,6 +97,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]  # allauth ha
         from apps.platform.core.emails import site_context
 
         context = {**site_context(), **context}
+        if allauth_context.request is None:  # e.g. the admin or a job: allauth's needs one
+            self.render_mail(template_prefix, email, {"email": email, **context}).send()
+            return
         super().send_mail(template_prefix, email, context)
 
     def clean_email(self, email: str) -> str:
