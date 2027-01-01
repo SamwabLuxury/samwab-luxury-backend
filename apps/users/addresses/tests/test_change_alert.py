@@ -51,7 +51,7 @@ def test_adding_an_address_emails_the_owner(
         assert "12 Admiralty Way" not in body  # never the street
         assert "Adaeze Obi" not in body
         assert "106104" not in body
-    assert "If this wasn't you, change your password now" in alert.body
+    assert "If this wasn't you, check your account security" in alert.body
 
 
 def test_changing_an_address_emails_the_owner(django_capture_on_commit_callbacks: Any) -> None:
@@ -113,11 +113,14 @@ def test_saving_the_same_values_again_sends_nothing(
     assert alerts() == []
 
 
-def test_without_a_request_nothing_is_sent(django_capture_on_commit_callbacks: Any) -> None:
+def test_without_a_request_the_owner_is_still_emailed(
+    django_capture_on_commit_callbacks: Any,
+) -> None:
     with django_capture_on_commit_callbacks(execute=True):
         make_address()
 
-    assert alerts() == []
+    [alert] = alerts()
+    assert alert.to == ["ada@example.com"]
 
 
 def test_a_failed_add_sends_nothing(django_capture_on_commit_callbacks: Any) -> None:

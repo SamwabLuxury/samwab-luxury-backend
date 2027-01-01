@@ -4,5 +4,5 @@
 
 Was this you? Then there's nothing to do.
 
-If this wasn't you, change your password now:
+If this wasn't you, check your account security:
 {{ button_url }}{% endblock content %}

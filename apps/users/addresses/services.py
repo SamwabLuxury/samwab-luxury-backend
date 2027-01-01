@@ -19,10 +19,8 @@ ALERT_TEMPLATE = "account/email/address_changed"
 def _alert_owner(user: User, action: str, address: Address, request: HttpRequest | None) -> None:
     """Tell the account owner an address was added or changed. The email names the city
     and state only, never the street, and goes out only once the change is saved: a
-    failed save sends nothing (``on_commit``). The mailer needs the request, so a call
-    without one sends nothing (the API views always pass it)."""
-    if request is None:
-        return
+    failed save sends nothing (``on_commit``). Calls without a request (such as from
+    the admin) alert the owner too."""
     place = f"{address.city}, {address.region}" if address.region else address.city
     context: dict[str, object] = {
         "user": user,
