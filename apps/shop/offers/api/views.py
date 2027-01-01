@@ -77,6 +77,8 @@ def _valid_uuid(value: str) -> bool:
 
 
 class MakeOfferView(APIView):
+    change_throttle_scope = "offers"  # build E80
+
     @extend_schema(
         summary="Make an offer",
         description="On a live seller's listing (Samwab's own stock takes no offers: 409 "
@@ -107,6 +109,8 @@ class MakeOfferView(APIView):
 
 
 class OfferSettingsView(APIView):
+    change_throttle_scope = "offers"  # build E80
+
     @extend_schema(
         summary="My lowest price and auto-accept",
         description="The seller of a consigned listing only (anyone else: 404). Her lowest "
@@ -119,7 +123,8 @@ class OfferSettingsView(APIView):
     )
     def put(self, request: Request, id: str) -> Response:
         listing = Listing.objects.filter(pk=id).first() if _valid_uuid(id) else None
-        if listing is None:
+        # E80: anyone but her seller is refused before the body is read.
+        if listing is None or listing.seller_id != _user(request).pk:
             raise NotFoundError()
         body = OfferSettingsSerializer(data=request.data)
         body.is_valid(raise_exception=True)
@@ -167,6 +172,8 @@ class ConversationListView(APIView):
 
 
 class ConversationMessagesView(APIView):
+    change_throttle_scope = "messages"  # build E80
+
     @extend_schema(
         summary="A conversation and its messages",
         description="Offers, counters and Samwab's lines in order. Her own blocked "
@@ -210,6 +217,8 @@ def _answer(
     action: str, summary: str, description: str, with_amount: bool = False
 ) -> type[APIView]:
     class AnswerView(APIView):
+        change_throttle_scope = "offers"  # build E80
+
         @extend_schema(
             summary=summary,
             description=description,

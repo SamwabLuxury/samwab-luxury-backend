@@ -513,7 +513,11 @@ REST_FRAMEWORK: dict[str, Any] = {
     # Only views that name a ``throttle_scope`` are limited. Counts live in the shared cache.
     # NUM_PROXIES 0: the address is REMOTE_ADDR, which ClientIpMiddleware has already set to
     # the visitor's (core/client_ip.py), so DRF must not read X-Forwarded-For itself.
-    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.ScopedRateThrottle",
+        # Build E80: what a signed-in person changes, per account (core/throttles.py).
+        "apps.platform.core.throttles.ChangeRateThrottle",
+    ],
     "DEFAULT_THROTTLE_RATES": {
         # Join, confirm and leave the mailing list: sends emails.
         "mailing_list": env("DJANGO_RATE_MAILING_LIST", default="20/hour"),
@@ -523,6 +527,13 @@ REST_FRAMEWORK: dict[str, Any] = {
         "passport": env("DJANGO_RATE_PASSPORT", default="120/min"),
         # Waking the photo service: harmless, but each call starts a request to it.
         "wake": env("DJANGO_RATE_WAKE", default="30/min"),
+        # Build E80, per account, changes only. Far above what a person does.
+        "offers": env("DJANGO_RATE_OFFERS", default="30/hour"),
+        "messages": env("DJANGO_RATE_MESSAGES", default="60/hour"),
+        "checkout": env("DJANGO_RATE_CHECKOUT", default="20/hour"),
+        "sell_start": env("DJANGO_RATE_SELL_START", default="20/day"),
+        "sell_photos": env("DJANGO_RATE_SELL_PHOTOS", default="300/hour"),
+        "addresses": env("DJANGO_RATE_ADDRESSES", default="30/hour"),
     },
     "NUM_PROXIES": 0,
 }

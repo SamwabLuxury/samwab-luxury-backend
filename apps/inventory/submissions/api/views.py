@@ -89,6 +89,7 @@ class WakeView(APIView):
 
 
 class SubmissionListView(ListAPIView):  # type: ignore[type-arg]
+    change_throttle_scope = "sell_start"  # build E80
     serializer_class = SubmissionSerializer
 
     def get_queryset(self) -> QuerySet[SellSubmission]:
@@ -166,6 +167,7 @@ class ShotsView(APIView):
 
 
 class PhotoUploadView(APIView):
+    change_throttle_scope = "sell_photos"  # build E80
     parser_classes = (MultiPartParser, FormParser)
 
     @extend_schema(
